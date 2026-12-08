@@ -100,6 +100,13 @@ test. The zip's entries are checked too (only `TrialsOverlay.exe`, `server.txt` 
 types, no path tricks). The new exe is put in place when the app closes. The code is in
 `src/TrialsOverlay.App/AutoUpdater.cs` and the update parts of `DataFolder.cs`.
 
+## Download
+
+Each release is under [Releases](https://github.com/kadrxy/toto/releases/latest): `TrialsOverlay.zip` is the same file
+the app's self-update installs, and `TrialsOverlay.zip.sig` is its release signature. Unzip it anywhere, run
+`TrialsOverlay.exe` and sign in with Discord. Access is by invitation, so the window stays locked for an account the
+owner has not added; to ask for access, contact Kadrxy on Discord.
+
 ## Requirements
 
 - Windows 10 or 11 and the .NET 8 Desktop Runtime.

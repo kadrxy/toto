@@ -1,0 +1,31 @@
+<UserControl x:Class="TrialsOverlay.App.CodeLayout5"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SnapsToDevicePixels="True">
+    <!-- Children marked "part" are filled by Arrange with the code section's parts. -->
+    <Grid x:Name="Root" Width="1120">
+        <StackPanel x:Name="Column" HorizontalAlignment="Center">
+            <!-- part: Header (inserted first) -->
+
+            <!-- A trial without a code: the no-code panel only (part: NoCode). -->
+            <Border x:Name="NoCodeHost" Margin="0,14,0,0" Visibility="Collapsed"/>
+
+            <!-- Known: the saved code, then who saved it and the edit button. -->
+            <StackPanel x:Name="KnownPanel" Margin="0,4,0,0" Visibility="Collapsed">
+                <Border x:Name="KnownHost" HorizontalAlignment="Center"/>
+                <!-- parts: Source, Votes, EditButton -->
+                <StackPanel x:Name="OwnRow" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+            </StackPanel>
+
+            <!-- Entry: the format's input, with Kaydet and Temizle at its side. -->
+            <StackPanel x:Name="EntryPanel" Margin="0,4,0,0" Visibility="Collapsed" HorizontalAlignment="Center"
+                        Orientation="Horizontal">
+                <Border x:Name="InputHost" VerticalAlignment="Top"/>
+                <!-- parts: SaveButton, ClearButton, ErrorLine -->
+                <StackPanel x:Name="ActionColumn" Width="212" Margin="30,0,0,0" VerticalAlignment="Top"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- part: Stamp (added last, over the right edge of the header row) -->
+    </Grid>
+</UserControl>

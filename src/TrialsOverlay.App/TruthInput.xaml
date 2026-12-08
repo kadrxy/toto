@@ -1,0 +1,103 @@
+<UserControl x:Class="TrialsOverlay.App.TruthInput"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <!-- PickKey (Theme): a room chip, sign tile, digit key or entry card, the face set in code. Never focusable. -->
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Theme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <!-- A round of the dark switcher: the Ayarlar segmented control's tab (no fill; the sliding indicator is the fill). -->
+            <Style x:Key="RoundTab" TargetType="Button">
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Foreground" Value="#A6FFFFFF"/>
+                <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
+                <Setter Property="FontSize" Value="14"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Cursor" Value="{DynamicResource PointerCursor}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid Background="Transparent">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Foreground" Value="#EBFFFFFF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <!-- A round on paper (truth-entry-d7): an ink box; the shown round is red. Colours are set in code. -->
+            <Style x:Key="PaperTab" TargetType="Button">
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Width" Value="124"/>
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="BorderThickness" Value="2"/>
+                <Setter Property="Cursor" Value="{DynamicResource PointerCursor}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Feedback" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3,5,4,5">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <StackPanel HorizontalAlignment="Center">
+        <!-- The round switcher with its progress, and the host for the save and clear buttons at the right of the line. -->
+        <Grid x:Name="Bar">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="Switcher" Height="38" HorizontalAlignment="Left">
+                <Border Background="#66000000" CornerRadius="9" Margin="6,8,6,-8" IsHitTestVisible="False">
+                    <Border.Effect>
+                        <BlurEffect Radius="14"/>
+                    </Border.Effect>
+                </Border>
+                <Border Background="#E6101116" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="9" Padding="4">
+                    <Grid x:Name="SegHost">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="SegIndicator" Grid.ColumnSpan="5" Width="0" HorizontalAlignment="Left" CornerRadius="6"
+                                BorderBrush="#40FF6B6B" BorderThickness="1" IsHitTestVisible="False">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#F05252" Offset="0"/>
+                                    <GradientStop Color="#E53E3E" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Border.Effect>
+                                <DropShadowEffect Color="#EF4444" BlurRadius="14" ShadowDepth="4" Direction="270" Opacity="0.25"/>
+                            </Border.Effect>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+            <!-- Paper: three ink tabs, centred on the line. -->
+            <StackPanel x:Name="PaperTabs" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed"/>
+            <Border x:Name="BesideHost" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- The shown round's devices; the active one glows red (dark) or is the red box (paper). -->
+        <StackPanel x:Name="CardsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+
+        <!-- The editor (TruthEditor): the grouped room grid, the 3 x 3 sign tiles, the 3 x 3 keypad 1-9. -->
+        <Border x:Name="EditorHost" Margin="0,12,0,0"/>
+    </StackPanel>
+</UserControl>

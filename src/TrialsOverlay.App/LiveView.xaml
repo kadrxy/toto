@@ -1,0 +1,43 @@
+<UserControl x:Class="TrialsOverlay.App.LiveView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Theme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- The code section's buttons (Kaydet, Temizle, Düzelt) in their stage 1 look. -->
+            <Style x:Key="ArtButton" TargetType="Button">
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Cursor" Value="{DynamicResource PointerCursor}"/>
+                <Setter Property="Height" Value="42"/>
+                <Setter Property="local:Motion.Feedback" Value="LiveDark"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Feedback" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.42"/>
+                                    <Setter Property="Cursor" Value="{DynamicResource IdleCursor}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- While the layout is scaled down under a bar, its page is drawn here, unscaled over the whole live page (design
+             7's desk), or nothing is (designs 5 and 6: the shell's page art shows). Empty otherwise. -->
+        <Border x:Name="FullPageHost" IsHitTestVisible="False"/>
+        <!-- The active design's layout (1120 × 684) goes here. -->
+        <Grid x:Name="LayoutHost"/>
+    </Grid>
+</UserControl>

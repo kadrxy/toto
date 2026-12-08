@@ -1,0 +1,10 @@
+<UserControl x:Class="TrialsOverlay.App.BroadcastInput"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SnapsToDevicePixels="True">
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <!-- The panel (BroadcastPanel, put here in code with its keys pressing). -->
+        <Border x:Name="PanelHost"/>
+        <StackPanel x:Name="SlotsPanel" Width="212" Margin="22,0,0,0" VerticalAlignment="Center"/>
+    </StackPanel>
+</UserControl>

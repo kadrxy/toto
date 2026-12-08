@@ -1,0 +1,17 @@
+<Window x:Class="TrialsOverlay.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:TrialsOverlay.App"
+        xmlns:core="clr-namespace:TrialsOverlay.Core;assembly=TrialsOverlay.Core"
+        Title="{x:Static core:WindowText.WindowTitle}"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Background="#0D0E12"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40" ResizeBorderThickness="0" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Viewbox x:Name="Scaler" Stretch="Uniform">
+        <local:ShellView x:Name="Shell"/>
+    </Viewbox>
+</Window>

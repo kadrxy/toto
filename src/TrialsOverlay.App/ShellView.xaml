@@ -1,0 +1,188 @@
+<UserControl x:Class="TrialsOverlay.App.ShellView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App"
+             Width="1120" Height="720" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Theme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="TabButton" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="#A1FFFFFF"/>
+                <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="FontWeight" Value="Medium"/>
+                <Setter Property="Cursor" Value="{DynamicResource PointerCursor}"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Margin" Value="0,0,2,0"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Grid Background="Transparent">
+                                <Rectangle x:Name="PickGlow" Height="22" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
+                                    <Rectangle.Fill>
+                                        <RadialGradientBrush Center="0.5,1" GradientOrigin="0.5,1" RadiusX="0.55" RadiusY="1">
+                                            <GradientStop Color="#EF444438" Offset="0"/>
+                                            <GradientStop Color="#00EF4444" Offset="1"/>
+                                        </RadialGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <StackPanel Orientation="Horizontal" Margin="10,0,12,0" VerticalAlignment="Center">
+                                    <Image x:Name="Icon" Source="{TemplateBinding Tag}" Width="20" Height="20" Opacity="0.72" Margin="0,0,6,0"/>
+                                    <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                               FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Rectangle x:Name="HoverLine" Height="2" Fill="#FFFFFF38" Margin="10,0" VerticalAlignment="Bottom"
+                                           RenderTransform="1,0,0,1,0,1" IsHitTestVisible="False" Visibility="Collapsed"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Tag" Value="{x:Null}">
+                                    <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Foreground" Value="#EBFFFFFF"/>
+                                    <Setter TargetName="Icon" Property="Opacity" Value="0.85"/>
+                                    <Setter TargetName="HoverLine" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="Foreground" Value="White"/>
+                                    <Setter TargetName="Icon" Property="Opacity" Value="1"/>
+                                    <Setter TargetName="PickGlow" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="HoverLine" Property="Visibility" Value="Collapsed"/>
+                                </Trigger>
+                                <!-- Locked behind the access view: every tab dim and unmarked. Last, so it wins over the picked look. -->
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.4"/>
+                                    <Setter Property="Foreground" Value="#A1FFFFFF"/>
+                                    <Setter Property="Cursor" Value="{DynamicResource IdleCursor}"/>
+                                    <Setter TargetName="Icon" Property="Opacity" Value="0.72"/>
+                                    <Setter TargetName="PickGlow" Property="Visibility" Value="Collapsed"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="CaptionButton" TargetType="Button">
+                <Setter Property="Width" Value="46"/>
+                <Setter Property="Height" Value="40"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Foreground" Value="#D9FFFFFF"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Hover" Background="Transparent">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Hover" Property="Background" Value="#26FFFFFF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource Bg}" ClipToBounds="True">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="36"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Keep in step with LayoutArt.StagePage (same art, same gradient stops). On a wider shell (maximized) the art keeps
+             the size it has at 1120, centred, so the live design's own 1120 copy lines up with it (ShellView.xaml.cs fades
+             its edges). Emeği geçenler moves it up with its scroll offset. -->
+        <Grid x:Name="Backdrop" Grid.RowSpan="2" IsHitTestVisible="False">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="BackdropShift"/>
+            </Grid.RenderTransform>
+            <Image x:Name="PageImage" Stretch="UniformToFill" HorizontalAlignment="Center"/>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#330D0E12" Offset="0"/>
+                        <GradientStop Color="#990D0E12" Offset="0.4"/>
+                        <GradientStop Color="#0D0E12" Offset="0.75"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+        </Grid>
+
+        <!-- The update bar or the consent bar (one slot: the update bar first, a due consent bar waits behind it; each
+             collapsed: no space) sit above the pages, and the live page scales its layout down to the room left; the access
+             view covers the pages while locked. Every page centres its own content, so a wider shell (maximized) only
+             widens the backgrounds; Emeği geçenler uses it. -->
+        <DockPanel Grid.Row="1">
+            <local:UpdateBar x:Name="UpdateHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>
+            <local:ConsentBar x:Name="ConsentHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>
+            <Grid>
+                <local:LiveView x:Name="LiveHost"/>
+                <local:StatsView x:Name="StatsHost" Visibility="Collapsed"/>
+                <local:SettingsView x:Name="SettingsHost" Visibility="Collapsed"/>
+                <local:CreditsView x:Name="CreditsHost" Visibility="Collapsed"/>
+                <local:AccessView x:Name="AccessHost" Visibility="Collapsed"/>
+            </Grid>
+        </DockPanel>
+
+        <!-- The 40 px bar is drawn over the top of the page; its caption area is 40 x scale (MainWindow). -->
+        <Grid Grid.RowSpan="2" Height="40" VerticalAlignment="Top">
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#590D0E12" Offset="0"/>
+                        <GradientStop Color="#000D0E12" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle Height="1" Fill="#0DFFFFFF" VerticalAlignment="Bottom"/>
+            <Grid x:Name="TabHost" HorizontalAlignment="Left" Margin="8,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <Image x:Name="AppMark" Width="20" Height="20" Margin="4,0,10,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <RadioButton x:Name="TabLive" Style="{StaticResource TabButton}" GroupName="Tabs" IsChecked="True"
+                                 Click="OnTabLive"
+                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <RadioButton x:Name="TabStats" Style="{StaticResource TabButton}" GroupName="Tabs"
+                                 Click="OnTabStats"
+                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <RadioButton x:Name="TabSettings" Style="{StaticResource TabButton}" GroupName="Tabs"
+                                 Click="OnTabSettings"
+                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <RadioButton x:Name="TabCredits" Style="{StaticResource TabButton}" GroupName="Tabs"
+                                 Click="OnTabCredits"
+                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
+                </StackPanel>
+                <!-- The one shared underline: placed by ShellView.xaml.cs, never part of a tab's size. -->
+                <Rectangle x:Name="PickLine" Height="2" Width="0" Fill="{StaticResource Red}" HorizontalAlignment="Left"
+                           VerticalAlignment="Bottom" Margin="0,0,0,-1" IsHitTestVisible="False" Visibility="Hidden">
+                    <Rectangle.Effect>
+                        <DropShadowEffect Color="#EF4444" BlurRadius="8" ShadowDepth="0" Opacity="0.7"/>
+                    </Rectangle.Effect>
+                </Rectangle>
+            </Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}" Click="OnMinimize"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Path Data="M0,0.5 L10,0.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1"/>
+                </Button>
+                <!-- A square, or two while maximized (ShowMaximized swaps the geometry). -->
+                <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Click="OnMaximize"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Path x:Name="MaximizeGlyph" Data="M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
+                </Button>
+                <Button x:Name="CloseButton" Style="{StaticResource CaptionButton}" Click="OnClose"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

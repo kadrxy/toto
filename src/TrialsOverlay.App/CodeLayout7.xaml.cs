@@ -1,0 +1,181 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using TrialsOverlay.Core;
+
+namespace TrialsOverlay.App;
+
+/// <summary>
+/// Design 7's code area, 936 px wide, on the paper: a dashed divider, the ink ŞİFRE label, the code in paper look,
+/// the stamp to its right, and under a ruled line the source line, the vote row and Düzelt (Known) or Kaydet, Temizle
+/// and the error line (Entry). The ŞİFRE plate and the subtitle are not used. The Win the Truth entry needs the paper's
+/// width and more height: it asks for the compact header (<see cref="WantsCompactHeader"/>) and grows down into the
+/// room the header gives up (truth-entry-d7). A saved broadcast code mirrors its entry (spec A): the paper panel at the
+/// entry panel's size and place, the stamp in the slots' place at its right, the own-entry line and Düzelt under the
+/// ruled line where Kaydet and Temizle are.
+/// </summary>
+public partial class CodeLayout7 : UserControl, ICodeLayout
+{
+    const double AreaHeight = 336;
+    const double CompactAreaHeight = 436; // from paper y 210 to the paper's bottom edge (646)
+    const double PaperWidth = 836;        // the code's width between the paper's margins
+
+    // The Known part of the bottom row: the source line, the vote row and Düzelt within the paper's margins, so a long
+    // adder's name ends in an ellipsis instead of pushing Düzelt past the paper's edge (review R4).
+    readonly Grid sourceRow = CodeParts.SideBySide(PaperWidth);
+
+    public CodeLayout7()
+    {
+        InitializeComponent();
+        SpacedText.Fill(CodeLabel, WindowText.CodeHeader, 22, PaperInk.Ink, "TitleFont", FontWeights.Normal, 7.9);
+    }
+
+    public CodeLook Look => CodeLook.Paper;
+
+    public CodeShape Shape => CodeShape.Wide;
+
+    /// <summary>True exactly while the Win the Truth entry is shown: the page should give it the compact header.</summary>
+    public bool WantsCompactHeader { get; private set; }
+
+    /// <summary>Raised when <see cref="WantsCompactHeader"/> changes (in <see cref="Arrange"/>).</summary>
+    public event EventHandler? WantsCompactHeaderChanged;
+
+    public void Arrange(CodeParts parts, bool known, PuzzleFormat format)
+    {
+        NoCodeHost.Child = null;
+        var none = format == PuzzleFormat.None;
+        var codeArea = none ? Visibility.Collapsed : Visibility.Visible;
+        CodeLabel.Visibility = codeArea;
+        Fit.Visibility = codeArea;
+        Rule.Visibility = codeArea;
+        BottomRow.Visibility = codeArea;
+        NoCodeHost.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
+        if (none)
+        {
+            // A trial without a code: the panel replaces the label, the code, the ruled line and the buttons.
+            Fit.Child = null;
+            CodeParts.Detach(parts.Stamp);
+            Root.Children.Add(parts.Stamp);
+            Height = AreaHeight;
+            NoCodeHost.Child = parts.NoCode;
+            SetCompactHeader(false);
+            return;
+        }
+
+        Fit.Child = null;
+        CodeParts.Detach(parts.Display);
+        CodeParts.Detach(parts.Input);
+        Fit.Child = known ? parts.Display : parts.Input;
+        // Keyed on what is shown, not on the format: a Beguile code that does not parse is shown as plain text.
+        var beguile = Fit.Child is BeguileDisplay or BeguileInput;
+        var truthEntry = Fit.Child is TruthInput;
+        var truthKnown = Fit.Child is TruthDisplay;
+        // The Beguile entry (monitors and symbol keys) is the paper's whole code band: it starts 4 px higher. The Truth
+        // rounds start at paper y 358 (truth-known-d7); the Truth entry's tabs at 254, under the compact header.
+        Fit.Margin = new Thickness(0, truthEntry ? 44 : truthKnown ? 48 : beguile && !known ? 50 : 54, 0, 0);
+        Fit.MaxHeight = truthEntry ? 310 : 188;
+        // The ink rows share the paper's width out between the devices.
+        if (Fit.Child is TruthDisplay rounds) rounds.Width = PaperWidth;
+        Height = truthEntry ? CompactAreaHeight : AreaHeight;
+        CodeLabel.Margin = new Thickness(0, truthEntry ? 10 : 18, 0, 0);
+        Rule.Margin = new Thickness(50, truthEntry ? 360 : 252, 50, 0);
+        // The Truth entry's buttons are the mockup's 34 px ink buttons, centred in its 42 px bottom row (truth-entry-d7).
+        BottomRow.Margin = new Thickness(50, truthEntry ? 374 : 266, 0, 0);
+
+        BottomRow.Children.Clear();
+        // Known: the source line, the vote row (when it shows) and Düzelt in one row.
+        sourceRow.Children.Clear();
+        BottomRow.Children.Add(sourceRow);
+        PlaceIn(sourceRow, parts.Source, 0);
+        PlaceIn(sourceRow, parts.Votes, 1);
+        parts.Votes.Margin = new Thickness(20, 0, 0, 0);
+        PlaceIn(sourceRow, parts.EditButton, 2);
+        Place(parts.SaveButton);
+        Place(parts.ClearButton);
+        Place(parts.ErrorLine);
+
+        var own = parts.OwnLine;
+        own.Foreground = PaperInk.Soft;
+        own.FontSize = 16;
+        own.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
+        own.FontWeight = FontWeights.Bold;
+        own.VerticalAlignment = VerticalAlignment.Center;
+
+        var error = parts.ErrorLine;
+        error.Foreground = PaperInk.Red;
+        error.FontSize = 15;
+        error.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
+        error.MaxWidth = 500;
+        error.Margin = new Thickness(20, 0, 0, 0);
+        error.VerticalAlignment = VerticalAlignment.Center;
+
+        Ink(parts.EditButton, new Thickness(20, 0, 0, 0), 34);
+        Ink(parts.SaveButton, new Thickness(0), truthEntry ? 34 : 42);
+        // A notepad (no seed in the log) has no Kaydet: Temizle takes its place, without the gap between the two.
+        var clearGap = parts.SaveButton.Visibility != Visibility.Visible ? 0 : truthEntry ? 20 : 14;
+        Ink(parts.ClearButton, new Thickness(clearGap, 0, 0, 0), truthEntry ? 34 : 42);
+
+        // The stamp is tilted and grown a little, to the right of the code (mockup 7). Four Beguile monitors reach
+        // further right, so there it moves right and down, beside monitor 4 (beguile-known-d7). The Truth rounds fill
+        // the paper's width: a smaller stamp sits at the bottom right, over the ruled line (truth-known-d7: its centre
+        // at paper 800, 574, measured on the tilted paper).
+        var stamp = parts.Stamp;
+        var stampScale = truthKnown ? 0.9 : 1.3;
+        stamp.LayoutTransform = new ScaleTransform(stampScale, stampScale);
+        stamp.RenderTransform = new RotateTransform(-16);
+        stamp.Opacity = 0.85;
+        CodeParts.Detach(stamp);
+        if (Fit.Child is BroadcastDisplay broadcastKnown)
+        {
+            // The saved broadcast panel: the stamp in the slots' place, scaled with the panel.
+            stamp.Margin = new Thickness(0);
+            stamp.HorizontalAlignment = HorizontalAlignment.Center;
+            stamp.VerticalAlignment = VerticalAlignment.Center;
+            broadcastKnown.SetSide(stamp);
+        }
+        else
+        {
+            stamp.Margin = truthKnown ? new Thickness(749, 210, 0, 0) : beguile ? new Thickness(760, 34, 0, 0) : new Thickness(724, 24, 0, 0);
+            Root.Children.Add(stamp);
+        }
+
+        SetCompactHeader(truthEntry);
+    }
+
+    void SetCompactHeader(bool compact)
+    {
+        if (WantsCompactHeader == compact) return;
+        WantsCompactHeader = compact;
+        WantsCompactHeaderChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    void Place(UIElement part)
+    {
+        CodeParts.Detach(part);
+        BottomRow.Children.Add(part);
+    }
+
+    static void PlaceIn(Grid row, UIElement part, int column)
+    {
+        CodeParts.Detach(part);
+        row.Children.Add(part);
+        Grid.SetColumn(part, column);
+    }
+
+    // An ink-outlined paper button. Replacing the style keeps Focusable off, as the stage 1 button style does.
+    void Ink(Button button, Thickness margin, double height)
+    {
+        button.Style = (Style)Resources["PaperButton"];
+        button.Background = Brushes.Transparent;
+        button.Foreground = PaperInk.Ink;
+        button.BorderBrush = PaperInk.Ink;
+        button.BorderThickness = new Thickness(2);
+        button.Padding = new Thickness(22, 0, 22, 0);
+        button.FontSize = 16;
+        button.FontWeight = FontWeights.Normal;
+        button.SetResourceReference(Control.FontFamilyProperty, "TitleFont");
+        button.Margin = margin;
+        button.Height = height;
+        button.VerticalAlignment = VerticalAlignment.Center;
+    }
+}

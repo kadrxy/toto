@@ -1,0 +1,13 @@
+# build output
+bin/
+obj/
+publish/
+webhook.txt
+*.user
+.vs/
+
+# local working notes (ledger, research briefs)
+.superpowers/
+
+# test results
+TestResults/

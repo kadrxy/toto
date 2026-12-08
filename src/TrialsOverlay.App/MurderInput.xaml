@@ -1,0 +1,9 @@
+<UserControl x:Class="TrialsOverlay.App.MurderInput"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SnapsToDevicePixels="True">
+    <StackPanel HorizontalAlignment="Center">
+        <StackPanel x:Name="MachinesPanel" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+        <StackPanel x:Name="PadPanel" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+    </StackPanel>
+</UserControl>

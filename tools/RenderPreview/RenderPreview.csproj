@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>RenderPreview</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TrialsOverlay.App\TrialsOverlay.App.csproj" />
+    <ProjectReference Include="..\..\src\TrialsOverlay.Core\TrialsOverlay.Core.csproj" />
+  </ItemGroup>
+
+</Project>

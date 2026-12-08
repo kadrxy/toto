@@ -1,0 +1,9 @@
+{
+  "outputDirectory": "public",
+  "redirects": [
+    { "source": "/contact", "destination": "https://discord.com/users/516486926551744529", "permanent": false }
+  ],
+  "functions": {
+    "api/**/*.ts": { "includeFiles": "data/**" }
+  }
+}

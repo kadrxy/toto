@@ -1,0 +1,11 @@
+<UserControl x:Class="TrialsOverlay.App.BroadcastDisplay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SnapsToDevicePixels="True">
+    <!-- The entry's row (BroadcastInput): the panel (read-only BroadcastPanel, put here in code), then the side column in
+         the slots' place, filled by the layout. -->
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border x:Name="PanelHost" VerticalAlignment="Top"/>
+        <Border x:Name="SideHost" Width="212" Margin="22,0,0,0" VerticalAlignment="Center"/>
+    </StackPanel>
+</UserControl>

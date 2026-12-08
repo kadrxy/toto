@@ -1,0 +1,16 @@
+<UserControl x:Class="TrialsOverlay.App.DesignPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Theme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel Margin="0,108,0,0">
+        <Grid x:Name="Cards"/>
+        <TextBlock x:Name="DesignError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
+                   TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"/>
+    </StackPanel>
+</UserControl>

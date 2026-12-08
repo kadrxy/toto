@@ -5,6 +5,9 @@ namespace TrialsOverlay.Core;
 /// <summary>A Win the Truth draft: the devices per round and each round's devices by position (null: an empty device).</summary>
 public sealed record TruthDraft(int Devices, IReadOnlyList<IReadOnlyList<TruthSlot?>> Rounds);
 
+/// <summary>A Decoder draft box: its symbol (null: not picked yet) and always three digits (null: not typed yet).</summary>
+public sealed record DecoderBoxDraft(string? Symbol, IReadOnlyList<int?> Digits);
+
 /// <summary>
 /// The draft texts (spec "Drafts"): an entry that is not saved, as text, one <c>Format…</c> / <c>TryParse…</c> pair per
 /// format. A missing part is written <c>_</c>. Every <c>Format…</c> gives null for an entry that holds nothing (no
@@ -201,6 +204,75 @@ public static class CodeDraft
             digit = bits[2][0] - '0';
         }
         if (room is not null || sign is not null || digit is not null) slot = new TruthSlot(room, sign, digit);
+        return true;
+    }
+
+    // ---- Decoder: one box per station in shown order, "<symbol|_> <3 characters>" joined by " · " ----
+
+    /// <summary>
+    /// Fixed symbols are always written; a pick station writes its symbol or <c>_</c>. Null when no digit is set and no
+    /// pick station holds a symbol.
+    /// </summary>
+    public static string? FormatDecoder(string trialId, IReadOnlyList<DecoderBoxDraft> boxes)
+    {
+        var trial = DecoderCode.For(trialId) ?? throw new ArgumentException("Not a Decoder trial.", nameof(trialId));
+        if (boxes.Count > trial.Stations.Count) throw new ArgumentException("More boxes than stations.", nameof(boxes));
+        var any = false;
+        var texts = new List<string>();
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            var box = boxes[i];
+            if (box.Digits.Count != 3) throw new ArgumentException("A Decoder box has three digits.", nameof(boxes));
+            var station = trial.Stations[i];
+            var symbol = station.Symbol ?? box.Symbol;
+            if (station.Symbol is null && symbol is not null) any = true;
+            if (box.Digits.Any(d => d is not null)) any = true;
+            texts.Add((symbol ?? MissingText) + " " + string.Concat(box.Digits.Select(d => d is { } v ? (char)('0' + v) : Missing)));
+        }
+        return any ? string.Join(" · ", texts) : null;
+    }
+
+    public static bool TryParseDecoder(string trialId, string? text, out DecoderBoxDraft[] boxes)
+    {
+        boxes = Array.Empty<DecoderBoxDraft>();
+        if (text is null || DecoderCode.For(trialId) is not { } trial) return false;
+        var pieces = text.Split(" · ");
+        var fixedCount = trial.MinParts == trial.Stations.Count;
+        if (fixedCount ? pieces.Length != trial.Stations.Count : pieces.Length < trial.MinParts || pieces.Length > trial.Stations.Count) return false;
+        var result = new DecoderBoxDraft[pieces.Length];
+        var picked = new HashSet<string>(StringComparer.Ordinal);
+        var any = false;
+        for (var i = 0; i < pieces.Length; i++)
+        {
+            var tokens = pieces[i].Split(' ');
+            if (tokens.Length != 2 || tokens[1].Length != 3) return false;
+            var station = trial.Stations[i];
+            string? symbol;
+            if (station.Symbol is { } fixedSymbol)
+            {
+                if (tokens[0] != fixedSymbol) return false;
+                symbol = fixedSymbol;
+            }
+            else if (tokens[0] == MissingText) symbol = null;
+            else
+            {
+                if (!station.Choices.Contains(tokens[0], StringComparer.Ordinal) || !picked.Add(tokens[0])) return false;
+                symbol = tokens[0];
+                any = true;
+            }
+            var digits = new int?[3];
+            for (var d = 0; d < 3; d++)
+            {
+                var c = tokens[1][d];
+                if (c == Missing) continue;
+                if (!IsDigit(c)) return false;
+                digits[d] = c - '0';
+                any = true;
+            }
+            result[i] = new DecoderBoxDraft(symbol, digits);
+        }
+        if (!any) return false;
+        boxes = result;
         return true;
     }
 

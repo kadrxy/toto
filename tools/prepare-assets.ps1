@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $fontSrc = Join-Path $root 'assets/fonts'
 $localeSrc = Join-Path $root 'locales'
-$artSrc = Join-Path $env:USERPROFILE 'Desktop/outlast-trials-tasarim/assets'
+$artSrc = Join-Path $root 'local/art'
 if (-not [System.IO.Path]::IsPathRooted($Publish)) { $Publish = Join-Path $root $Publish }
 $fontDst = Join-Path $Publish 'assets/fonts'
 $artDst = Join-Path $Publish 'assets/art'
@@ -41,6 +41,7 @@ $artNames = @(
     'cluesmall_bunny', 'variator_mirrorworld', 'wtt_symbol_sleep', 'wtt_symbol_apple',
     'wtt_symbol_book', 'wtt_symbol_cleaning', 'wtt_symbol_dumbbells', 'wtt_symbol_water',
     'wtt_symbol_sharing', 'wtt_symbol_washhands', 'wtt_symbol_brushteeth',
+    'decoder_triangle', 'decoder_skull', 'decoder_spiral', 'decoder_sun', 'decoder_star',
     'photo_FP_Trial', 'photo_FPB_MT01', 'photo_FPB_MT02', 'photo_FPB_MT03',
     'photo_FPC_MT01', 'photo_FPC_MT02', 'photo_FPI_MT01', 'photo_FPI_MT02',
     'photo_CH_Trial', 'photo_CHA_MT01', 'photo_CHA_MT02', 'photo_CHA_MT03',

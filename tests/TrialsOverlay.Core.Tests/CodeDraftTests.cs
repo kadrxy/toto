@@ -169,4 +169,34 @@ public class CodeDraftTests
         Assert.Null(CodeDraft.FormatFreeText(text));
         Assert.False(CodeDraft.TryParseFreeText(text, out _));
     }
+
+    // ---- Decoder: one box per station, "<symbol|_> <3 characters>" joined by " · " ----
+
+    [Theory]
+    [InlineData("MHS_MT01", "Triangle 123 · Skull 34_ · _ ___")] [InlineData("MHS_MT01", "Triangle ___ · Skull ___ · Sun ___")]
+    [InlineData("CHJ_MT02", "Skull ___ · Spiral ___ · Triangle 12_ · Star ___ · Sun ___")]
+    [InlineData("MH_Trial", "Eye 615 · Skull 482 · Spiral 20_ · _ ___")] [InlineData("MH_Trial", "Eye 6__ · _ ___ · _ ___")]
+    [InlineData("MH_Trial", "Eye ___ · _ 4__ · _ ___")]
+    public void Decoder_RoundTrip(string id, string text)
+    {
+        Assert.True(CodeDraft.TryParseDecoder(id, text, out var boxes));
+        Assert.All(boxes, b => Assert.Equal(3, b.Digits.Count));
+        Assert.Equal(text, CodeDraft.FormatDecoder(id, boxes));
+    }
+
+    [Fact]
+    public void Decoder_NothingIsNoDraft()
+    {
+        var blank = new int?[] { null, null, null };
+        Assert.Null(CodeDraft.FormatDecoder("MHS_MT01", new[] { new DecoderBoxDraft("Triangle", blank), new DecoderBoxDraft("Skull", blank), new DecoderBoxDraft(null, blank) }));
+        Assert.Null(CodeDraft.FormatDecoder("MH_Trial", new[] { new DecoderBoxDraft("Eye", blank), new DecoderBoxDraft(null, blank), new DecoderBoxDraft(null, blank) }));
+        Assert.False(CodeDraft.TryParseDecoder("CHJ_MT02", "Skull ___ · Spiral ___ · Triangle ___ · Star ___ · Sun ___", out _));
+    }
+
+    [Theory]
+    [InlineData("MHS_MT01", "Skull 123 · Triangle 34_ · _ ___")] [InlineData("MHS_MT01", "Triangle 123 · Skull 34_")]
+    [InlineData("MHS_MT01", "Triangle 123 · Skull 34_ · Eye ___")] [InlineData("MH_Trial", "Eye 615 · Skull 482 · Skull 20_")]
+    [InlineData("MH_Trial", "Eye 615 · Skull 482 · Spiral 20_ · Sun ___ · Star ___")] [InlineData("MH_Trial", "Eye 61a · _ ___ · _ ___")]
+    [InlineData("CHJ_MT02", "Skull 1 · Spiral ___ · Triangle ___ · Star ___ · Sun ___")] [InlineData("RES_MT01", "Triangle 123 · Skull 34_ · _ ___")]
+    public void Decoder_Draft_Rejected(string id, string text) => Assert.False(CodeDraft.TryParseDecoder(id, text, out _));
 }

@@ -6,6 +6,11 @@ public class WindowTextTests
         WindowText.OwnEntry("Easy", new DateTimeOffset(2026, 12, 6, 14, 32, 5, TimeSpan.FromHours(3))));
     [Fact] public void Text_OwnEntry_NoDifficulty() => Assert.Equal("Senin kaydın · 6.12.2026 14:32",
         WindowText.OwnEntry(null, new DateTimeOffset(2026, 12, 6, 14, 32, 5, TimeSpan.FromHours(3))));
+    [Fact] public void SoonKeys_Turkish()
+    {
+        Assert.Equal("Yakında eklenecek", WindowText.SoonTitle);
+        Assert.Equal("Bu imtihanın şifre tasarımı yakında eklenecek.", WindowText.SoonLine);
+    }
     [Fact] public void Text_SaveFailed() => Assert.Equal("Kaydedilemedi: disk dolu", WindowText.SaveFailed("disk dolu"));
     [Fact] public void Text_Buttons()
     {
@@ -15,12 +20,38 @@ public class WindowTextTests
         Assert.Equal("Şifreyi yaz", WindowText.FreeTextHint);
     }
 
+    [Fact] public void AppName_IsTheOutlastTrialsOverlay()
+    {
+        Assert.Equal("The Outlast Trials Overlay", WindowText.WindowTitle);
+        Assert.StartsWith("The Outlast Trials Overlay ", WindowText.StartFailed("x"));
+        Assert.StartsWith("The Outlast Trials Overlay ", WindowText.CreditsFooter);
+        foreach (var file in Directory.GetFiles(TestLanguage.LocalesFolder, "*.json"))
+        {
+            var text = File.ReadAllText(file);
+            var i = 0;
+            while ((i = text.IndexOf("Trials Overlay", i, StringComparison.Ordinal)) >= 0)
+            {
+                Assert.True(i >= 12 && string.CompareOrdinal(text, i - 12, "The Outlast ", 0, 12) == 0, Path.GetFileName(file) + " at " + i);
+                i++;
+            }
+        }
+    }
+
     [Fact] public void Text_UpdateBar_Turkish()
     {
         Assert.Equal("Yeni sürüm 1.2.1 hazır", WindowText.UpdateAvailable("1.2.1"));
         Assert.Equal("İndir", WindowText.UpdateDownload);
         Assert.Equal("Güncelleme 1.2.1 hazır. Uygulamayı kapatınca kurulur.", WindowText.UpdateReady("1.2.1"));
         Assert.Equal("Şimdi yeniden başlat", WindowText.UpdateRestart);
+    }
+
+    [Fact] public void DecoderKeys_Turkish()
+    {
+        Assert.Equal("Üçgen", WindowText.DecoderSymbol("Triangle")); Assert.Equal("Kafatası", WindowText.DecoderSymbol("Skull"));
+        Assert.Equal("Sarmal", WindowText.DecoderSymbol("Spiral")); Assert.Equal("Güneş", WindowText.DecoderSymbol("Sun"));
+        Assert.Equal("Göz", WindowText.DecoderSymbol("Eye")); Assert.Equal("Yıldız", WindowText.DecoderSymbol("Star"));
+        Assert.Equal("Sil", WindowText.KeypadErase);
+        Assert.Equal("Shipping Yard", WindowText.Place("ShippingYard")); Assert.Equal("Train Depot", WindowText.Place("TrainDepot"));
     }
 
     [Fact] public void NewKeys_Turkish()
@@ -47,12 +78,11 @@ public class WindowTextTests
         Assert.Equal("İmleç", WindowText.SectionCursor);
         Assert.Equal("Oyun imleci", WindowText.CursorGame);
         Assert.Equal("Windows imleci", WindowText.CursorSystem);
-        Assert.Equal("Aynı imtihan ve seed için kaydın varsa seninki korunur.", WindowText.ImportNote);
         Assert.Equal("Bu bilgisayardaki tüm kayıtlı şifreleri ve topluluğa gönderdiklerini siler. Geri alınamaz.", WindowText.DeleteAllNote);
         Assert.Equal("Çevirmenler", WindowText.CreditsTranslators);
         Assert.Equal("Yazı tipleri", WindowText.CreditsFonts);
         Assert.Equal("Oyun görselleri ve imleç", WindowText.ThanksAssets);
-        Assert.Equal("Trials Overlay resmi olmayan bir hayran projesidir; Red Barrels Inc. ile bağlantılı değildir, onlar tarafından onaylanmamış veya desteklenmemiştir. \"The Outlast Trials\" ve \"Outlast\", Red Barrels Inc.'in ticari markalarıdır; oyun görselleri sahiplerine aittir.",
+        Assert.Equal("The Outlast Trials Overlay resmi olmayan bir hayran projesidir; Red Barrels Inc. ile bağlantılı değildir, onlar tarafından onaylanmamış veya desteklenmemiştir. \"The Outlast Trials\" ve \"Outlast\", Red Barrels Inc.'in ticari markalarıdır; oyun görselleri sahiplerine aittir.",
             WindowText.CreditsFooter);
         Assert.Equal("TRIALS OVERLAY", WindowText.CreditsPill);
         Assert.Equal("Special Elite", WindowText.FontSpecialElite);
@@ -64,7 +94,7 @@ public class WindowTextTests
         Assert.Equal("PSİKOCERRAHİ", DifficultyBadge.For("Insane")!.Label);
     }
 
-    [Fact] public void Text_StartFailed() => Assert.Equal("Trials Overlay başlatılamadı: erişim reddedildi", WindowText.StartFailed("erişim reddedildi"));
+    [Fact] public void Text_StartFailed() => Assert.Equal("The Outlast Trials Overlay başlatılamadı: erişim reddedildi", WindowText.StartFailed("erişim reddedildi"));
 
     [Fact] public void CodeKeyGate_FirstKeyChanges_SameKeyDoesNot()
     {

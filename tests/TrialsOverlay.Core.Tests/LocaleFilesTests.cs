@@ -100,20 +100,11 @@ public sealed class LocaleFilesTests
     }
 
     [Theory, MemberData(nameof(Files))]
-    public void LocaleFile_DateFormatAndFileNamesWork(string id)
+    public void LocaleFile_DateFormatWorks(string id)
     {
         var app = LocaleFile.Parse(Bytes(id))!.App;
         var date = new DateTimeOffset(2026, 12, 6, 14, 32, 5, TimeSpan.Zero);
         Assert.False(string.IsNullOrWhiteSpace(date.ToString(app["DateFormat"], Locales.Culture(id))));
-
-        var fileName = app["ExportFileName"];
-        Assert.EndsWith(".json", fileName, StringComparison.Ordinal);
-        Assert.True(fileName.Length > ".json".Length);
-        Assert.True(fileName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0, $"{id}: ExportFileName '{fileName}' is not a file name");
-
-        var filter = app["FileFilter"];
-        Assert.Equal(1, filter.Count(c => c == '|'));
-        Assert.EndsWith("|*.json", filter, StringComparison.Ordinal);
     }
 
     // A Turkish game term that is null, blank or missing falls back to the English term, which the badge and the modifier

@@ -58,8 +58,8 @@ public partial class SettingsView : UserControl
     /// <summary>Shows one page at once (the segmented control follows).</summary>
     public void ShowPage(SettingsPage page) => Show(page, false);
 
-    /// <summary>Shows the result line of an import under the action card (the render harness uses it for a long result).</summary>
-    public void ShowImported(int added, int same, int differing, int invalid) => DataPageView.ShowImported(added, same, differing, invalid);
+    /// <summary>Shows a failed save on the result line under the action card (the render harness uses it for a long result).</summary>
+    public void ShowSaveFailed(string reason) => DataPageView.ShowSaveFailed(reason);
 
     /// <summary>
     /// Hands the view the saved-codes store, the name of a broken data file (if any), whether saving is locked

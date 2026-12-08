@@ -6,34 +6,50 @@ public class CodeFormatTests
 {
     [Theory]
     [InlineData("RES_MT01", PuzzleFormat.Murder)] [InlineData("res_mt01", PuzzleFormat.Murder)]
-    [InlineData("TSR_MT01", PuzzleFormat.Broadcast)] [InlineData("SR_Trial", PuzzleFormat.FreeText)]
+    [InlineData("TSR_MT01", PuzzleFormat.Broadcast)] [InlineData("NEW_MT01", PuzzleFormat.FreeText)]
     public void Catalog_Format(string id, PuzzleFormat f) => Assert.Equal(f, PuzzleCatalog.For(id));
     [Theory] [InlineData("FPI_MT01", PuzzleFormat.Beguile)] [InlineData("fpi_mt02", PuzzleFormat.Truth)]
-    [InlineData("SR_Trial", PuzzleFormat.FreeText)] [InlineData("CH_Trial", PuzzleFormat.FreeText)] [InlineData("AET_MT02", PuzzleFormat.FreeText)]
+    [InlineData("NEW_MT01", PuzzleFormat.FreeText)] [InlineData("CH_Trial", PuzzleFormat.FreeText)] [InlineData("PSA_MT01", PuzzleFormat.FreeText)]
     public void Catalog_NewFormats(string id, PuzzleFormat f) => Assert.Equal(f, PuzzleCatalog.For(id));
-    public static TheoryData<string> NoCodeIds => new() { "FPB_MT01","FPB_MT02","FPB_MT03","FPC_MT01","FPC_MT02","CHA_MT01","CHA_MT02","CHA_MT03","PSA_MT01","PSB_MT02","PSB_MT03","PSO_MT01","PSO_MT02","ORS_MT01","ORI_MT01","ORI_MT02","MHS_MT02","MHS_MT03","MHS_MT04","TFS_MT02","TFS_MT03","TFW_MT02","DTS_MT03","SM_Trial","SMC_MT01","SMC_MT02","SMC_MT03",
-        "FP_Trial","CHJ_MT03","PS_Trial","PSB_MT01","OR_Trial","ORS_MT02","ORS_MT03","SRR_MT03","TF_Trial","TFS_MT01","TFW_MT01","TFW_MT03","DT_Trial","DTS_MT02","RES_MT02","TSR_MT02","AET_MT01" };
-    public static TheoryData<string> FreeTextIds => new() { "CH_Trial","CHJ_MT01","CHJ_MT02","MH_Trial","MHS_MT01","SR_Trial","SRR_MT01","SRR_MT02","DTS_MT01","RE_Trial","PF_Trial","TS_Trial","AET_MT02" };
+    // The owner's correction of 2026-12-08: PSA_MT01 has a code, TS_Trial and AET_MT02 have none.
+    public static TheoryData<string> NoCodeIds => new() { "FPB_MT01","FPB_MT02","FPB_MT03","FPC_MT01","FPC_MT02","CHA_MT01","CHA_MT02","CHA_MT03","PSB_MT02","PSB_MT03","PSO_MT01","PSO_MT02","ORS_MT01","ORI_MT01","ORI_MT02","MHS_MT02","MHS_MT03","MHS_MT04","TFS_MT02","TFS_MT03","TFW_MT02","DTS_MT03","SM_Trial","SMC_MT01","SMC_MT02","SMC_MT03",
+        "FP_Trial","CHJ_MT03","PS_Trial","PSB_MT01","OR_Trial","ORS_MT02","ORS_MT03","TF_Trial","TFS_MT01","TFW_MT01","TFW_MT03","DT_Trial","DTS_MT02","RES_MT02","TS_Trial","TSR_MT02","AET_MT01","AET_MT02","RE_Trial" };
+    public static TheoryData<string> FreeTextIds => new() { "CH_Trial","CHJ_MT01","PSA_MT01","SRR_MT02","DTS_MT01","PF_Trial" };
+    public static TheoryData<string> SoonIds => new() { "SR_Trial", "SRR_MT01", "SRR_MT03" };
+    public static TheoryData<string> DecoderIds => new() { "MHS_MT01", "CHJ_MT02", "MH_Trial" };
+    [Theory] [MemberData(nameof(DecoderIds))] public void Catalog_Decoder(string id) => Assert.Equal(PuzzleFormat.Decoder, PuzzleCatalog.For(id));
     [Theory] [MemberData(nameof(FreeTextIds))] public void Catalog_FreeText(string id) => Assert.Equal(PuzzleFormat.FreeText, PuzzleCatalog.For(id));
     [Fact] public void Catalog_EveryTrialClassified()
     {
         var entries = (string[])typeof(TrialCatalog).GetField("Entries", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
         var none = NoCodeIds.Select(r => ((string)r[0]).ToUpperInvariant()).ToHashSet();
         var free = FreeTextIds.Select(r => ((string)r[0]).ToUpperInvariant()).ToHashSet();
+        var soon = SoonIds.Select(r => ((string)r[0]).ToUpperInvariant()).ToHashSet();
         var four = new HashSet<string> { "RES_MT01", "TSR_MT01", "FPI_MT01", "FPI_MT02" };
-        Assert.Equal(44, none.Count); Assert.Equal(13, free.Count);
+        var decoder = DecoderIds.Select(r => ((string)r[0]).ToUpperInvariant()).ToHashSet();
+        Assert.Equal(45, none.Count); Assert.Equal(6, free.Count); Assert.Equal(3, decoder.Count); Assert.Equal(3, soon.Count);
         Assert.Equal(61, entries.Length);
         foreach (var e in entries)
         {
             var id = e[..e.IndexOf(' ')].ToUpperInvariant();
-            Assert.Equal(1, (none.Contains(id) ? 1 : 0) + (free.Contains(id) ? 1 : 0) + (four.Contains(id) ? 1 : 0));
+            Assert.Equal(1, (none.Contains(id) ? 1 : 0) + (free.Contains(id) ? 1 : 0) + (four.Contains(id) ? 1 : 0) + (decoder.Contains(id) ? 1 : 0) + (soon.Contains(id) ? 1 : 0));
         }
     }
     [Theory] [MemberData(nameof(NoCodeIds))] public void Catalog_None(string id) => Assert.Equal(PuzzleFormat.None, PuzzleCatalog.For(id));
-    [Fact] public void Catalog_ExactlyFortyFourNone()
+    [Theory] [InlineData("SR_Trial")] [InlineData("srr_mt01")] [InlineData("SRR_MT03")]
+    public void For_Soon(string id)
+    {
+        Assert.Equal(PuzzleFormat.Soon, PuzzleCatalog.For(id));
+        Assert.False(PuzzleCatalog.Parses(id, "7294"));
+        Assert.True(PuzzleCatalog.ShowsPanel(PuzzleFormat.Soon));
+        Assert.True(PuzzleCatalog.ShowsPanel(PuzzleFormat.None));
+        Assert.False(PuzzleCatalog.ShowsPanel(PuzzleFormat.FreeText));
+        Assert.Equal(PuzzleFormat.FreeText, PuzzleCatalog.For("NEW_MT01"));
+    }
+    [Fact] public void NoCode_Has45()
     {
         var entries = (string[])typeof(TrialCatalog).GetField("Entries", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
-        Assert.Equal(44, entries.Count(e => PuzzleCatalog.For(e[..e.IndexOf(' ')]) == PuzzleFormat.None));
+        Assert.Equal(45, entries.Count(e => PuzzleCatalog.For(e[..e.IndexOf(' ')]) == PuzzleFormat.None));
     }
 
     [Fact] public void Beguile_RoundTrip() { Assert.True(BeguileCode.TryParse("moon spades heart moon", out var s)); Assert.Equal(new[] { "moon", "spades", "heart", "moon" }, s); Assert.Equal("moon spades heart moon", BeguileCode.Format(s)); }
@@ -103,13 +119,19 @@ public class CodeFormatTests
         Check("4|IllusionCube.sharing.4 Library.water.7|Showroom.brushteeth.3|", "47?? \u00B7 3??? \u00B7 ????");
         Check("2|IllusionCube.sharing.4 Library.water.7|Showroom.brushteeth.3|", "47 \u00B7 3? \u00B7 ??");
     }
-    [Fact] public void Parses_PerFormat()
+    [Fact] public void Parses_ByTrialId()
     {
-        Assert.True(PuzzleCatalog.Parses(PuzzleFormat.Murder, "266")); Assert.False(PuzzleCatalog.Parses(PuzzleFormat.Murder, "26"));
-        Assert.True(PuzzleCatalog.Parses(PuzzleFormat.Beguile, "moon spades heart moon")); Assert.False(PuzzleCatalog.Parses(PuzzleFormat.Beguile, "moon"));
-        Assert.True(PuzzleCatalog.Parses(PuzzleFormat.Truth, Full)); Assert.False(PuzzleCatalog.Parses(PuzzleFormat.Truth, "x"));
-        Assert.True(PuzzleCatalog.Parses(PuzzleFormat.Broadcast, "C01 I14 L25"));
-        Assert.True(PuzzleCatalog.Parses(PuzzleFormat.FreeText, "anything")); Assert.False(PuzzleCatalog.Parses(PuzzleFormat.None, "anything"));
+        Assert.True(PuzzleCatalog.Parses("RES_MT01", "266")); Assert.False(PuzzleCatalog.Parses("RES_MT01", "26"));
+        Assert.True(PuzzleCatalog.Parses("FPI_MT01", "moon spades heart moon")); Assert.True(PuzzleCatalog.Parses("FPI_MT02", Full));
+        Assert.True(PuzzleCatalog.Parses("TSR_MT01", "C01 I14 L25"));
+        Assert.True(PuzzleCatalog.Parses("NEW_MT01", "anything")); Assert.True(PuzzleCatalog.Parses("XYZ_MT09", "anything"));
+        Assert.False(PuzzleCatalog.Parses("RE_Trial", "anything")); Assert.False(PuzzleCatalog.Parses("ORS_MT01", "anything"));
+        Assert.True(PuzzleCatalog.Parses("mhs_mt01", "Triangle 438 · Skull 345 · Sun 574")); Assert.False(PuzzleCatalog.Parses("MHS_MT01", "Taç 1, Kupa 5"));
+    }
+    [Fact] public void Summary_Decoder_IsStoredText()
+    {
+        const string text = "Skull 598 · Spiral 756 · Triangle 745 · Star 462 · Sun 923";
+        Assert.Equal(text, CodeSummary.For("CHJ_MT02", text).Text);
     }
     [Fact] public void Murder_Parse() { Assert.True(MurderCode.TryParse(" 266 ", out var d)); Assert.Equal(new[] { 2, 6, 6 }, d); Assert.Equal("266", MurderCode.Format(d)); }
     [Theory] [InlineData("26")] [InlineData("2666")] [InlineData("2a6")] [InlineData(null)]

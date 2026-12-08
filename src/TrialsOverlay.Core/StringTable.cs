@@ -66,6 +66,12 @@ public sealed class StringTable
     /// <summary>The modifier's game term from the selected file, then the English file, else null.</summary>
     public string? Variator(string id) => Term(_selected?.Variators, _english?.Variators, id);
 
+    /// <summary>The trial's name from the selected file, then the English file, else null (the catalog's English name then).</summary>
+    public string? Trial(string id) => Term(_selected?.Trials, _english?.Trials, id);
+
+    /// <summary>The map's name from the selected file, then the English file, else null (<see cref="MapNames"/>' English name then).</summary>
+    public string? Map(string code) => Term(_selected?.Maps, _english?.Maps, code);
+
     static string? Term(IReadOnlyDictionary<string, string>? selected, IReadOnlyDictionary<string, string>? english, string id) =>
         NonBlank(selected, id) ?? NonBlank(english, id);
 

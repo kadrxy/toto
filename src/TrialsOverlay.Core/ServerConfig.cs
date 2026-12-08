@@ -13,6 +13,12 @@ public static class ServerConfig
 
     const int MaxLength = 2048;
 
+    /// <summary>The server's contact path: it redirects to Kadrxy's Discord profile (the Veriler page's import row).</summary>
+    public const string ContactPath = "contact";
+
+    /// <summary>The contact address on the server (<c>contact</c> under the base), or null without a server.</summary>
+    public static Uri? Contact(Uri? serverBase) => serverBase is null ? null : new Uri(serverBase, ContactPath);
+
     /// <summary>The base address (<c>https</c>, the host, a trailing slash), or null when the text is not exactly that.</summary>
     public static Uri? Parse(string? text)
     {

@@ -168,7 +168,7 @@
             </Border>
         </Grid>
 
-        <!-- The actions: one card, three rows. -->
+        <!-- The actions: one card, two rows (whom to contact for an import, delete all). -->
         <Grid x:Name="ActsHost" Grid.Row="3" Margin="0,18,0,0">
             <Border Background="#66000000" CornerRadius="8" Margin="6,10,6,-10" IsHitTestVisible="False">
                 <Border.Effect>
@@ -183,27 +183,13 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Border Style="{StaticResource IconBox}"><Image x:Name="ExportIcon" Width="26" Height="26"/></Border>
-                        <StackPanel Grid.Column="1" Margin="14,0,14,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="ExportTitle" FontFamily="{DynamicResource UiFont}" Foreground="White" FontSize="15" FontWeight="SemiBold"
-                                       FlowDirection="{DynamicResource TextFlow}"/>
-                        </StackPanel>
-                        <Button x:Name="ExportButton" Grid.Column="2" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Click="OnExport"/>
-                    </Grid>
-                    <Grid MinHeight="64" Margin="12,0,14,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
                         <Border Style="{StaticResource IconBox}"><Image x:Name="ImportIcon" Width="26" Height="26"/></Border>
                         <StackPanel Grid.Column="1" Margin="14,0,14,0" VerticalAlignment="Center">
                             <TextBlock x:Name="ImportTitle" FontFamily="{DynamicResource UiFont}" Foreground="White" FontSize="15" FontWeight="SemiBold"
                                        FlowDirection="{DynamicResource TextFlow}"/>
                             <TextBlock x:Name="ImportNote" Style="{StaticResource MutedText}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <Button x:Name="ImportButton" Grid.Column="2" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Click="OnImport"/>
-                        <Rectangle Grid.ColumnSpan="3" Height="1" Fill="#0FFFFFFF" VerticalAlignment="Top" Margin="-12,0,-14,0"/>
+                        <Button x:Name="ContactButton" Grid.Column="2" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Click="OnContact"/>
                     </Grid>
                     <Border CornerRadius="0,0,7,7">
                         <Border.Background>

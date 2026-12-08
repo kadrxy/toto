@@ -18,6 +18,7 @@ public partial class CodeLayout7 : UserControl, ICodeLayout
 {
     const double AreaHeight = 336;
     const double CompactAreaHeight = 436; // from paper y 210 to the paper's bottom edge (646)
+    const double StampRoom = 150;         // free room beside a saved Decoder code that the stamp at scale 1.3 needs
     const double PaperWidth = 836;        // the code's width between the paper's margins
 
     // The Known part of the bottom row: the source line, the vote row and Düzelt within the paper's margins, so a long
@@ -43,7 +44,7 @@ public partial class CodeLayout7 : UserControl, ICodeLayout
     public void Arrange(CodeParts parts, bool known, PuzzleFormat format)
     {
         NoCodeHost.Child = null;
-        var none = format == PuzzleFormat.None;
+        var none = PuzzleCatalog.ShowsPanel(format);
         var codeArea = none ? Visibility.Collapsed : Visibility.Visible;
         CodeLabel.Visibility = codeArea;
         Fit.Visibility = codeArea;
@@ -70,17 +71,28 @@ public partial class CodeLayout7 : UserControl, ICodeLayout
         var beguile = Fit.Child is BeguileDisplay or BeguileInput;
         var truthEntry = Fit.Child is TruthInput;
         var truthKnown = Fit.Child is TruthDisplay;
+        // The Decoder's band scale (the Viewbox's own rule): an entry that would be drawn below 0.8 takes the tall band.
+        var decoder = Fit.Child is DecoderInput or DecoderDisplay;
+        var bandScale = 1.0;
+        if (decoder && Fit.Child is FrameworkElement decoderPart)
+        {
+            decoderPart.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var size = decoderPart.DesiredSize;
+            if (size.Width > 0 && size.Height > 0) bandScale = Math.Min(1, Math.Min(836 / size.Width, 188 / size.Height));
+        }
+        var compact = Fit.Child is DecoderInput && bandScale < 0.8;
+        var tall = truthEntry || compact;
         // The Beguile entry (monitors and symbol keys) is the paper's whole code band: it starts 4 px higher. The Truth
         // rounds start at paper y 358 (truth-known-d7); the Truth entry's tabs at 254, under the compact header.
-        Fit.Margin = new Thickness(0, truthEntry ? 44 : truthKnown ? 48 : beguile && !known ? 50 : 54, 0, 0);
-        Fit.MaxHeight = truthEntry ? 310 : 188;
+        Fit.Margin = new Thickness(0, tall ? 44 : truthKnown ? 48 : beguile && !known ? 50 : 54, 0, 0);
+        Fit.MaxHeight = tall ? 310 : 188;
         // The ink rows share the paper's width out between the devices.
         if (Fit.Child is TruthDisplay rounds) rounds.Width = PaperWidth;
-        Height = truthEntry ? CompactAreaHeight : AreaHeight;
-        CodeLabel.Margin = new Thickness(0, truthEntry ? 10 : 18, 0, 0);
-        Rule.Margin = new Thickness(50, truthEntry ? 360 : 252, 50, 0);
+        Height = tall ? CompactAreaHeight : AreaHeight;
+        CodeLabel.Margin = new Thickness(0, tall ? 10 : 18, 0, 0);
+        Rule.Margin = new Thickness(50, tall ? 360 : 252, 50, 0);
         // The Truth entry's buttons are the mockup's 34 px ink buttons, centred in its 42 px bottom row (truth-entry-d7).
-        BottomRow.Margin = new Thickness(50, truthEntry ? 374 : 266, 0, 0);
+        BottomRow.Margin = new Thickness(50, tall ? 374 : 266, 0, 0);
 
         BottomRow.Children.Clear();
         // Known: the source line, the vote row (when it shows) and Düzelt in one row.
@@ -110,10 +122,10 @@ public partial class CodeLayout7 : UserControl, ICodeLayout
         error.VerticalAlignment = VerticalAlignment.Center;
 
         Ink(parts.EditButton, new Thickness(20, 0, 0, 0), 34);
-        Ink(parts.SaveButton, new Thickness(0), truthEntry ? 34 : 42);
+        Ink(parts.SaveButton, new Thickness(0), tall ? 34 : 42);
         // A notepad (no seed in the log) has no Kaydet: Temizle takes its place, without the gap between the two.
-        var clearGap = parts.SaveButton.Visibility != Visibility.Visible ? 0 : truthEntry ? 20 : 14;
-        Ink(parts.ClearButton, new Thickness(clearGap, 0, 0, 0), truthEntry ? 34 : 42);
+        var clearGap = parts.SaveButton.Visibility != Visibility.Visible ? 0 : tall ? 20 : 14;
+        Ink(parts.ClearButton, new Thickness(clearGap, 0, 0, 0), tall ? 34 : 42);
 
         // The stamp is tilted and grown a little, to the right of the code (mockup 7). Four Beguile monitors reach
         // further right, so there it moves right and down, beside monitor 4 (beguile-known-d7). The Truth rounds fill
@@ -135,11 +147,14 @@ public partial class CodeLayout7 : UserControl, ICodeLayout
         }
         else
         {
-            stamp.Margin = truthKnown ? new Thickness(749, 210, 0, 0) : beguile ? new Thickness(760, 34, 0, 0) : new Thickness(724, 24, 0, 0);
+            // A saved Decoder code that leaves less than 150 px free beside it takes the Truth known place, smaller.
+            var crowded = Fit.Child is DecoderDisplay && Fit.Child is FrameworkElement shown && (PaperWidth - shown.DesiredSize.Width * bandScale) / 2 < StampRoom;
+            if (crowded) stamp.LayoutTransform = new ScaleTransform(0.9, 0.9);
+            stamp.Margin = truthKnown || crowded ? new Thickness(749, 210, 0, 0) : beguile ? new Thickness(760, 34, 0, 0) : new Thickness(724, 24, 0, 0);
             Root.Children.Add(stamp);
         }
 
-        SetCompactHeader(truthEntry);
+        SetCompactHeader(tall);
     }
 
     void SetCompactHeader(bool compact)

@@ -65,6 +65,17 @@ public static class ArtNames
     public const string WttSymbolWashhands = "wtt_symbol_washhands";
     public const string WttSymbolBrushteeth = "wtt_symbol_brushteeth";
 
+    // The Decoder's symbols; the eye is the Beguile eye.
+    public const string DecoderTriangle = "decoder_triangle";
+    public const string DecoderSkull = "decoder_skull";
+    public const string DecoderSpiral = "decoder_spiral";
+    public const string DecoderSun = "decoder_sun";
+    public const string DecoderStar = "decoder_star";
+
+    /// <summary>The art name of a Decoder symbol key (Eye, Triangle, Skull, Spiral, Sun, Star).</summary>
+    public static string DecoderSymbol(string key) =>
+        key == "Eye" ? CluesmallEye : "decoder_" + key.ToLowerInvariant();
+
     /// <summary>The art name of a Beguile the Children symbol key (heart, crown, ...).</summary>
     public static string BeguileSymbol(string key) => "cluesmall_" + key;
 

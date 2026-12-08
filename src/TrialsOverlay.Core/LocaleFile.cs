@@ -5,7 +5,9 @@ namespace TrialsOverlay.Core;
 
 /// <summary>
 /// Reads a <c>locales/&lt;id&gt;.json</c> file:
-/// <c>{ "meta": { "language", "translators" }, "app": { ... }, "game": { "difficulties", "programs", "variators" } }</c>.
+/// <c>{ "meta": { "language", "translators" }, "app": { ... }, "game": { "difficulties", "programs", "variators" }, "trials": { ... }, "maps": { ... } }</c>
+/// (<c>trials</c>: trial id to the trial's name in this language; <c>maps</c>: map code to the map's name, upper case; both kept at
+/// the root so the game-terms import never touches them).
 /// </summary>
 public static class LocaleFile
 {
@@ -13,7 +15,8 @@ public static class LocaleFile
 
     /// <summary>
     /// Total: invalid UTF-8, bad JSON, a duplicate key anywhere, a wrong shape or more than <see cref="MaxBytes"/> bytes give null.
-    /// <c>game</c> and its groups are optional, <c>game.programs</c> and unknown members are ignored, a <c>null</c> value is skipped.
+    /// <c>game</c>, its groups, <c>trials</c> and <c>maps</c> are optional, <c>game.programs</c> and unknown members are ignored, a <c>null</c>
+    /// value is skipped.
     /// </summary>
     public static LocaleData? Parse(ReadOnlySpan<byte> bytes)
     {
@@ -52,7 +55,8 @@ public static class LocaleFile
             difficulties = d;
             variators = v;
         }
-        return new LocaleData(language.GetString()!, names.ToImmutable(), app, difficulties, variators);
+        if (OptionalGroup(root, "trials") is not { } trials || OptionalGroup(root, "maps") is not { } maps) return null;
+        return new LocaleData(language.GetString()!, names.ToImmutable(), app, difficulties, variators) { Trials = trials, Maps = maps };
     }
 
     /// <summary>A missing group is empty; a present one must be valid.</summary>

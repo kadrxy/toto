@@ -20,14 +20,14 @@ public class CodeStatsTests
     {
         var s = CodeStats.For(AnswerTable.Empty);
         Assert.Equal(0, s.Total);
-        Assert.Equal(17, s.CodeTrials);
+        Assert.Equal(13, s.CodeTrials);
         Assert.Equal(0, s.WithCodes);
         Assert.Empty(s.Rows);
-        Assert.Equal(17, s.Missing.Count);
+        Assert.Equal(13, s.Missing.Count);
         Assert.Equal("FPI_MT01", s.Missing[0]);
         Assert.Equal("FPI_MT02", s.Missing[1]);
         Assert.Equal("CH_Trial", s.Missing[2]);
-        Assert.Equal("AET_MT02", s.Missing[^1]);
+        Assert.Equal("TSR_MT01", s.Missing[^1]);
     }
 
     [Fact]
@@ -36,8 +36,8 @@ public class CodeStatsTests
         var s = CodeStats.For(Table(("TSR_MT01", 3), ("RES_MT01", 3), ("FPI_MT01", 1)));
         Assert.Equal(new[] { "RES_MT01", "TSR_MT01", "FPI_MT01" }, s.Rows.Select(r => r.TrialId));
         Assert.Equal(3, s.WithCodes);
-        Assert.Equal(14, s.Missing.Count);
-        Assert.Equal("Solve The Murder", s.Rows[0].Name);
+        Assert.Equal(10, s.Missing.Count);
+        Assert.Equal("Cinayeti Çöz", s.Rows[0].Name);
         Assert.Equal(0.003, s.Rows[0].Share);
     }
 
@@ -67,7 +67,7 @@ public class CodeStatsTests
     {
         var s = CodeStats.For(Table(("XYZ_MT09", 1)));
         Assert.Equal(0, s.WithCodes);
-        Assert.Equal(17, s.Missing.Count);
+        Assert.Equal(13, s.Missing.Count);
     }
 
     [Fact]
@@ -76,7 +76,25 @@ public class CodeStatsTests
         var s = CodeStats.For(Table(("TSR_MT02", 1)));
         Assert.Single(s.Rows);
         Assert.Equal(0, s.WithCodes);
-        Assert.Equal(17, s.Missing.Count);
+        Assert.Equal(13, s.Missing.Count);
+    }
+
+    [Fact]
+    public void For_SoonTrialsAreNotCodeTrials()
+    {
+        var s = CodeStats.For(Table(("SRR_MT01", 1)));
+        Assert.Equal(0, s.WithCodes);
+        Assert.DoesNotContain("SR_Trial", s.Missing);
+        Assert.DoesNotContain("SRR_MT01", s.Missing);
+    }
+
+    [Fact]
+    public void For_DecoderTrialCounts()
+    {
+        var s = CodeStats.For(Table(("CHJ_MT02", 2)));
+        Assert.Equal(13, s.CodeTrials);
+        Assert.Equal(1, s.WithCodes);
+        Assert.Equal("CHJ_MT02", s.Rows[0].TrialId);
     }
 
     [Fact]

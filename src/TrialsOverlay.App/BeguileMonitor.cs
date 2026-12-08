@@ -208,10 +208,13 @@ internal static class SymbolInk
     // A failed decode is cached as null too, so a bad image is not decoded again on every redraw.
     static readonly Dictionary<ImageSource, Brush?> Cache = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The mask for a symbol key, or null when its art is missing or cannot be read.</summary>
-    public static Brush? Mask(string key)
+    /// <summary>The mask for a Beguile symbol key, or null when its art is missing or cannot be read.</summary>
+    public static Brush? Mask(string key) => MaskArt(ArtNames.BeguileSymbol(key));
+
+    /// <summary>The mask for an art image by name, or null when the art is missing or cannot be read.</summary>
+    public static Brush? MaskArt(string artName)
     {
-        if (Art.Image(ArtNames.BeguileSymbol(key)) is not BitmapSource source) return null;
+        if (Art.Image(artName) is not BitmapSource source) return null;
         if (Cache.TryGetValue(source, out var cached)) return cached;
         Brush? mask = null;
         try

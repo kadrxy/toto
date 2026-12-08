@@ -29,7 +29,7 @@ public sealed record CodeStats(int Total, int CodeTrials, int WithCodes, IReadOn
             .ThenBy(r => r.TrialId, StringComparer.Ordinal)
             .ToArray();
 
-        var codeTrials = ids.Where(id => PuzzleCatalog.For(id) != PuzzleFormat.None).ToArray();
+        var codeTrials = ids.Where(id => !PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(id))).ToArray();
         var have = new HashSet<string>(rows.Select(r => r.TrialId), StringComparer.OrdinalIgnoreCase);
         var missing = codeTrials.Where(id => !have.Contains(id)).ToArray();
         return new CodeStats(table.Count, codeTrials.Length, codeTrials.Length - missing.Length, rows, missing);

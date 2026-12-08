@@ -9,5 +9,8 @@ webhook.txt
 # local working notes (ledger, research briefs)
 .superpowers/
 
+# local, never committed: the game art prepare-assets copies (local/art) and private files
+local/
+
 # test results
 TestResults/

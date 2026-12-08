@@ -79,10 +79,12 @@ var thread = new Thread(() =>
         SeedlessChecks(locales);
         DraftChecks(locales);
         BroadcastChecks(locales);
+        DecoderChecks(locales);
         SourceChecks(locales);
         BarChecks(locales);
         DataKeysChecks(locales);
         EdgeChecks(locales);
+        var codeBad = CodeChecks(locales);
         var noLocales = Path.Combine(outDir, "nolocale");
         Directory.CreateDirectory(noLocales);
         if (Directory.EnumerateFileSystemEntries(noLocales).Any())
@@ -93,6 +95,7 @@ var thread = new Thread(() =>
         UiLanguage.Use(Locales.Turkish);
         CursorChecks(outDir);
         NewArtSheet(outDir);
+        if (codeBad > 0) throw new InvalidOperationException("CODE-CHECK: " + codeBad + " BAD line(s) above.");
     }
     catch (Exception e)
     {
@@ -240,6 +243,9 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
         BeguileKey(s, "trial-entry-beguile-pressed-d7", MotionState.Pressed);
     });
     yield return ("buttons", ButtonsSheet);
+    // The Decoder's shared parts (task 4): the keypads and the stations on the live page's background, then on paper.
+    yield return ("decoder-parts", s => DecoderParts(s, CodeLook.Dark));
+    yield return ("decoder-parts-paper", s => DecoderParts(s, CodeLook.Paper));
     yield return ("credits", s => s.ShowTab(ShellTab.Credits));
     // The longest footers wrap to three lines; Render puts Turkish back before the next scene.
     yield return ("credits-de", s =>
@@ -289,7 +295,7 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
     yield return ("stats-full", s =>
     {
         var counts = new List<(string, int)>();
-        var codeTrials = TrialCatalog.Ids.Where(id => PuzzleCatalog.For(id) != PuzzleFormat.None).ToArray();
+        var codeTrials = TrialCatalog.Ids.Where(id => !PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(id))).ToArray();
         for (var i = 0; i < codeTrials.Length; i++) counts.Add((codeTrials[i], i + 1));
         counts.Add(("XYZ_MT09", 1));
         counts.Add(("TSR_MT02", 1));
@@ -414,15 +420,15 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
     yield return ("settings-list-community-result", s =>
     {
         SettingsScene(s, Many(40), null, false, page: SettingsPage.Data, community: CommunitySample());
-        s.Settings.ShowImported(12, 3, 2, 1);
+        s.Settings.ShowSaveFailed("The process cannot access the file because it is being used by another process, so this long reason wraps.");
     });
     // Forty saved codes: the list scrolls inside its height, the action card and the result line stay in view.
     yield return ("settings-list-many", s => SettingsScene(s, Many(40), null, false, page: SettingsPage.Data));
-    // A long, wrapped import result under the action card.
+    // A long, wrapped result line (a failed save) under the action card.
     yield return ("settings-list-many-result", s =>
     {
         SettingsScene(s, Many(40), null, false, page: SettingsPage.Data);
-        s.Settings.ShowImported(12, 3, 2, 1);
+        s.Settings.ShowSaveFailed("The process cannot access the file because it is being used by another process, so this long reason wraps.");
     });
 }
 
@@ -500,6 +506,9 @@ static IEnumerable<(string Name, string Language, Action<ShellView> Build)> Lang
     };
     foreach (var (suffix, language) in new[] { ("en", Locales.English), ("zh", "zh-CN"), ("ar", "ar-SA") })
         foreach (var name in wide) yield return (name + "-" + suffix, language, scenes[name]);
+    // The Decoder scenes (known and entry, three trials, three designs) in German (the longest labels) and Arabic.
+    foreach (var (suffix, language) in new[] { ("de", "de-DE"), ("ar", "ar-SA") })
+        foreach (var name in DecoderSceneNames()) yield return (name + "-" + suffix, language, scenes[name]);
     foreach (var (suffix, language) in new[] { ("de", "de-DE"), ("es", "es-ES"), ("ru", "ru-RU") })
         foreach (var name in fit) yield return (name + "-" + suffix, language, scenes[name]);
 }
@@ -606,6 +615,12 @@ static IEnumerable<(string Name, Action<ShellView> Switched, string Language, Ac
         BeguileMidEntry(s);
         Switch(s, Locales.English);
     }, Locales.English, BeguileMidEntry);
+    // The Decoder entry half done (Eye 615, Skull 482, Spiral 20, the fourth box active): stations, keypad and draft re-text.
+    yield return ("switch-decoder", s =>
+    {
+        DecoderMidEntry(s, 17);
+        Switch(s, "ar-SA");
+    }, "ar-SA", s => DecoderMidEntry(s, 17));
     // A Win the Truth entry half done: the entries, the picked room, the round labels and the floor labels follow.
     yield return ("switch-lang-truth-en", s =>
     {
@@ -651,6 +666,11 @@ static IEnumerable<(string Name, Action<ShellView> Switched, string Language, Ac
         ConsentBar(s);
         s.Update.ShowReady("1.3.0");
     });
+    yield return ("switch-soon", s =>
+    {
+        ShowTrial(s, SoonState());
+        Switch(s, "de-DE");
+    }, "de-DE", s => ShowTrial(s, SoonState()));
     yield return ("switch-lang-consent-ar", s =>
     {
         ConsentBar(s);
@@ -703,18 +723,18 @@ static void ConsentBar(ShellView shell)
 }
 
 // The consent bar over a community code with its adder and vote row (RES 978978) in <design>.
-static void ConsentKnown(ShellView shell, DesignId design)
+static void ConsentKnown(ShellView shell, DesignId design, TrialState? state = null)
 {
     shell.Live.SetDesign(design);
-    ShowSource(shell, PreviewData.Cycle(Clock.Started)[2], Sources.ByUp);
+    ShowSource(shell, state ?? PreviewData.Cycle(Clock.Started)[2], Sources.ByUp);
     shell.Consent.ShowBar();
 }
 
 // The consent bar over the murder entry (Kaydet and Temizle) in <design>.
-static void ConsentEntry(ShellView shell, DesignId design)
+static void ConsentEntry(ShellView shell, DesignId design, TrialState? state = null)
 {
     shell.Live.SetDesign(design);
-    ShowTrial(shell, PreviewData.Cycle(Clock.Started)[3]);
+    ShowTrial(shell, state ?? PreviewData.Cycle(Clock.Started)[3]);
     shell.Consent.ShowBar();
 }
 
@@ -773,6 +793,28 @@ static void BarChecks(string localesFolder)
             ExpectInWindow(s, parts.Votes, scene);
             ExpectInWindow(s, parts.EditButton, scene);
         }));
+    foreach (var design in new[] { DesignId.Design5, DesignId.Design6, DesignId.Design7 })
+        checks.Add(("consent-room-known-decoder-" + design, s =>
+        {
+            Switch(s, "de-DE");
+            ConsentKnown(s, design, PreviewData.Cycle(Clock.Started)[14]);
+            LayOut(s);
+            var parts = s.Live.Code.Parts;
+            var scene = "consent-room-known-decoder " + design;
+            Expect(s.Live.LayoutScale < 1, scene + ": the layout is not scaled under the bar.");
+            Expect(parts.Votes.Visibility == Visibility.Visible, scene + ": no vote row.");
+            ExpectInWindow(s, parts.Source, scene);
+            ExpectInWindow(s, parts.Votes, scene);
+            ExpectInWindow(s, parts.EditButton, scene);
+        }));
+    checks.Add(("consent-room-entry-decoder-Design7", s =>
+    {
+        Switch(s, "de-DE");
+        ConsentEntry(s, DesignId.Design7, PreviewData.Cycle(Clock.Started)[17]);
+        LayOut(s);
+        ExpectInWindow(s, s.Live.Code.Parts.SaveButton, "consent-room-entry-decoder Design7");
+        ExpectInWindow(s, s.Live.Code.Parts.ClearButton, "consent-room-entry-decoder Design7");
+    }));
     checks.Add(("consent-room-entry-Design7", s =>
     {
         Switch(s, "de-DE");
@@ -946,7 +988,7 @@ static IEnumerable<DependencyObject> VisualDescendants(DependencyObject node)
 // EDGE-CHECK ok|BAD line each.
 static void EdgeChecks(string localesFolder)
 {
-    foreach (var (name, index) in new[] { ("murder", 2), ("broadcast", 4), ("freetext-entry", 1), ("nocode", 11) })
+    foreach (var (name, index) in new[] { ("murder", 2), ("broadcast", 4), ("freetext-entry", 1), ("nocode", 11), ("decoder", 14) })
     {
         Art.LocalesFolder = localesFolder;
         UiLanguage.Use("de-DE");
@@ -1022,6 +1064,12 @@ static IEnumerable<(string Name, Action<ShellView> Build)> LiveScenes()
     yield return ("trial-entry-broadcast", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[5]));
     yield return ("trial-known-beguile", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[6]));
     yield return ("trial-entry-beguile", BeguileMidEntry);
+    yield return ("trial-known-decoder-mhs", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[12]));
+    yield return ("trial-entry-decoder-mhs", s => DecoderMidEntry(s, 13));
+    yield return ("trial-known-decoder-chj2", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[14]));
+    yield return ("trial-entry-decoder-chj2", s => DecoderMidEntry(s, 15));
+    yield return ("trial-known-decoder-mh", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[16]));
+    yield return ("trial-entry-decoder-mh", s => DecoderMidEntry(s, 17));
     yield return ("trial-entry-broadcast-numberfirst", s =>
     {
         ShowTrial(s, PreviewData.Cycle(Clock.Started)[5]);
@@ -1030,6 +1078,133 @@ static IEnumerable<(string Name, Action<ShellView> Build)> LiveScenes()
         ClickKey(input, "22");
         input.HandleKey(Key.K);
     });
+}
+
+static IEnumerable<string> DecoderSceneNames()
+{
+    foreach (var kind in new[] { "known", "entry" })
+        foreach (var trial in new[] { "mhs", "chj2", "mh" })
+            foreach (var suffix in new[] { "", "-d6", "-d7" })
+                yield return "trial-" + kind + "-decoder-" + trial + suffix;
+}
+
+// CODE-CHECK: the 18 Decoder scenes in every language, each on a fresh shell. Prints one line per scene and language and
+// returns the number of BAD lines (the caller throws after the whole run). Writes no PNG.
+static int CodeChecks(string localesFolder)
+{
+    var scenes = Scenes().ToDictionary(scene => scene.Name, scene => scene.Build, StringComparer.Ordinal);
+    var bad = 0;
+    foreach (var name in DecoderSceneNames())
+        foreach (var language in Locales.All)
+        {
+            Art.LocalesFolder = localesFolder;
+            UiLanguage.Use(language);
+            var shell = new ShellView();
+            Art.Apply(shell.Resources);
+            string? reason;
+            try
+            {
+                scenes[name](shell);
+                LayOut(shell);
+                shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+                reason = CodeProblem(shell, name);
+            }
+            catch (Exception e)
+            {
+                reason = "threw " + e.GetType().Name + ": " + e.Message;
+            }
+            if (reason is null) Console.WriteLine("CODE-CHECK ok " + name + " " + language);
+            else
+            {
+                bad++;
+                Console.WriteLine("CODE-CHECK BAD " + name + " " + language + " " + reason);
+            }
+        }
+    return bad;
+}
+
+// The first problem of the laid-out live page (parts outside it, interactive parts overlapping, keys too small, the stamp over
+// ink), or null.
+static string? CodeProblem(ShellView shell, string scene)
+{
+    var live = shell.Live;
+    var all = new List<(FrameworkElement Part, Rect Box, string Role)>();
+    void Add(FrameworkElement part, string role)
+    {
+        if (!Shown(part, live) || part.ActualWidth <= 0 || part.ActualHeight <= 0) return;
+        all.Add((part, part.TransformToAncestor(live).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight)), role));
+    }
+    foreach (var element in VisualDescendants(live).OfType<FrameworkElement>())
+        if (CodeRole.Of(element) is { } role) Add(element, role);
+    var parts = live.Code.Parts;
+    foreach (var (part, role) in new (FrameworkElement, string)[]
+        { (parts.SaveButton, "save"), (parts.ClearButton, "clear"), (parts.EditButton, "edit"), (parts.Source, "source"), (parts.Votes, "votes"), (parts.Stamp, "stamp") })
+        if (!all.Any(a => ReferenceEquals(a.Part, part))) Add(part, role);
+    // A scene whose expected parts are missing is BAD (a dropped CodeRole tag must not let the rules below pass vacuously).
+    var roles = all.Select(a => a.Role).ToHashSet();
+    var missing = new List<string>();
+    if (!roles.Contains(CodeRole.Ink)) missing.Add("Ink");
+    if (scene.Contains("-entry-", StringComparison.Ordinal))
+    {
+        if (!roles.Contains(CodeRole.Key)) missing.Add("Key");
+        if (!roles.Contains(CodeRole.Slot) && !roles.Contains(CodeRole.Box)) missing.Add("Slot or Box");
+        foreach (var need in new[] { "save", "clear" }) if (!roles.Contains(need)) missing.Add(need);
+    }
+    else
+        foreach (var need in new[] { "stamp", "edit" }) if (!roles.Contains(need)) missing.Add(need);
+    if (missing.Count > 0) return "missing visible part(s): " + string.Join(", ", missing);
+    var whole = new Rect(0, 0, live.ActualWidth, live.ActualHeight);
+    foreach (var (part, box, role) in all)
+        if (box.Left < -0.5 || box.Top < -0.5 || box.Right > whole.Right + 0.5 || box.Bottom > whole.Bottom + 0.5)
+            return role + " " + part.GetType().Name + " at " + box + " lies outside the live page " + whole;
+    var interactive = new HashSet<string> { CodeRole.Key, CodeRole.Slot, CodeRole.Box, "save", "clear", "edit", "votes" };
+    var hit = all.Where(a => interactive.Contains(a.Role)).ToList();
+    for (var i = 0; i < hit.Count; i++)
+        for (var j = i + 1; j < hit.Count; j++)
+        {
+            var (a, b) = (hit[i], hit[j]);
+            if (IsAncestor(a.Part, b.Part) || IsAncestor(b.Part, a.Part)) continue;
+            var cut = Rect.Intersect(a.Box, b.Box);
+            if (!cut.IsEmpty && cut.Width * cut.Height > 0.5)
+                return a.Role + " " + AutomationProperties.GetName(a.Part) + " " + a.Box + " overlaps " + b.Role + " " + AutomationProperties.GetName(b.Part) + " " + b.Box;
+        }
+    foreach (var (part, box, role) in all)
+        if ((role == CodeRole.Key || role == CodeRole.Slot) && (box.Width < 24 - 0.01 || box.Height < 24 - 0.01))
+            return role + " " + AutomationProperties.GetName(part) + " is drawn " + box.Width.ToString("0.#") + " x " + box.Height.ToString("0.#") + ", under 24 x 24";
+    var stamp = all.FirstOrDefault(a => ReferenceEquals(a.Part, parts.Stamp));
+    if (stamp.Part is not null)
+    {
+        var map = stamp.Part.TransformToAncestor(live);
+        var side = (map.Transform(new Point(stamp.Part.ActualWidth, 0)) - map.Transform(new Point(0, 0))).Length;
+        var centre = new Point(stamp.Box.Left + stamp.Box.Width / 2, stamp.Box.Top + stamp.Box.Height / 2);
+        var radius = 0.46 * side;
+        foreach (var (part, box, role) in all.Where(a => a.Role == CodeRole.Ink))
+        {
+            var nearX = Math.Clamp(centre.X, box.Left, box.Right);
+            var nearY = Math.Clamp(centre.Y, box.Top, box.Bottom);
+            if ((nearX - centre.X) * (nearX - centre.X) + (nearY - centre.Y) * (nearY - centre.Y) < radius * radius)
+                return "the stamp (centre " + centre + ", radius " + radius.ToString("0.#") + ") covers ink " + part.GetType().Name + " at " + box;
+        }
+    }
+    return null;
+}
+
+// Shown on screen: Visible along the whole visual chain up to <root> (IsVisible is false for a shell with no window).
+static bool Shown(FrameworkElement part, DependencyObject root)
+{
+    for (DependencyObject? at = part; at is not null; at = VisualTreeHelper.GetParent(at))
+    {
+        if (at is UIElement ui && ui.Visibility != Visibility.Visible) return false;
+        if (ReferenceEquals(at, root)) return true;
+    }
+    return false;
+}
+
+static bool IsAncestor(DependencyObject ancestor, DependencyObject node)
+{
+    for (var at = VisualTreeHelper.GetParent(node); at is not null; at = VisualTreeHelper.GetParent(at))
+        if (ReferenceEquals(at, ancestor)) return true;
+    return false;
 }
 
 // Clicks the panel key whose accessibility name is <name> (the numbers have no keyboard key of their own).
@@ -1061,13 +1236,170 @@ static void BeguileMidEntry(ShellView shell)
     input.PickSymbol("moon");
 }
 
+// The Decoder entries of the Cycle (13, 15, 17) half done, through the code section's key path. Throws when the draft or the
+// active box is not the expected one. <drafts> (the run's draft store) makes it a restore-capable shell.
+static void DecoderMidEntry(ShellView shell, int index, DraftStore? drafts = null)
+{
+    var state = PreviewData.Cycle(Clock.Started)[index];
+    if (drafts is null) ShowTrial(shell, state);
+    else ShowTrialWith(shell, state, drafts);
+    var input = shell.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("DecoderMidEntry: the entry is not the Decoder input.");
+    string expected;
+    int box;
+    switch (index)
+    {
+        case 13:
+            input.PickSymbol("Sun");
+            input.SelectBox(0);
+            DecoderDigits(shell, "12334");
+            expected = "Triangle 123 · Skull 34_ · Sun ___";
+            box = 1;
+            break;
+        case 15:
+            DecoderDigits(shell, "139");
+            input.SelectBox(0);
+            DecoderDigits(shell, "73648");
+            expected = "Skull 736 · Spiral 48_ · Triangle 139 · Star ___ · Sun ___";
+            box = 1;
+            break;
+        case 17:
+            DecoderDigits(shell, "615");
+            input.PickSymbol("Skull");
+            DecoderDigits(shell, "482");
+            input.PickSymbol("Spiral");
+            DecoderDigits(shell, "20");
+            expected = "Eye 615 · Skull 482 · Spiral 20_ · _ ___";
+            box = 2;
+            break;
+        default:
+            throw new InvalidOperationException("DecoderMidEntry: no steps for state " + index + ".");
+    }
+    if (input.Draft != expected || input.ActiveBox != box)
+        throw new InvalidOperationException("DecoderMidEntry " + index + ": the draft is " + input.Draft + " at box " + input.ActiveBox + ", not " + expected + " at box " + box + ".");
+}
+
+static void DecoderDigits(ShellView shell, string digits)
+{
+    foreach (var c in digits) TypeKey(shell, Key.D0 + (c - '0'), "DecoderMidEntry");
+}
+
+static IEnumerable<DecoderStation> DecoderStations(DependencyObject root)
+{
+    if (root is DecoderStation station) yield return station;
+    foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        foreach (var found in DecoderStations(child)) yield return found;
+}
+
+// The state rendered again for the same run (the tick path: no new store, the section keeps its entry).
+static void RenderAgain(ShellView shell, TrialState state) =>
+    shell.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, state), state, PreviewData.Network, Clock.Now);
+
+// Decoder checks with no picture (the Review Focus items of the Decoder tasks): each throws on a wrong state and prints one
+// DECODER-CHECK line.
+static void DecoderChecks(string localesFolder)
+{
+    var at = new DateTimeOffset(2026, 12, 8, 9, 39, 11, TimeSpan.Zero);
+    var cycle = PreviewData.Cycle(Clock.Started);
+    var checks = new (string Name, Action<ShellView> Check)[]
+    {
+        // A stored code that does not parse shows as raw text, and Duzelt opens the Decoder entry empty.
+        ("unparsed-shows-raw-edit-empty", s =>
+        {
+            var table = AnswerTable.Empty.Put(new AnswerEntry("MHS_MT01", "282282", "Triangle 43 · Skull 345 · Sun 574", "Normal", at));
+            ShowTrial(s, cycle[12], new AnswerStore(table, _ => null));
+            if (s.Live.Code.Parts.Display is not FreeTextDisplay)
+                throw new InvalidOperationException("unparsed-shows-raw-edit-empty: Known is " + s.Live.Code.Parts.Display?.GetType().Name + ", not the raw text.");
+            s.Live.Code.Parts.EditButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("unparsed-shows-raw-edit-empty: Duzelt opened no Decoder entry.");
+            if (input.Draft is not null || input.Code is not null)
+                throw new InvalidOperationException("unparsed-shows-raw-edit-empty: the entry holds " + input.Draft + ", not nothing.");
+        }),
+        // Only the digits and Back are taken; the focus keys and letters are left to the window.
+        ("keys-not-captured", s =>
+        {
+            ShowTrial(s, cycle[13]);
+            foreach (var key in new[] { Key.Tab, Key.Left, Key.Right, Key.Up, Key.Down, Key.A })
+                if (s.Live.Code.HandleKey(key)) throw new InvalidOperationException("keys-not-captured: " + key + " was taken.");
+            var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("keys-not-captured: no Decoder entry.");
+            if (input.Draft is not null) throw new InvalidOperationException("keys-not-captured: the draft is " + input.Draft + " after the keys.");
+            TypeKey(s, Key.NumPad7, "keys-not-captured");
+            if (input.Draft != "Triangle 7__ · Skull ___ · _ ___")
+                throw new InvalidOperationException("keys-not-captured: NumPad7 gave " + input.Draft + ".");
+        }),
+        // Nine digits without the pick keep Kaydet off; the pick turns it on; a save shows the stored code.
+        ("save-only-when-complete", s =>
+        {
+            var store = PreviewData.CreateStore();
+            ShowTrial(s, cycle[13], store);
+            DecoderDigits(s, "123456789");
+            var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("save-only-when-complete: no Decoder entry.");
+            if (s.Live.Code.Parts.SaveButton.IsEnabled) throw new InvalidOperationException("save-only-when-complete: Kaydet is enabled before the pick.");
+            input.PickSymbol("Sun");
+            if (!s.Live.Code.Parts.SaveButton.IsEnabled) throw new InvalidOperationException("save-only-when-complete: Kaydet is disabled after the pick.");
+            s.Live.Code.TrySave();
+            var code = store.Table.Find("MHS_MT01", "771771")?.Code;
+            if (code != "Triangle 123 · Skull 456 · Sun 789") throw new InvalidOperationException("save-only-when-complete: stored " + code + ".");
+            if (s.Live.Code.Parts.Display is not DecoderDisplay) throw new InvalidOperationException("save-only-when-complete: Known shows no Decoder display.");
+        }),
+        // The player count arriving later grows the boxes with the digits kept; a smaller count never shrinks them.
+        ("mh-grows-never-shrinks", s =>
+        {
+            ShowTrial(s, cycle[17] with { Players = 2 });
+            var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("mh-grows-never-shrinks: no Decoder entry.");
+            if (input.Boxes != 3) throw new InvalidOperationException("mh-grows-never-shrinks: two players start with " + input.Boxes + " boxes.");
+            DecoderDigits(s, "61");
+            RenderAgain(s, cycle[17] with { Players = 4 });
+            if (input.Boxes != 4 || input.Draft != "Eye 61_ · _ ___ · _ ___ · _ ___")
+                throw new InvalidOperationException("mh-grows-never-shrinks: four players give " + input.Boxes + " boxes and " + input.Draft + ".");
+            RenderAgain(s, cycle[17] with { Players = 2 });
+            if (input.Boxes != 4) throw new InvalidOperationException("mh-grows-never-shrinks: two players shrank the boxes to " + input.Boxes + ".");
+        }),
+        // Duzelt of the stored four-part code in a two-player run keeps all four parts.
+        ("edit-four-boxes-two-players", s =>
+        {
+            ShowTrial(s, cycle[16] with { Players = 2 });
+            s.Live.Code.Parts.EditButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("edit-four-boxes-two-players: no Decoder entry.");
+            if (input.Boxes != 4 || input.Code != "Eye 615 · Skull 482 · Spiral 207 · Sun 931")
+                throw new InvalidOperationException("edit-four-boxes-two-players: Duzelt gave " + input.Boxes + " boxes and " + input.Code + ".");
+        }),
+        ("accessible-names", s =>
+        {
+            ShowTrial(s, cycle[12]);
+            var names = DecoderStations(s.Live.Code.Parts.Display!).Select(AutomationProperties.GetName).ToArray();
+            if (!names.SequenceEqual(new[] { "Shipping Yard: 438", "Chem Co: 345", "Train Depot: 574" }))
+                throw new InvalidOperationException("accessible-names: Known reads " + string.Join(" | ", names) + ".");
+            ShowTrial(s, cycle[17]);
+            var fourth = DecoderStations(s.Live.Code.Input as DependencyObject ?? throw new InvalidOperationException("accessible-names: no entry.")).ElementAt(3);
+            if (AutomationProperties.GetName(fourth) != "?: ???")
+                throw new InvalidOperationException("accessible-names: the fourth box reads " + AutomationProperties.GetName(fourth) + ".");
+        }),
+    };
+    RunChecks("DECODER-CHECK", checks, localesFolder);
+}
+
 // A trial without a puzzle code: the no-code panel in each design (the Cycle state ORS_MT01).
 static IEnumerable<(string Name, Action<ShellView> Build)> NoCodeScenes()
 {
     yield return ("trial-nocode", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[11]));
     yield return ("trial-nocode-d6", s => { s.Live.SetDesign(DesignId.Design6); ShowTrial(s, PreviewData.Cycle(Clock.Started)[11]); });
     yield return ("trial-nocode-d7", s => { s.Live.SetDesign(DesignId.Design7); ShowTrial(s, PreviewData.Cycle(Clock.Started)[11]); });
+    // The catalog trial with the longest name in the scene's language (Turkish: "Eski Sistemleri Ortadan Kaldırın", the
+    // game's own names since 2026-12-08), in each design: the title wraps (5, 6) or shrinks (7) and stays inside.
+    yield return ("trial-soon", s => ShowTrial(s, SoonState()));
+    yield return ("trial-soon-d6", s => { s.Live.SetDesign(DesignId.Design6); ShowTrial(s, SoonState()); });
+    yield return ("trial-soon-d7", s => { s.Live.SetDesign(DesignId.Design7); ShowTrial(s, SoonState()); });
+    yield return ("trial-longest-title", s => ShowTrial(s, LongestTitle()));
+    yield return ("trial-longest-title-d6", s => { s.Live.SetDesign(DesignId.Design6); ShowTrial(s, LongestTitle()); });
+    yield return ("trial-longest-title-d7", s => { s.Live.SetDesign(DesignId.Design7); ShowTrial(s, LongestTitle()); });
 }
+
+// The Cycle state for SR_Trial (coming soon), found by id so a later state before it does not move it.
+static TrialState SoonState() => PreviewData.Cycle(Clock.Started).Last(t => t.TrialId == "SR_Trial");
+
+static TrialState LongestTitle() => PreviewData.Trial(
+    TrialCatalog.Ids.OrderByDescending(id => TrialCatalog.TrialName(id).Length).ThenBy(id => id, StringComparer.Ordinal).First(),
+    "Hard", "512512", Clock.Started);
 
 static IEnumerable<(string Name, Action<ShellView> Build)> TruthScenes()
 {
@@ -1283,6 +1615,21 @@ static void SeedlessChecks(string localesFolder)
             if (code.Input is null || code.Parts.SaveButton.Visibility != Visibility.Visible || code.Parts.Subtitle.Text == WindowText.PosterNotes)
                 throw new InvalidOperationException("notepad-then-seeded-kaydet: the seeded entry after the notepad has no Kaydet.");
         }),
+        // The Decoder notepad: a DecoderInput, no Kaydet, the notes subtitle; a digit is kept as a draft, Enter keeps the entry.
+        ("notepad-decoder", s =>
+        {
+            var state = PreviewData.Cycle(Clock.Started)[13] with { Seed = null, RunStart = Clock.Started };
+            ShowTrial(s, state);
+            var code = s.Live.Code;
+            if (code.Input is not DecoderInput input || code.Parts.SaveButton.Visibility == Visibility.Visible || code.Parts.Subtitle.Text != WindowText.PosterNotes)
+                throw new InvalidOperationException("notepad-decoder: the seedless Decoder is not a notepad over a DecoderInput.");
+            TypeKey(s, Key.D1, "notepad-decoder");
+            if (input.Draft != "Triangle 1__ · Skull ___ · _ ___")
+                throw new InvalidOperationException("notepad-decoder: the draft is " + input.Draft + ".");
+            TypeKey(s, Key.Enter, "notepad-decoder");
+            if (s.Live.Code.Input is null || code.Parts.SaveButton.Visibility == Visibility.Visible)
+                throw new InvalidOperationException("notepad-decoder: Enter did not keep the notepad entry.");
+        }),
     };
     RunChecks("SEEDLESS-CHECK", checks, localesFolder);
 }
@@ -1413,6 +1760,47 @@ static void DraftChecks(string localesFolder)
             ShowTrialWith(s, cycle[1], drafts);
             s.Live.Code.Input!.Load("Taç 2, Ku");
             Again(cycle[1], "Taç 2, Ku", "free-text");
+
+            DecoderMidEntry(s, 13, drafts);
+            Again(cycle[13], "Triangle 123 · Skull 34_ · Sun ___", "Decoder (MHS)");
+            DecoderMidEntry(s, 15, drafts);
+            Again(cycle[15], "Skull 736 · Spiral 48_ · Triangle 139 · Star ___ · Sun ___", "Decoder (CHJ)");
+            DecoderMidEntry(s, 17, drafts);
+            Again(cycle[17], "Eye 615 · Skull 482 · Spiral 20_ · _ ___", "Decoder (MH)");
+        }),
+        // A Decoder entry restored from its draft draws the same picture as the entry as it was typed.
+        ("decoder-draft-draws-same", s =>
+        {
+            foreach (var index in new[] { 13, 17 })
+            {
+                var state = PreviewData.Cycle(Clock.Started)[index];
+                var drafts = PreviewData.CreateDrafts();
+                var typedShell = new ShellView();
+                Art.Apply(typedShell.Resources);
+                DecoderMidEntry(typedShell, index, drafts);
+                var draft = drafts.Find(state.RunKey) ?? throw new InvalidOperationException("decoder-draft-draws-same: no draft for state " + index + ".");
+                var typed = LiveBytes(typedShell);
+                var restored = new ShellView();
+                Art.Apply(restored.Resources);
+                ShowTrialWith(restored, state, PreviewData.CreateDrafts(DraftTable.Empty.Put(state.RunKey, draft, at)));
+                if (!typed.AsSpan().SequenceEqual(LiveBytes(restored)))
+                    throw new InvalidOperationException("decoder-draft-draws-same: the restored entry " + index + " is drawn differently from the typed one.");
+            }
+        }),
+        // A Decoder entry opened with 3 boxes (players known) restored from a 4-box draft or code draws 4 stations.
+        ("decoder-draft-grows-stations", s =>
+        {
+            var trial = DecoderCode.For("MH_Trial") ?? throw new InvalidOperationException("decoder-draft-grows-stations: no MH_Trial.");
+            var fromDraft = new DecoderInput(trial, 3);
+            fromDraft.LoadDraft("Eye 615 · Skull 482 · Spiral 20_ · _ ___");
+            var fromCode = new DecoderInput(trial, 3);
+            fromCode.Load("Eye 615 · Skull 482 · Spiral 207 · Sun 931");
+            foreach (var (name, input) in new[] { ("draft", fromDraft), ("code", fromCode) })
+            {
+                var drawn = DecoderStations(input).Count();
+                if (input.Boxes != 4 || drawn != input.Boxes)
+                    throw new InvalidOperationException("decoder-draft-grows-stations: " + name + " restored " + input.Boxes + " boxes but draws " + drawn + " stations.");
+            }
         }),
         // Win the Truth Düzelt: a round changed, Temizle on another round, Esc: the change stays (Temizle emptied one
         // round only); the murder Düzelt with Temizle then Esc goes back to the saved code.
@@ -1775,7 +2163,7 @@ static void SourceChecks(string localesFolder)
 // the line's text box is as wide as its text, so right-to-left text stays next to the badge.
 static IEnumerable<(string Name, Action<ShellView> Check)> SourceRoomChecks()
 {
-    var formats = new[] { ("murder", PreviewData.Cycle(Clock.Started)[2]), ("broadcast", PreviewData.Cycle(Clock.Started)[4]) };
+    var formats = new[] { ("murder", PreviewData.Cycle(Clock.Started)[2]), ("broadcast", PreviewData.Cycle(Clock.Started)[4]), ("decoder", PreviewData.Cycle(Clock.Started)[14]) };
     foreach (var design in new[] { DesignId.Design5, DesignId.Design6, DesignId.Design7 })
     {
         foreach (var (format, state) in formats)
@@ -1805,6 +2193,18 @@ static IEnumerable<(string Name, Action<ShellView> Check)> SourceRoomChecks()
             own.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             if (own.ActualWidth > own.DesiredSize.Width + 1)
                 throw new InvalidOperationException("rtl-text-next-to-badge " + design + ": the text box is " + own.ActualWidth
+                    + " px wide for a " + own.DesiredSize.Width + " px text, so the text sits away from the badge.");
+        });
+        yield return ("rtl-text-next-to-badge-decoder-" + design, s =>
+        {
+            Switch(s, "ar-SA");
+            s.Live.SetDesign(design);
+            ShowSource(s, formats[2].Item2, Sources.ByUp);
+            LayOut(s);
+            var own = s.Live.Code.Parts.OwnLine;
+            own.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (own.ActualWidth > own.DesiredSize.Width + 1)
+                throw new InvalidOperationException("rtl-text-next-to-badge-decoder " + design + ": the text box is " + own.ActualWidth
                     + " px wide for a " + own.DesiredSize.Width + " px text, so the text sits away from the badge.");
         });
     }
@@ -1939,7 +2339,7 @@ static void ButtonsSheet(ShellView shell)
     var states = new[] { MotionState.Idle, MotionState.Hover, MotionState.Pressed, MotionState.Focused, MotionState.Disabled };
     var rows = new (string Label, string Style, string Text)[]
     {
-        ("Birincil", "PrimaryButton", WindowText.Save), ("İkincil", "SecondaryButton", WindowText.Export), ("Tehlike", "DangerButton", WindowText.DeleteAll),
+        ("Birincil", "PrimaryButton", WindowText.Save), ("İkincil", "SecondaryButton", WindowText.ContactOwner), ("Tehlike", "DangerButton", WindowText.DeleteAll),
     };
     var grid = new Grid { Background = new SolidColorBrush(Color.FromRgb(0x0D, 0x0E, 0x12)) };
     Grid.SetRowSpan(grid, 2);
@@ -1974,6 +2374,64 @@ static void ButtonsSheet(ShellView shell)
     }
     ((Panel)shell.Content).Children.Add(grid);
 }
+
+// The Decoder's shared parts on one sheet: the vault keypad with 3 and 4 dimmed, the row keypad, and five stations (a named
+// one with a code, the active one with the caret, Train Depot split with Sun picked, an idle unnamed one, an unknown one).
+// Each part is checked for its accessible name and size; a wrong one throws.
+static void DecoderParts(ShellView shell, CodeLook look)
+{
+    var paper = look == CodeLook.Paper;
+    var scene = paper ? "decoder-parts-paper" : "decoder-parts";
+    var sheet = new Canvas { Background = PageBrush(paper ? ArtNames.NewspaperPaper : ArtNames.PageBackground) };
+    Grid.SetRowSpan(sheet, 2);
+    var vault = new PuzzleKeypad(KeypadFace.AmberTag, KeypadLayout.Vault);
+    vault.Dim(new HashSet<int> { 3, 4 });
+    var row = new PuzzleKeypad(KeypadFace.AmberTag, KeypadLayout.Row);
+    var shipping = new DecoderStation("Shipping Yard", true);
+    shipping.Show("Triangle", new int?[] { 1, 2, 3 }, false, null, false);
+    var chem = new DecoderStation("Chem Co", true);
+    chem.Show("Skull", new int?[] { 3, 4, null }, true, 2, false);
+    var depot = new DecoderStation("Train Depot", true);
+    depot.Show("Sun", new int?[] { null, null, null }, false, null, false, new[] { "Eye", "Sun", "Spiral" });
+    var star = new DecoderStation(null, true);
+    star.Show("Star", new int?[] { null, null, null }, false, null, true);
+    var unknown = new DecoderStation(null, true);
+    unknown.Show(null, new int?[] { null, null, null }, false, null, false);
+    var parts = new (FrameworkElement Part, double X, double Y)[]
+    {
+        (vault, 40, 30), (row, 250, 30), (shipping, 40, 250), (chem, 250, 250), (depot, 460, 250), (star, 670, 250), (unknown, 880, 250),
+    };
+    foreach (var (part, x, y) in parts)
+    {
+        ((ILookable)part).SetLook(look);
+        Canvas.SetLeft(part, x);
+        Canvas.SetTop(part, y);
+        sheet.Children.Add(part);
+    }
+    ((Panel)shell.Content).Children.Add(sheet);
+    LayOut(shell);
+
+    string[] expected = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", WindowText.KeypadErase };
+    var names = Descendants(vault).OfType<Button>().Where(b => CodeRole.Of(b) == CodeRole.Key).Select(AutomationProperties.GetName).ToArray();
+    if (!names.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(expected.OrderBy(n => n, StringComparer.Ordinal)))
+        throw new InvalidOperationException(scene + ": the vault pad's keys are named " + string.Join("|", names));
+    foreach (var pad in new[] { vault, row })
+        foreach (var key in Descendants(pad).OfType<Button>().Where(b => CodeRole.Of(b) == CodeRole.Key))
+        {
+            // The vault's 0 spans two columns (86 px); every other key is 40 x 32.
+            var wide = pad == vault && AutomationProperties.GetName(key) == "0";
+            if (key.ActualWidth != (wide ? 86 : 40) || key.ActualHeight != 32)
+                throw new InvalidOperationException(scene + ": key " + AutomationProperties.GetName(key) + " is " + key.ActualWidth + " x " + key.ActualHeight);
+        }
+    if (AutomationProperties.GetName(shipping) != "Shipping Yard: 123")
+        throw new InvalidOperationException(scene + ": the first station is named " + AutomationProperties.GetName(shipping));
+    if (AutomationProperties.GetName(star) != "Yıldız: ???")
+        throw new InvalidOperationException(scene + ": the idle station is named " + AutomationProperties.GetName(star));
+    Console.WriteLine("DECODER-PARTS ok " + scene);
+}
+
+static Brush PageBrush(string name) =>
+    Art.Image(name) is { } image ? new ImageBrush(image) { Stretch = Stretch.UniformToFill } : Brushes.DimGray;
 
 static void ShowTrial(ShellView shell, TrialState state, AnswerStore? store = null)
 {
@@ -2094,7 +2552,25 @@ static void LayOut(ShellView shell)
     shell.UpdateLayout();
 }
 
-static void Save(ShellView shell, string path)
+static void Save(ShellView shell, string path) => File.WriteAllBytes(path, PngBytes(shell));
+
+// The live page alone as PNG bytes (the title bar's tab underline animates, so a whole-shell compare is not stable).
+static byte[] LiveBytes(ShellView shell)
+{
+    LayOut(shell);
+    shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+    var live = shell.Live;
+    var bmp = new RenderTargetBitmap((int)Math.Ceiling(live.ActualWidth * 2), (int)Math.Ceiling(live.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+    bmp.Render(live);
+    var encoder = new PngBitmapEncoder();
+    encoder.Frames.Add(BitmapFrame.Create(bmp));
+    using var stream = new MemoryStream();
+    encoder.Save(stream);
+    return stream.ToArray();
+}
+
+// The PNG bytes Save writes.
+static byte[] PngBytes(ShellView shell)
 {
     var size = ShellSize(shell);
     shell.Measure(size);
@@ -2106,8 +2582,9 @@ static void Save(ShellView shell, string path)
     bmp.Render(shell);
     var encoder = new PngBitmapEncoder();
     encoder.Frames.Add(BitmapFrame.Create(bmp));
-    using var stream = File.Create(path);
+    using var stream = new MemoryStream();
     encoder.Save(stream);
+    return stream.ToArray();
 }
 
 // The game cursor at 100/125/150/200 %: whether CursorFactory.Create builds it (in memory on this route, it writes
@@ -2190,6 +2667,7 @@ static void NewArtSheet(string outDir)
         ArtNames.CluesmallBunny, ArtNames.VariatorMirrorWorld, ArtNames.WttSymbolSleep, ArtNames.WttSymbolApple,
         ArtNames.WttSymbolBook, ArtNames.WttSymbolCleaning, ArtNames.WttSymbolDumbbells, ArtNames.WttSymbolWater,
         ArtNames.WttSymbolSharing, ArtNames.WttSymbolWashhands, ArtNames.WttSymbolBrushteeth,
+        ArtNames.DecoderTriangle, ArtNames.DecoderSkull, ArtNames.DecoderSpiral, ArtNames.DecoderSun, ArtNames.DecoderStar,
     };
     const int cell = 176, art = 128, columns = 4;
     int rows = (names.Length + columns - 1) / columns;

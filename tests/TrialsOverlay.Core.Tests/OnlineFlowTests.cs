@@ -169,4 +169,15 @@ public class OnlineFlowTests
     [InlineData("https://trials.example:8443/api/session")]
     public void RedirectedAway_IsNotTheServer(string url) =>
         Assert.False(ServerConfig.MayOpen(new Uri(url), new Uri("https://trials.example/")));
+
+    // The Veriler page's contact button opens the server's /contact (a redirect to Kadrxy's Discord profile), which the
+    // browser check allows because it is on the server's host.
+    [Fact] public void Contact_IsTheServersContactPath()
+    {
+        var server = ServerConfig.Parse("https://trials.example");
+        var contact = ServerConfig.Contact(server);
+        Assert.Equal("https://trials.example/contact", contact?.AbsoluteUri);
+        Assert.True(ServerConfig.MayOpen(contact, server));
+        Assert.Null(ServerConfig.Contact(null));
+    }
 }

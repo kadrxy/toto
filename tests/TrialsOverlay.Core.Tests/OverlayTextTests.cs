@@ -14,7 +14,7 @@ public class OverlayTextTests
     [Fact] public void Lines_Inactive_Empty() => Assert.Empty(OverlayText.Lines(TrialState.Inactive, NetworkInfo.Unknown, T(0, 0)));
 
     [Fact] public void Lines_RunningTrial() => Assert.Equal(new[] {
-        "Seed: 396396", "Investigate the Minotaur · Introductory", "Süre: 7:56", "BURNING BARREL SECONDARY OBJECTIVE", "FAZLADAN KAPI TUZAĞI" },
+        "Seed: 396396", "Minotor'u İncele · Introductory", "Süre: 7:56", "BURNING BARREL SECONDARY OBJECTIVE", "FAZLADAN KAPI TUZAĞI" },
         Texts(OverlayText.Lines(Running(), NetworkInfo.Unknown, T(18, 13))));
 
     [Fact] public void Lines_EndedTrial_FreezesTime() => Assert.Equal("Süre: 1:05", OverlayText.Lines(Running(end: T(11, 22)), NetworkInfo.Unknown, T(30, 0))[2].Text);
@@ -26,7 +26,7 @@ public class OverlayTextTests
     [Fact] public void Lines_ClockBehindLog_ClampsToZero() => Assert.Equal("Süre: 0:00", OverlayText.Lines(Running(), NetworkInfo.Unknown, T(9, 0))[2].Text);
 
     [Fact] public void Lines_WithRegionAndPing() => Assert.Equal(new[] {
-        "Seed: 396396", "Investigate the Minotaur · Introductory", "Süre: 7:56", "Bölge: Asya (Singapur) · 62 ms",
+        "Seed: 396396", "Minotor'u İncele · Introductory", "Süre: 7:56", "Bölge: Asya (Singapur) · 62 ms",
         "BURNING BARREL SECONDARY OBJECTIVE", "FAZLADAN KAPI TUZAĞI" },
         Texts(OverlayText.Lines(Running(), new NetworkInfo("ap-southeast-1", 62), T(18, 13))));
     [Fact] public void Lines_Kinds() => Assert.Equal(
@@ -37,7 +37,7 @@ public class OverlayTextTests
     [Fact] public void Seedless_Overlay_NoSeedLine()
     {
         var lines = OverlayText.Lines(Running() with { Seed = null }, new NetworkInfo("ap-southeast-1", 62), T(18, 13));
-        Assert.Equal(new[] { "Investigate the Minotaur · Introductory", "Süre: 7:56", "Bölge: Asya (Singapur) · 62 ms",
+        Assert.Equal(new[] { "Minotor'u İncele · Introductory", "Süre: 7:56", "Bölge: Asya (Singapur) · 62 ms",
             "BURNING BARREL SECONDARY OBJECTIVE", "FAZLADAN KAPI TUZAĞI" }, Texts(lines));
         Assert.DoesNotContain(lines, l => l.Kind == OverlayLineKind.Seed);
     }

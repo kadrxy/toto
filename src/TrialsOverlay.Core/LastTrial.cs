@@ -51,7 +51,7 @@ public sealed record LastTrialLine(string Summary, string? CodeLine, IReadOnlyLi
         var title = TrialCard.From(last.State, last.Network, now).Title;
         if (last.State.Seed is not { } seed) return new LastTrialLine(title, null);
         var summary = WindowText.LastTrialSummary(title, SeedNumber.Label(seed));
-        if (PuzzleCatalog.For(trialId) == PuzzleFormat.None) return new LastTrialLine(summary, WindowText.LastTrialNothingToShare);
+        if (PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(trialId))) return new LastTrialLine(summary, WindowText.LastTrialNothingToShare);
         if (table.Find(trialId, seed) is not { } saved) return new LastTrialLine(summary, WindowText.LastTrialNoCode);
         var code = CodeSummary.For(trialId, saved.Code);
         if (code.Symbols is null) return new LastTrialLine(summary, WindowText.LastTrialCode(code.Text!));

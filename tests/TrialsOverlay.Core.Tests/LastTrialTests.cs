@@ -111,14 +111,14 @@ public sealed class LastTrialTests : TempLogTestBase
     {
         var (last, _, _) = Feed(Info("RES_MT01", "296296"), new MapLoadEvent(T3, MapKind.Lobby));
         var saved = AnswerTable.Empty.Put(new AnswerEntry("RES_MT01", "296296", "266", "Easy", new DateTimeOffset(T3, TimeSpan.Zero)));
-        Assert.Equal(new LastTrialLine("Solve The Murder · Seed #296", "Şifre: 266"), LastTrialLine.For(last!, saved, T3));
-        Assert.Equal(new LastTrialLine("Solve The Murder · Seed #296", "Şifre kayıtlı değil"), LastTrialLine.For(last!, AnswerTable.Empty, T3));
+        Assert.Equal(new LastTrialLine("Cinayeti Çöz · Seed #296", "Şifre: 266"), LastTrialLine.For(last!, saved, T3));
+        Assert.Equal(new LastTrialLine("Cinayeti Çöz · Seed #296", "Şifre kayıtlı değil"), LastTrialLine.For(last!, AnswerTable.Empty, T3));
     }
 
     [Fact] public void Line_SeedWithoutShortForm_UsesRawSeed()
     {
         var (last, _, _) = Feed(Info("RES_MT01", "123456"), new MapLoadEvent(T3, MapKind.Lobby));
-        Assert.Equal("Solve The Murder · Seed 123456", LastTrialLine.For(last!, AnswerTable.Empty, T3).Summary);
+        Assert.Equal("Cinayeti Çöz · Seed 123456", LastTrialLine.For(last!, AnswerTable.Empty, T3).Summary);
     }
 
     static LastTrialLine LineFor(string trial, string seed, string? code)
@@ -138,10 +138,23 @@ public sealed class LastTrialTests : TempLogTestBase
         var l = LineFor("FPI_MT02", "296296", CodeFormatTests.Partial);
         Assert.Equal("Şifre: 4729 · 3651 · ????", l.CodeLine); Assert.Null(l.Symbols);
     }
+    [Fact] public void LastTrialLine_Decoder_IsStoredText()
+    {
+        var l = LineFor("MHS_MT01", "296296", "Triangle 438 · Skull 345 · Sun 574");
+        Assert.Equal("Şifre: Triangle 438 · Skull 345 · Sun 574", l.CodeLine);
+    }
     [Fact] public void LastTrialLine_NoneTrial_SaysNoCode()
     {
         Assert.Equal("Paylaşılacak bilgi yok", LineFor("ORS_MT01", "296296", null).CodeLine);
         Assert.Equal("Paylaşılacak bilgi yok", LineFor("ORS_MT01", "296296", "Taç 1").CodeLine);
+    }
+
+    [Fact] public void LastTrial_Soon_LikeNone()
+    {
+        var soon = LineFor("SRR_MT01", "296296", "Taç 1");
+        Assert.Equal("Paylaşılacak bilgi yok", soon.CodeLine);
+        Assert.Equal("Paylaşılacak bilgi yok", LineFor("ORS_MT01", "296296", "Taç 1").CodeLine);
+        Assert.Null(soon.Symbols);
     }
 
     [Fact] public void Seedless_LastTrialLine_TitleOnly_NoCodeLine()
@@ -149,7 +162,7 @@ public sealed class LastTrialTests : TempLogTestBase
         var (last, _, _) = Feed(LogParser.Parse(LogParserTests.SeedlessInfoLine)!, LogParser.Parse(LogParserTests.SeedlessReadyLine)!,
             new MapLoadEvent(T3, MapKind.Lobby));
         var saved = AnswerTable.Empty.Put(new AnswerEntry("RES_MT01", "296296", "266", "Easy", new DateTimeOffset(T3, TimeSpan.Zero)));
-        Assert.Equal(new LastTrialLine("Solve The Murder", null), LastTrialLine.For(last!, saved, T3));
+        Assert.Equal(new LastTrialLine("Cinayeti Çöz", null), LastTrialLine.For(last!, saved, T3));
         // A trial with no code at all reads the same: no code line without a seed.
         var (none, _, _) = Feed(Info("ORS_MT01", null), new MapLoadEvent(T3, MapKind.Lobby));
         Assert.Null(LastTrialLine.For(none!, AnswerTable.Empty, T3).CodeLine);

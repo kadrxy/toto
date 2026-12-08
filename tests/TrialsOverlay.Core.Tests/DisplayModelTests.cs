@@ -22,8 +22,8 @@ public sealed class DisplayModelTests
     }
 
     [Theory]
-    [InlineData("RES_MT01", "RESORT")] [InlineData("TSR_MT01", "TELEVISION STUDIO")] [InlineData("AET_MT01", "ESCAPE")]
-    [InlineData("mhs_mt01", "DOCKS")] [InlineData("SM_Trial", "SHOPPING MALL")]
+    [InlineData("RES_MT01", "TATİL YERİ")] [InlineData("TSR_MT01", "TELEVİZYON STÜDYOSU")] [InlineData("AET_MT01", "REVİZYON TERAPİSİ")]
+    [InlineData("mhs_mt01", "LİMAN")] [InlineData("SM_Trial", "ALIŞVERİŞ MERKEZİ")]
     public void Map_Names(string id, string map) => Assert.Equal(map, MapNames.For(id));
 
     [Fact] public void Map_Unknown() => Assert.Null(MapNames.For("ZZ_MT01"));
@@ -42,6 +42,19 @@ public sealed class DisplayModelTests
         Assert.Equal("variator_mirrorworld", ArtNames.VariatorMirrorWorld);
     }
 
+    [Fact]
+    public void ArtNames_DecoderSymbols()
+    {
+        Assert.Equal(ArtNames.CluesmallEye, ArtNames.DecoderSymbol("Eye"));
+        Assert.Equal("decoder_star", ArtNames.DecoderSymbol("Star"));
+        Assert.Equal(ArtNames.DecoderTriangle, ArtNames.DecoderSymbol("Triangle"));
+        Assert.Equal("decoder_triangle", ArtNames.DecoderTriangle);
+        Assert.Equal("decoder_skull", ArtNames.DecoderSkull);
+        Assert.Equal("decoder_spiral", ArtNames.DecoderSpiral);
+        Assert.Equal("decoder_sun", ArtNames.DecoderSun);
+        Assert.Equal("decoder_star", ArtNames.DecoderStar);
+    }
+
     [Fact] public void Art_NoPhoto() { Assert.Null(ArtNames.Photo("AET_MT02")); Assert.Null(ArtNames.Photo("XYZ_MT01")); }
 
     [Fact] public void Card_SolveTheMurder()
@@ -49,7 +62,7 @@ public sealed class DisplayModelTests
         var s = TrialState.Inactive.Apply(new StageInfoEvent(null, "p", "RES_MT01", "Easy", "978978"))
             .Apply(new PhaseChangedEvent(new DateTime(2026, 12, 6, 14, 0, 0), "StageStarted"));
         var card = TrialCard.From(s, new NetworkInfo("ap-southeast-1", 60), new DateTime(2026, 12, 6, 14, 3, 12));
-        Assert.Equal(new TrialCard("Solve The Murder", "RESORT", "photo_RES_MT01", DifficultyBadge.For("Easy"),
+        Assert.Equal(new TrialCard("Cinayeti Çöz", "TATİL YERİ", "photo_RES_MT01", DifficultyBadge.For("Easy"),
             "978978", "#978", "Asya (Singapur)", "60 ms", "3:12"), card);
     }
 
@@ -58,7 +71,7 @@ public sealed class DisplayModelTests
         var s = TrialState.Inactive.Apply(LogParser.Parse(LogParserTests.SeedlessInfoLine)!)
             .Apply(new PhaseChangedEvent(new DateTime(2026, 12, 7, 9, 41, 0), "StageStarted"));
         var card = TrialCard.From(s, new NetworkInfo("ap-southeast-1", 60), new DateTime(2026, 12, 7, 9, 44, 12));
-        Assert.Equal(new TrialCard("Solve The Murder", "RESORT", "photo_RES_MT01", DifficultyBadge.For("Easy"),
+        Assert.Equal(new TrialCard("Cinayeti Çöz", "TATİL YERİ", "photo_RES_MT01", DifficultyBadge.For("Easy"),
             null, null, "Asya (Singapur)", "60 ms", "3:12"), card);
     }
 

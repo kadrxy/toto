@@ -297,49 +297,6 @@ internal static class DataFolder
         }
     }
 
-    /// <summary>Writes the table to the one path the user picks in the save dialog.</summary>
-    public static (bool Cancelled, string? Error, int Count) Export(Window owner, AnswerTable t)
-    {
-        var bytes = AnswerFile.Serialize(t);
-        if (bytes.Length > AnswerFile.MaxBytes) return (false, WindowText.TooManyToSave, 0);
-
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            FileName = WindowText.ExportFileName,
-            Filter = WindowText.FileFilter,
-        };
-        if (dialog.ShowDialog(owner) != true) return (true, null, 0);
-
-        try
-        {
-            using var s = new FileStream(dialog.FileName, FileMode.Create, FileAccess.Write);
-            s.Write(bytes, 0, bytes.Length);
-            s.Flush(true);
-            return (false, null, t.Count);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return (false, e.Message, 0);
-        }
-    }
-
-    /// <summary>Reads a file the user picks in the open dialog. Nothing is written.</summary>
-    public static (bool Cancelled, AnswerFileResult? Result, string? Error) Import(Window owner)
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = WindowText.FileFilter };
-        if (dialog.ShowDialog(owner) != true) return (true, null, null);
-
-        try
-        {
-            if (new FileInfo(dialog.FileName).Length > AnswerFile.MaxBytes) return (false, new AnswerFileResult(null, 0), null);
-            return (false, AnswerFile.Parse(File.ReadAllBytes(dialog.FileName)), null);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return (false, null, e.Message);
-        }
-    }
-
     // ---- Self-update (release 1.2.0, spec "A. Self-update"). A release zip is staged in update\<version>\ inside the
     // data folder, the "staged" marker written last (UpdateMarker: the version, the zip's SHA-256 and the app folder it
     // was staged for; a marker for another folder, or an empty or missing one, is no staging here). The one write outside

@@ -54,7 +54,7 @@ public partial class CodeLayout6 : UserControl, ICodeLayout
     public void Arrange(CodeParts parts, bool known, PuzzleFormat format)
     {
         NoCodeHost.Child = null;
-        var none = format == PuzzleFormat.None;
+        var none = PuzzleCatalog.ShowsPanel(format);
         Plate.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
         CodeHost.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
         NoCodeHost.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
@@ -91,6 +91,8 @@ public partial class CodeLayout6 : UserControl, ICodeLayout
                 element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 var natural = element.DesiredSize.Width;
                 var scale = natural > 0 ? Math.Min(CodeScale, CodeMaxWidth / natural) : CodeScale;
+                // A taller code (the Decoder's stations with pads under them) also fits the code area's height.
+                if (element.DesiredSize.Height > 0) scale = Math.Min(scale, CodeHeight / element.DesiredSize.Height);
                 element.LayoutTransform = new ScaleTransform(scale, scale);
                 if (element is BeguileInput) element.Height = element.DesiredSize.Height + BeguileKeysDrop / scale;
             }

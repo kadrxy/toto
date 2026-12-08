@@ -243,8 +243,9 @@ public sealed class CodeParts
 
     /// <summary>
     /// The no-code panel (<see cref="NoCodePanel"/>, 600 x 132): visible only for a trial without a code
-    /// (<see cref="PuzzleFormat.None"/>), while every other part is hidden. Not a fixed part: a layout places it only
-    /// when <c>format</c> is None, and it takes its look from <see cref="ILookable.SetLook"/>.
+    /// (<see cref="PuzzleFormat.None"/>) or whose code design is pending (<see cref="PuzzleFormat.Soon"/>), while every
+    /// other part is hidden. Not a fixed part: a layout places it only when <see cref="PuzzleCatalog.ShowsPanel"/> is
+    /// true for <c>format</c>, and it takes its look from <see cref="ILookable.SetLook"/>.
     /// </summary>
     public NoCodePanel NoCode { get; }
 

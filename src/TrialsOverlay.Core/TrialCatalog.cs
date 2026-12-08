@@ -45,8 +45,12 @@ public static class TrialCatalog
     /// <summary>The catalog's own spelling of a trial id (compared case-insensitively), or null when unknown.</summary>
     public static string? CanonicalId(string id) => Names.Keys.FirstOrDefault(k => string.Equals(k, id, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The display name of a trial; an unknown id is returned unchanged.</summary>
-    public static string TrialName(string trialId) => Names.TryGetValue(trialId, out var name) ? name : trialId;
+    /// <summary>
+    /// The display name of a trial in the active language (<see cref="Strings.Current"/>: the locale file's <c>trials</c> group),
+    /// else its English name; an unknown id is returned unchanged.
+    /// </summary>
+    public static string TrialName(string trialId) =>
+        Names.TryGetValue(trialId, out var name) ? Strings.Current.Trial(CanonicalId(trialId)!) ?? name : trialId;
 
     /// <summary>The in-game name of a difficulty, or null when it is not one of the four known values.</summary>
     public static string? DifficultyName(string? difficulty) => difficulty switch

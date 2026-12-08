@@ -6,7 +6,7 @@ namespace TrialsOverlay.Core;
 /// </summary>
 public static class WindowText
 {
-    public const string WindowTitle = "Trials Overlay";
+    public const string WindowTitle = "The Outlast Trials Overlay";
 
     public static string TabLive => Strings.Current.Get(nameof(TabLive));
     public static string TabSettings => Strings.Current.Get(nameof(TabSettings));
@@ -63,31 +63,8 @@ public static class WindowText
     public static string CodeHeader => Strings.Current.Get(nameof(CodeHeader));
     public static string Stamp => Strings.Current.Get(nameof(Stamp));
 
-    // The file dialogs take these two as they are: a filter without exactly one '|' makes the dialog throw (the app would
-    // close), and a name with a path character is not a name. A value that is not plainly a .json file name or a .json
-    // filter gives compiled English's, so a hand-edited locale file cannot break Export or Import.
-    public static string ExportFileName => Checked(nameof(ExportFileName), IsJsonFileName);
-    public static string FileFilter => Checked(nameof(FileFilter), IsJsonFilter);
     public static string TooManyToSave => Strings.Current.Get(nameof(TooManyToSave));
     public static string DataLocked => Strings.Current.Get(nameof(DataLocked));
-
-    const string JsonExtension = ".json";
-
-    static string Checked(string key, Func<string, bool> usable) =>
-        Strings.Current.Get(key) is var text && usable(text) ? text : EnglishText.All[key];
-
-    static bool IsJsonFileName(string name) =>
-        name.EndsWith(JsonExtension, StringComparison.Ordinal)
-        && !string.IsNullOrWhiteSpace(name[..^JsonExtension.Length])
-        && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
-
-    static bool IsJsonFilter(string filter)
-    {
-        var bar = filter.IndexOf('|');
-        return bar >= 0 && bar == filter.LastIndexOf('|')
-            && !string.IsNullOrWhiteSpace(filter[..bar])
-            && filter[(bar + 1)..] == "*" + JsonExtension;
-    }
 
     public static string Scene(GameScene scene) =>
         Enum.IsDefined(scene) ? Strings.Current.Get("Scene." + scene) : throw new ArgumentOutOfRangeException(nameof(scene));
@@ -137,37 +114,21 @@ public static class WindowText
     public static string ColSeed => Strings.Current.Get(nameof(ColSeed));
     public static string ColCode => Strings.Current.Get(nameof(ColCode));
     public static string ColDate => Strings.Current.Get(nameof(ColDate));
-    public static string Export => Strings.Current.Get(nameof(Export));
     public static string Import => Strings.Current.Get(nameof(Import));
-    public static string ImportNote => Strings.Current.Get(nameof(ImportNote));
+    /// <summary>The Veriler page's import row: importing is done by hand by Kadrxy (everyone's files differ), so the row says
+    /// whom to contact and its button opens the server's contact address.</summary>
+    public static string ImportContact => Strings.Current.Get(nameof(ImportContact));
+    public static string ContactOwner => Strings.Current.Get(nameof(ContactOwner));
+    public static string ContactFailed => Strings.Current.Get(nameof(ContactFailed));
     public static string DeleteAll => Strings.Current.Get(nameof(DeleteAll));
     public static string DeleteAllNote => Strings.Current.Get(nameof(DeleteAllNote));
     public static string DeleteOne => Strings.Current.Get(nameof(DeleteOne));
     public static string Empty => Strings.Current.Get(nameof(Empty));
     public static string ConfirmDeleteAll => Strings.Current.Get(nameof(ConfirmDeleteAll));
-    public static string ImportFailed => Strings.Current.Get(nameof(ImportFailed));
 
     public static string ConfirmDelete(string trialName, string seedLabel) =>
         Strings.Current.Format(nameof(ConfirmDelete), (nameof(trialName), trialName), (nameof(seedLabel), seedLabel));
-    public static string Exported(int count) => Strings.Current.Format(nameof(Exported), (nameof(count), count));
-    public static string ExportFailed(string reason) => Strings.Current.Format(nameof(ExportFailed), (nameof(reason), reason));
 
-    /// <summary>
-    /// The base sentence, then each conditional part (its own key) after one space; after a sentence that ends in the
-    /// ideographic full stop (Chinese) no space, as that script writes it.
-    /// </summary>
-    public static string Imported(int added, int same, int differing, int invalid)
-    {
-        var table = Strings.Current;
-        var text = table.Format(nameof(Imported), (nameof(added), added), (nameof(same), same));
-        if (differing > 0) text = Joined(text, table.Format("ImportedDiffering", (nameof(differing), differing)));
-        if (invalid > 0) text = Joined(text, table.Format("ImportedInvalid", (nameof(invalid), invalid)));
-        return text;
-    }
-
-    static string Joined(string text, string sentence) => text.EndsWith('。') ? text + sentence : text + " " + sentence;
-
-    public static string ImportReadFailed(string reason) => Strings.Current.Format(nameof(ImportReadFailed), (nameof(reason), reason));
     public static string BrokenFile(string fileName) => Strings.Current.Format(nameof(BrokenFile), (nameof(fileName), fileName));
 
     // --- Designs (stage 3) ---
@@ -203,6 +164,8 @@ public static class WindowText
     // --- No-code trials, mirror mode, Win the Truth, Beguile the Children ---
     public static string NoCodeTitle => Strings.Current.Get(nameof(NoCodeTitle));
     public static string NoCodeLine => Strings.Current.Get(nameof(NoCodeLine));
+    public static string SoonTitle => Strings.Current.Get(nameof(SoonTitle));
+    public static string SoonLine => Strings.Current.Get(nameof(SoonLine));
     public static string MirrorBadge => Strings.Current.Get(nameof(MirrorBadge));
     public static string MirrorToFlat => Strings.Current.Get(nameof(MirrorToFlat));
     public static string MirrorToMirrored => Strings.Current.Get(nameof(MirrorToMirrored));
@@ -237,6 +200,15 @@ public static class WindowText
 
     /// <summary>The symbol's name from its key (<c>spades</c> gives <c>SymbolSpades</c>); the first letter is upper-cased invariantly.</summary>
     public static string BeguileSymbol(string key) => Strings.Current.Get("Symbol" + Capitalised(key));
+
+    /// <summary>The decoder symbol's name from its key (<c>Triangle</c> gives <c>SymbolTriangle</c>; <c>Eye</c> and <c>Star</c> reuse the existing keys).</summary>
+    public static string DecoderSymbol(string key) => Strings.Current.Get("Symbol" + key);
+
+    /// <summary>The keypad's erase key (its accessible name and tooltip).</summary>
+    public static string KeypadErase => Strings.Current.Get(nameof(KeypadErase));
+
+    /// <summary>A place's name: English in every language.</summary>
+    public static string Place(string key) => PlaceNames.English(key) ?? key;
 
     /// <summary>The sign's name from its key (<c>washhands</c> gives <c>SignWashhands</c>).</summary>
     public static string TruthSign(string key) => Strings.Current.Get("Sign" + Capitalised(key));

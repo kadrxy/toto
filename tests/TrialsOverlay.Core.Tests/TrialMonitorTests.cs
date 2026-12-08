@@ -14,7 +14,7 @@ public sealed class TrialMonitorTests : TempLogTestBase
             + "[2026.12.04-13.10.17:617][336]RB:  Variator Active: ExitRush\r\n");
         var m = new TrialMonitor(new LogTailer(path));
         Assert.True(m.Poll());
-        Assert.Equal(new[] { "Seed: 685685", "Sabotage the Lockdown · Intensive", "Süre: 5:00", "ACİL ÇIKIŞ" },
+        Assert.Equal(new[] { "Seed: 685685", "Kilitlenmeyi Engelle · Intensive", "Süre: 5:00", "ACİL ÇIKIŞ" },
             OverlayText.Lines(m.State, m.Network, new DateTime(2026, 12, 4, 13, 15, 17, 610)).Select(l => l.Text).ToArray());
     }
 

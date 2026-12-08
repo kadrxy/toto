@@ -157,6 +157,7 @@ public sealed class CodeSection
         Mirrored = mirrored;
         Players = players;
         if (entryMode && input is TruthInput truth) truth.EnsureDevices(TruthCode.DevicesFor(players));
+        if (entryMode && input is DecoderInput decoder) decoder.EnsureBoxes(DecoderCode.BoxesFor(players));
     }
 
     /// <summary>
@@ -235,7 +236,7 @@ public sealed class CodeSection
         else ShowEntry(null, edit: false);
     }
 
-    bool IsNone => PuzzleCatalog.For(trialId) == PuzzleFormat.None;
+    bool IsNone => PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(trialId));
 
     // No input, no display, no buttons: only the panel. Keys do nothing (entryMode is false) and Sync leaves it alone.
     void ShowNone()
@@ -248,6 +249,7 @@ public sealed class CodeSection
         SetInput(null);
         SetDisplay(null);
         foreach (var part in Parts.Fixed) part.Visibility = Visibility.Collapsed;
+        Parts.NoCode.Show(PuzzleCatalog.For(trialId) == PuzzleFormat.Soon);
         Parts.NoCode.Visibility = Visibility.Visible;
         Arrange();
     }
@@ -362,6 +364,8 @@ public sealed class CodeSection
             PuzzleFormat.Broadcast => new BroadcastInput(),
             PuzzleFormat.Beguile => new BeguileInput(),
             PuzzleFormat.Truth => new TruthInput(TruthCode.EntryDevices(Players, TruthCode.TryParse(preload, out var edited) ? edited : null)),
+            PuzzleFormat.Decoder => new DecoderInput(DecoderCode.For(trialId)!,
+                DecoderCode.EntryBoxes(DecoderCode.For(trialId)!, Players, DecoderCode.TryParse(trialId, preload, out var editedCode) ? editedCode : null)),
             _ => new FreeTextInput(),
         };
         (control as ILookable)?.SetLook(Look);
@@ -389,7 +393,7 @@ public sealed class CodeSection
     {
         var format = PuzzleCatalog.For(trialId);
         UIElement display;
-        if (!PuzzleCatalog.Parses(format, code))
+        if (!PuzzleCatalog.Parses(trialId, code))
         {
             // A code saved before the trial had a format (or in another one): the raw text in the code font.
             display = new FreeTextDisplay(code);
@@ -418,6 +422,11 @@ public sealed class CodeSection
                     truth.Show(code);
                     display = truth;
                     break;
+                case PuzzleFormat.Decoder:
+                    var decoder = new DecoderDisplay();
+                    decoder.Show(trialId, code);
+                    display = decoder;
+                    break;
                 default:
                     // FreeText: the text as typed (a None trial's code never parses, so it took the branch above).
                     display = new FreeTextDisplay(code);
@@ -433,7 +442,7 @@ public sealed class CodeSection
     {
         if (store is null || seed is null || store.Table.Find(trialId, seed) is not { } saved) return;
         // A stored code that does not parse in the trial's format offers the input empty (still a Düzelt: no draft).
-        ShowEntry(PuzzleCatalog.Parses(PuzzleCatalog.For(trialId), saved.Code) ? saved.Code : null, edit: true);
+        ShowEntry(PuzzleCatalog.Parses(trialId, saved.Code) ? saved.Code : null, edit: true);
         (input as FreeTextInput)?.FocusBox();
     }
 

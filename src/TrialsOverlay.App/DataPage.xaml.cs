@@ -8,8 +8,8 @@ using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
 
-/// <summary>The Veriler page: the person's own saved codes (newest first, with delete), the export, import and delete-all
-/// actions, and one line with the community count. The list is one Tab stop driven by the keys (RowList); the Delete key
+/// <summary>The Veriler page: the person's own saved codes (newest first, with delete), the import row (importing is done by
+/// Kadrxy: its button opens the server's contact address) and delete all, and one line with the community count. The list is one Tab stop driven by the keys (RowList); the Delete key
 /// deletes the focused row as its delete icon does, and after a delete the keyboard focus stays in the list.</summary>
 public partial class DataPage : UserControl
 {
@@ -42,7 +42,6 @@ public partial class DataPage : UserControl
         // A row is the same row across rebuilds while its trial and seed are listed (the First flag and the code may change).
         Rows.KeyOf = item => item is ListRow row ? (row.Entry.Trial, row.Entry.Seed) : item;
         Rows.DeleteRequested += item => { if (item is ListRow row) DeleteOne(row.Entry); };
-        ExportIcon.Source = Art.Image(ArtNames.TagSave);
         ImportIcon.Source = Art.Image(ArtNames.Copy);
         DeleteIcon.Source = Art.Image(ArtNames.TagDelete);
         ApplyLanguage();
@@ -60,11 +59,9 @@ public partial class DataPage : UserControl
         ColCode.Text = WindowText.ColCode;
         ColDate.Text = WindowText.ColDate;
         EmptyText.Text = WindowText.Empty;
-        ExportTitle.Text = WindowText.Export;
-        ExportButton.Content = WindowText.Export;
         ImportTitle.Text = WindowText.Import;
-        ImportNote.Text = WindowText.ImportNote;
-        ImportButton.Content = WindowText.Import;
+        ImportNote.Text = WindowText.ImportContact;
+        ContactButton.Content = WindowText.ContactOwner;
         DeleteTitle.Text = WindowText.DeleteAll;
         DeleteNote.Text = WindowText.DeleteAllNote;
         DeleteAllButton.Content = WindowText.DeleteAll;
@@ -136,7 +133,6 @@ public partial class DataPage : UserControl
         _built = table;
         var entries = table?.Entries ?? Array.Empty<AnswerEntry>();
         EmptyText.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ExportButton.IsEnabled = entries.Count > 0;
         DeleteAllButton.IsEnabled = entries.Count > 0;
         var rows = new List<ListRow>(entries.Count);
         for (var i = 0; i < entries.Count; i++) rows.Add(new ListRow(entries[i], i == 0));
@@ -233,9 +229,8 @@ public partial class DataPage : UserControl
         : Owner != null && MessageBox.Show(Owner, text, WindowText.WindowTitle, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No,
             UiLanguage.BoxOptions) == MessageBoxResult.Yes;
 
-    /// <summary>Shows the result line of an import (also how the render harness proves a long result stays in view).</summary>
-    internal void ShowImported(int added, int same, int differing, int invalid) =>
-        ShowResult(WindowText.Imported(added, same, differing, invalid), false);
+    /// <summary>Shows a failed save on the result line (also how the render harness proves a long result stays in view).</summary>
+    internal void ShowSaveFailed(string reason) => ShowResult(WindowText.SaveFailed(reason), true);
 
     void ShowResult(string text, bool error)
     {
@@ -260,12 +255,12 @@ public partial class DataPage : UserControl
     }
 
     // Once the rebuilt list has its containers: the row now at <removed> (the new last row when the last one went), or with
-    // no row left the import button (export and delete-all are disabled on an empty list).
+    // no row left the contact button (delete-all is disabled on an empty list).
     void FocusAfterRemove(int removed) =>
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (ListFocus.AfterRemove(removed, Rows.Items.Count) is int index) Rows.Place(index);
-            else ImportButton.Focus();
+            else ContactButton.Focus();
         });
 
     void OnDeleteAll(object sender, RoutedEventArgs e)
@@ -281,28 +276,12 @@ public partial class DataPage : UserControl
         if (Rows.Items.Count == 0) FocusAfterRemove(0);
     }
 
-    void OnExport(object sender, RoutedEventArgs e)
+    // The server's contact address (it redirects to Kadrxy's Discord profile) in the browser; LinkOpener opens only the
+    // server's host. No server, or a browser that would not start, shows the failure on the result line.
+    void OnContact(object sender, RoutedEventArgs e)
     {
-        if (Store == null || Owner == null) return;
         ShowResult("", false);
-        var (cancelled, error, count) = DataFolder.Export(Owner, Store.Own);
-        if (cancelled) return;
-        if (error != null) ShowResult(WindowText.ExportFailed(error), true);
-        else ShowResult(WindowText.Exported(count), false);
-    }
-
-    void OnImport(object sender, RoutedEventArgs e)
-    {
-        if (Store == null || Owner == null) return;
-        ShowResult("", false);
-        var (cancelled, result, error) = DataFolder.Import(Owner);
-        if (cancelled) return;
-        if (error != null) { ShowResult(WindowText.ImportReadFailed(error), true); return; }
-        if (result?.Table == null) { ShowResult(WindowText.ImportFailed, true); return; }
-
-        var (saveError, added, same, differing) = Store.Merge(result.Table.Entries);
-        if (saveError != null) ShowResult(WindowText.SaveFailed(saveError), true);
-        else ShowResult(WindowText.Imported(added, same, differing, result.Invalid), false);
-        Refresh();
+        if (ServerConfig.Contact(DataFolder.LoadServer()) is not { } url || !LinkOpener.Open(url))
+            ShowResult(WindowText.ContactFailed, true);
     }
 }

@@ -21,8 +21,8 @@ public class AppLogicTests
     {
         Assert.Equal("Göster / Gizle (Ctrl+Shift+H)", TrayText.ToggleLabel(true));
         Assert.Equal("Göster / Gizle", TrayText.ToggleLabel(false));
-        Assert.Equal("Trials Overlay", TrayText.Tooltip(true));
-        Assert.Equal("Trials Overlay (kısayol alınamadı)", TrayText.Tooltip(false));
+        Assert.Equal("The Outlast Trials Overlay", TrayText.Tooltip(true));
+        Assert.Equal("The Outlast Trials Overlay (kısayol alınamadı)", TrayText.Tooltip(false));
         Assert.Equal("Çıkış", TrayText.Exit);
     }
 }

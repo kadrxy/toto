@@ -56,9 +56,18 @@ public sealed class NoCodePanel : Border, ILookable, ILanguageAware
         line.Margin = new Thickness(0, paper ? 14 : 8, 0, 0);
     }
 
+    bool soon;
+
+    /// <summary>Chooses the texts: the coming-soon pair when <paramref name="soon"/>, else the no-code pair.</summary>
+    public void Show(bool soon)
+    {
+        this.soon = soon;
+        ApplyLanguage();
+    }
+
     public void ApplyLanguage()
     {
-        title.Text = WindowText.NoCodeTitle;
-        line.Text = WindowText.NoCodeLine;
+        title.Text = soon ? WindowText.SoonTitle : WindowText.NoCodeTitle;
+        line.Text = soon ? WindowText.SoonLine : WindowText.NoCodeLine;
     }
 }

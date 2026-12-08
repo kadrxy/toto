@@ -45,7 +45,7 @@ public partial class CodeLayout5 : UserControl, ICodeLayout
     {
         Place(Column, parts.Header, 0);
         NoCodeHost.Child = null;
-        if (format == PuzzleFormat.None)
+        if (PuzzleCatalog.ShowsPanel(format))
         {
             // A trial without a code: the panel replaces the whole code area (header, stamp and buttons are hidden).
             KnownPanel.Visibility = Visibility.Collapsed;
@@ -181,7 +181,7 @@ public partial class CodeLayout5 : UserControl, ICodeLayout
         else
         {
             InputHost.Child = input;
-            ActionColumn.Margin = new Thickness(30, input is MurderInput or BeguileInput ? 30 : 0, 0, 0);
+            ActionColumn.Margin = new Thickness(30, input is MurderInput or BeguileInput or DecoderInput ? 30 : 0, 0, 0);
             EntryPanel.Children.Add(ActionColumn);
         }
     }

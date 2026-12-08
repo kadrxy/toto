@@ -22,22 +22,25 @@ public static class PreviewData
     {
         var at = new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero);
         var table = AnswerTable.Empty
-            .Put(new AnswerEntry("SR_Trial", "396396", "Taç 1, Kupa 5", "Easy", at))
+            .Put(new AnswerEntry("NEW_MT01", "396396", "Taç 1, Kupa 5", "Easy", at))
             .Put(new AnswerEntry("RES_MT01", "978978", "266", "Easy", at))
             .Put(new AnswerEntry("TSR_MT01", "215215", "C01 I14 L25", "Normal", at))
             .Put(new AnswerEntry("FPI_MT01", "77077", "moon spades heart moon", "Normal", at))
             .Put(new AnswerEntry("FPI_MT02", "807807", "4|IllusionCube.sharing.4 Library.water.7 RabbitBedroom.book.2 QueenThrone.apple.9|Showroom.brushteeth.3 KitchenStorage.water.6 UpsideChurch.sharing.5 ChildDorm.book.1|WallOfEyes.dumbbells.8 CarrotStorage.sleep.2 SpaceStation.washhands.7 Storm.cleaning.4", "Easy", at))
             .Put(new AnswerEntry("FPI_MT02", "808808", "4|IllusionCube.sharing.4 Library.water.7 RabbitBedroom.book.2 QueenThrone.apple.9|Showroom.brushteeth.3 KitchenStorage.water.6 UpsideChurch.sharing.5 ChildDorm.book.1|", "Easy", at))
-            .Put(new AnswerEntry("FPI_MT02", "809809", "2|IllusionCube.sharing.4 Library.water.7|Showroom.brushteeth.3 KitchenStorage.water.6|WallOfEyes.dumbbells.8 CarrotStorage.sleep.2", "Easy", at));
+            .Put(new AnswerEntry("FPI_MT02", "809809", "2|IllusionCube.sharing.4 Library.water.7|Showroom.brushteeth.3 KitchenStorage.water.6|WallOfEyes.dumbbells.8 CarrotStorage.sleep.2", "Easy", at))
+            .Put(new AnswerEntry("MHS_MT01", "282282", "Triangle 438 · Skull 345 · Sun 574", "Normal", at))
+            .Put(new AnswerEntry("CHJ_MT02", "713713", "Skull 736 · Spiral 486 · Triangle 139 · Star 861 · Sun 470", "Hard", at))
+            .Put(new AnswerEntry("MH_Trial", "418418", "Eye 615 · Skull 482 · Spiral 207 · Sun 931", "Normal", at));
         return new AnswerStore(table, save ?? (_ => null));
     }
 
     /// <summary>
     /// Community codes with what the server says about them (release 1.3.0), for the views that draw the source line and
-    /// the vote row: four of <see cref="CreateStore"/>'s known codes, so over that store they are the codes it shows (the
+    /// the vote row: five of <see cref="CreateStore"/>'s known codes, so over that store they are the codes it shows (the
     /// equal own copies drop out). Solve The Murder (RES_MT01 978978) added by a player with a full card and up-voted by
     /// the caller; TSR_MT01 215215 from the base archive (no <c>by</c>) and down-voted by the caller; Beguile (FPI_MT01
-    /// 77077) added by a player without a stats profile; SR_Trial 396396 by a player at prestige 0 (the level only). With
+    /// 77077) added by a player without a stats profile; NEW_MT01 396396 by a player at prestige 0 (the level only). With
     /// <paramref name="contributors"/> of <see cref="Contributors"/> (0: none) and, when there are any, <see cref="Owner"/>.
     /// </summary>
     public static CommunityCodes Community(int contributors = 30)
@@ -48,7 +51,8 @@ public static class PreviewData
             (new AnswerEntry("RES_MT01", "978978", "266", null, at), new CodeMeta(new PlayerCard("Kadrxy 620km/h", 38, 12, 45), 3, 0, CodeVote.Up)),
             (new AnswerEntry("TSR_MT01", "215215", "C01 I14 L25", null, at), new CodeMeta(null, 1, 2, CodeVote.Down)),
             (new AnswerEntry("FPI_MT01", "77077", "moon spades heart moon", null, at), new CodeMeta(new PlayerCard("Moth", null, null, null), 0, 0, CodeVote.None)),
-            (new AnswerEntry("SR_Trial", "396396", "Taç 1, Kupa 5", null, at), new CodeMeta(new PlayerCard("Rook", 5, 0, 23), 2, 1, CodeVote.None)),
+            (new AnswerEntry("NEW_MT01", "396396", "Taç 1, Kupa 5", null, at), new CodeMeta(new PlayerCard("Rook", 5, 0, 23), 2, 1, CodeVote.None)),
+            (new AnswerEntry("CHJ_MT02", "713713", "Skull 736 · Spiral 486 · Triangle 139 · Star 861 · Sun 470", null, at), new CodeMeta(new PlayerCard("Nightshift", 17, 7, 14), 4, 1, CodeVote.None)),
         }, Contributors(contributors), contributors > 0 ? Owner : null);
     }
 
@@ -70,8 +74,8 @@ public static class PreviewData
     /// </summary>
     public static TrialState[] Cycle(DateTime startedAt) => new[]
     {
-        Trial("SR_Trial", "Easy", "396396", startedAt),
-        Trial("SR_Trial", "Easy", "35035", startedAt),
+        Trial("NEW_MT01", "Easy", "396396", startedAt),
+        Trial("NEW_MT01", "Easy", "35035", startedAt),
         Trial("RES_MT01", "Easy", "978978", startedAt),
         Trial("RES_MT01", "Insane", "412412", startedAt),
         Trial("TSR_MT01", "Normal", "215215", startedAt),
@@ -82,6 +86,13 @@ public static class PreviewData
         Trial("FPI_MT02", "Easy", "810810", startedAt) with { Players = 4 },
         Trial("RES_MT01", "Easy", null, startedAt) with { RunStart = startedAt },
         Trial("ORS_MT01", "Hard", "512512", startedAt),
+        Trial("MHS_MT01", "Normal", "282282", startedAt),
+        Trial("MHS_MT01", "Hard", "771771", startedAt),
+        Trial("CHJ_MT02", "Hard", "713713", startedAt),
+        Trial("CHJ_MT02", "Hard", "714714", startedAt),
+        Trial("MH_Trial", "Normal", "418418", startedAt) with { Players = 4 },
+        Trial("MH_Trial", "Normal", "419419", startedAt) with { Players = 4 },
+        Trial("SR_Trial", "Normal", "396396", startedAt),
     };
 
     /// <summary>

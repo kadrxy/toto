@@ -1,8 +1,10 @@
-# Trials Overlay
+# TOTO: The Outlast Trials Overlay
 
-A Windows companion window for The Outlast Trials. It shows the current trial's seed, name, difficulty, modifiers,
-matchmaking region and the game's last ping to it, and lets you save the trial's puzzle codes and share them with
-other players.
+TOTO (The Outlast Trials Overlay) is a Windows companion window for The Outlast Trials. Release 1.3.4, whose source
+this is, still shows its earlier name, "Trials Overlay", in its window.
+
+It shows the current trial's seed, name, difficulty, modifiers, matchmaking region and the game's last ping to it, and
+lets you save the trial's puzzle codes and share them with other players.
 
 This is a fan-made tool. It is not affiliated with or endorsed by Red Barrels. The Outlast Trials and its art belong to
 Red Barrels; the game art the app displays is not in this repository.

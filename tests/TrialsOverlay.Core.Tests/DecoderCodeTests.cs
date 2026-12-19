@@ -76,6 +76,13 @@ public class DecoderCodeTests
     [Theory] [InlineData(null, 4)] [InlineData(0, 4)] [InlineData(1, 3)] [InlineData(2, 3)] [InlineData(3, 4)] [InlineData(4, 4)] [InlineData(5, 4)]
     public void BoxesFor(int? players, int boxes) => Assert.Equal(boxes, DecoderCode.BoxesFor(players));
 
+    [Theory]
+    [InlineData("MHS_MT01", "Triangle", false), InlineData("MHS_MT01", "Skull", false), InlineData("MHS_MT01", "Spiral", true)]
+    [InlineData("MHS_MT01", "Star", true), InlineData("MH_Trial", "Eye", false), InlineData("MH_Trial", "Skull", true)]
+    [InlineData("MH_Trial", "Sun", true), InlineData("CHJ_MT02", "Skull", false), InlineData("CHJ_MT02", "Sun", false)]
+    public void IsPick_SymbolNoStationFixes(string id, string symbol, bool expected) =>
+        Assert.Equal(expected, DecoderCode.IsPick(DecoderCode.For(id)!, symbol));
+
     [Fact] public void EntryBoxes_NeverBelowEdited()
     {
         var mh = DecoderCode.For("MH_Trial")!;

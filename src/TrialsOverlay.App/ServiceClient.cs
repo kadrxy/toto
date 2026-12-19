@@ -69,10 +69,10 @@ internal sealed class ServiceClient : IDisposable
         return OnlineJson.Vote(status, body);
     }
 
-    /// <summary><c>POST /api/contribute?op=withdraw</c> for the contribution of (trial, seed).</summary>
-    public async Task<WithdrawResult> WithdrawAsync(SessionData session, string trial, string seed)
+    /// <summary><c>POST /api/contribute?op=withdraw</c> for the contribution of an own entry (a seedless one by its code).</summary>
+    public async Task<WithdrawResult> WithdrawAsync(SessionData session, AnswerEntry entry)
     {
-        var (status, body) = await SendAsync(HttpMethod.Post, "api/contribute?op=withdraw", session, OnlineJson.WithdrawBody(trial, seed)).ConfigureAwait(false);
+        var (status, body) = await SendAsync(HttpMethod.Post, "api/contribute?op=withdraw", session, OnlineJson.WithdrawBody(entry)).ConfigureAwait(false);
         return OnlineJson.Withdraw(status, body);
     }
 

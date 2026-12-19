@@ -9,15 +9,39 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <StackPanel>
-        <StackPanel x:Name="LanguageLabel" Margin="2,24,0,9"/>
+        <StackPanel x:Name="LanguageLabel" Margin="2,14,0,8"/>
         <Grid x:Name="LanguageGrid"/>
         <TextBlock x:Name="LanguageError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
                    TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
-        <StackPanel x:Name="CursorLabel" Margin="2,24,0,9"/>
+        <StackPanel x:Name="CursorLabel" Margin="2,14,0,8"/>
         <Grid x:Name="CursorGrid"/>
         <TextBlock x:Name="CursorError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
                    TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
-        <Grid x:Name="AccountRow" Margin="0,16,0,0" Visibility="Collapsed">
+        <Grid x:Name="IslandCardHost" Margin="0,12,0,0">
+            <Border Background="#66000000" CornerRadius="8" Margin="6,10,6,-10" IsHitTestVisible="False">
+                <Border.Effect>
+                    <BlurEffect Radius="14"/>
+                </Border.Effect>
+            </Border>
+            <Border x:Name="IslandCardBorder" Background="#E816171C" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="8">
+                <Grid MinHeight="52" Margin="16,8,14,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock x:Name="IslandLabel" FontFamily="{DynamicResource UiFont}" Foreground="White" FontSize="15" FontWeight="SemiBold"
+                                   FlowDirection="{DynamicResource TextFlow}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="IslandHint" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Dim}" FontSize="13"
+                                   FlowDirection="{DynamicResource TextFlow}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <Border x:Name="IslandSwitchHost" Grid.Column="1" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+        </Grid>
+        <TextBlock x:Name="IslandError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
+                   TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+        <Grid x:Name="AccountRow" Margin="0,12,0,0" Visibility="Collapsed">
             <Border Background="#66000000" CornerRadius="8" Margin="6,10,6,-10" IsHitTestVisible="False">
                 <Border.Effect>
                     <BlurEffect Radius="14"/>

@@ -83,7 +83,7 @@ public partial class Design7Layout : UserControl, ILiveLayout
         SceneCard.Visibility = Visibility.Collapsed;
     }
 
-    public void ShowTrial(TrialCard card, string? logDifficulty, Button? back)
+    public void ShowTrial(TrialCard card, string? logDifficulty, Button? back, FrameworkElement? refEntry)
     {
         SceneCard.Visibility = Visibility.Collapsed;
         TrialRoot.Visibility = Visibility.Visible;
@@ -91,8 +91,9 @@ public partial class Design7Layout : UserControl, ILiveLayout
 
         // Without a seed in the log the header has no SEED No. (hidden, so the ruled line stays where it is) and the
         // seed row is left out (no empty row, no dash).
+        // The piece candidates' count is no seed number: the header then reads SEED No. ??? (card.Seed).
         SeedNo.Text = card.Seed is { } fileSeed
-            ? WindowText.FileSeedNo(card.SeedShort is { } shortSeed ? shortSeed.TrimStart('#') : fileSeed)
+            ? WindowText.FileSeedNo(SeedNumber.ShortLabel(fileSeed)?.TrimStart('#') ?? fileSeed)
             : "";
         SeedNo.Visibility = card.Seed is null ? Visibility.Hidden : Visibility.Visible;
         SeedRow.Visibility = card.Seed is null ? Visibility.Collapsed : Visibility.Visible;
@@ -116,8 +117,12 @@ public partial class Design7Layout : UserControl, ILiveLayout
             DifficultyText.Text = WindowText.Unknown;
         }
 
-        SeedText.Text = card.Seed ?? "";
-        SeedShort.Text = card.SeedShort is { } shortForm ? " (" + shortForm + ")" : "";
+        // A run that takes a REF number shows the entry (the seed as its button) in place of the seed text; the short form stays.
+        RefHost.Child = refEntry;
+        RefHost.Visibility = refEntry is null ? Visibility.Collapsed : Visibility.Visible;
+        SeedText.Text = refEntry is null ? card.Seed ?? "" : "";
+        // The short form steps aside while the REF field is open (its red line takes the leader's room).
+        SeedShort.Text = card.SeedShort is { } shortForm && !RefEntry.IsOpenOn(refEntry) ? " (" + shortForm + ")" : "";
         // The ping is data and reads left to right; in right-to-left text the dot stays with the region, outside the ping.
         // Read here, not watched: correct only because LiveView.ApplyLanguage re-creates the layout on a language switch.
         var dotWithRegion = card.Ping is not null && Strings.Current.RightToLeft;

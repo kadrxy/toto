@@ -7,7 +7,7 @@ using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
 
-/// <summary>The Genel page: the language grid (5 x 2) and the two cursor cards.</summary>
+/// <summary>The Genel page: the language grid (5 x 2), the two cursor cards, the Yüzen ada switch and the account row.</summary>
 public partial class GeneralPage : UserControl
 {
     static readonly Color CardBack = Color.FromArgb(0xE8, 0x16, 0x17, 0x1C);
@@ -18,27 +18,44 @@ public partial class GeneralPage : UserControl
 
     sealed record CursorCard(CursorChoice Choice, PickCard Card, TextBlock Text);
 
+    // The page is as compact as it needs to be for the island card and the account row to show under the cursor cards in the
+    // 1120 x 720 window.
+    const double LanguageHeight = 50;
+    const double TileHeight = 106;
+
     readonly List<LanguageCard> _languages = new();
     readonly List<CursorCard> _cursors = new();
-    string? _languageError, _cursorError, _account;
+    string? _languageError, _cursorError, _islandError, _account;
+    bool _binding;
 
     public event Action? SignOutRequested;
 
     public GeneralPage()
     {
         InitializeComponent();
+        IslandSwitch.FlowDirection = FlowDirection.LeftToRight;
+        IslandSwitchHost.Child = IslandSwitch;
         ApplyLanguage();
     }
 
-    /// <summary>Shows the two save errors (raw reasons, re-texted on a language change) under their sections; null hides one.</summary>
-    internal void ShowErrors(string? language, string? cursor)
+    /// <summary>The Yüzen ada switch (on: the floating island may show over the game).</summary>
+    public ToggleSwitch IslandSwitch { get; } = new();
+
+    /// <summary>The card that holds the Yüzen ada label, its hint and the switch.</summary>
+    public Border IslandCard => IslandCardBorder;
+
+    /// <summary>Shows the three save errors (raw reasons, re-texted on a language change) under their sections; null hides one.</summary>
+    internal void ShowErrors(string? language, string? cursor, string? island)
     {
         _languageError = language;
         _cursorError = cursor;
+        _islandError = island;
         LanguageError.Text = language is null ? "" : WindowText.SaveFailed(language);
         LanguageError.Visibility = language is null ? Visibility.Collapsed : Visibility.Visible;
         CursorError.Text = cursor is null ? "" : WindowText.SaveFailed(cursor);
         CursorError.Visibility = cursor is null ? Visibility.Collapsed : Visibility.Visible;
+        IslandError.Text = island is null ? "" : WindowText.SaveFailed(island);
+        IslandError.Visibility = island is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Shows the account row ("Hesap: name" and Çıkış yap) for a signed-in name; null hides it.</summary>
@@ -62,9 +79,12 @@ public partial class GeneralPage : UserControl
     /// <summary>Re-texts the section labels and the cursor cards in the active language.</summary>
     public void ApplyLanguage()
     {
-        ShowErrors(_languageError, _cursorError);
+        ShowErrors(_languageError, _cursorError, _islandError);
         SettingsView.SetLabel(LanguageLabel, WindowText.SectionLanguage);
         SettingsView.SetLabel(CursorLabel, WindowText.SectionCursor);
+        IslandLabel.Text = WindowText.IslandSetting;
+        IslandHint.Text = WindowText.IslandHint;
+        AutomationProperties.SetName(IslandSwitch, WindowText.IslandSetting);
         ApplyAccount();
         foreach (var card in _cursors)
         {
@@ -75,14 +95,39 @@ public partial class GeneralPage : UserControl
     }
 
     /// <summary>
-    /// Builds the cards. Each callback applies and saves a pick and returns a save error or null; the pick shows at once
-    /// either way, and an error shows under its section until the next successful pick.
+    /// Builds the cards and sets the island switch. Each callback applies and saves a pick and returns a save error or null; the
+    /// pick shows at once either way, and an error shows under its section until the next successful pick.
     /// </summary>
-    public void Bind(string language, CursorChoice cursor, Func<string, string?> pickLanguage, Func<CursorChoice, string?> pickCursor)
+    public void Bind(string language, CursorChoice cursor, bool island, Func<string, string?> pickLanguage,
+        Func<CursorChoice, string?> pickCursor, Func<bool, string?> pickIsland)
     {
-        ShowErrors(null, null);
+        ShowErrors(null, null, null);
         BuildLanguages(Locales.Canonical(language) ?? Locales.English, pickLanguage);
         BuildCursors(cursor, pickCursor);
+        BindIsland(island, pickIsland);
+    }
+
+    Action? _unbindIsland;
+
+    // The switch follows the setting without calling the save; a toggle (click, Space, the accessible toggle) saves it.
+    void BindIsland(bool island, Func<bool, string?> pick)
+    {
+        _unbindIsland?.Invoke();
+        _binding = true;
+        IslandSwitch.IsChecked = island;
+        _binding = false;
+        void Toggled(object sender, RoutedEventArgs e)
+        {
+            if (_binding) return;
+            ShowErrors(_languageError, _cursorError, pick(IslandSwitch.IsChecked == true));
+        }
+        IslandSwitch.Checked += Toggled;
+        IslandSwitch.Unchecked += Toggled;
+        _unbindIsland = () =>
+        {
+            IslandSwitch.Checked -= Toggled;
+            IslandSwitch.Unchecked -= Toggled;
+        };
     }
 
     void BuildLanguages(string current, Func<string, string?> pick)
@@ -96,9 +141,9 @@ public partial class GeneralPage : UserControl
             if (c > 0) LanguageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             LanguageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         }
-        LanguageGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(58) });
+        LanguageGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(LanguageHeight) });
         LanguageGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
-        LanguageGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(58) });
+        LanguageGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(LanguageHeight) });
 
         for (var i = 0; i < Locales.All.Count; i++)
         {
@@ -115,7 +160,7 @@ public partial class GeneralPage : UserControl
             };
             text.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
             var card = new PickCard(text, new Thickness(0), 8, CardBack, CardHover, CardPicked, 1);
-            card.Button.Height = 58;
+            card.Button.Height = LanguageHeight;
             AutomationProperties.SetName(card.Button, name);
             var entry = new LanguageCard(id, card, text);
             card.Button.Click += (_, _) =>
@@ -123,7 +168,7 @@ public partial class GeneralPage : UserControl
                 if (card.Picked) return;
                 SelectLanguage(id, true);
                 var error = pick(id);
-                ShowErrors(error, _cursorError);
+                ShowErrors(error, _cursorError, _islandError);
             };
             Grid.SetColumn(card.Button, i % 5 * 2);
             Grid.SetRow(card.Button, i / 5 * 2);
@@ -170,7 +215,7 @@ public partial class GeneralPage : UserControl
             label.SetResourceReference(FrameworkElement.FlowDirectionProperty, ShellView.TextFlowKey);
             var column = new StackPanel();
             column.Children.Add(BuildTile(choice));
-            column.Children.Add(new Border { Height = 46, Child = label });
+            column.Children.Add(new Border { Height = 40, Child = label });
             var card = new PickCard(column, new Thickness(7, 7, 7, 0), 10, CardBack, CardBack, CardBack, 1);
             AutomationProperties.SetName(card.Button, name);
             card.Button.Click += (_, _) =>
@@ -178,7 +223,7 @@ public partial class GeneralPage : UserControl
                 if (card.Picked) return;
                 SelectCursor(choice, true);
                 var error = pick(choice);
-                ShowErrors(_languageError, error);
+                ShowErrors(_languageError, error, _islandError);
             };
             Grid.SetColumn(card.Button, i * 2);
             CursorGrid.Children.Add(card.Button);
@@ -197,7 +242,7 @@ public partial class GeneralPage : UserControl
         }
     }
 
-    // The 146 px tile: a dark radial with the game's grain, and the cursor drawn large in the middle.
+    // The 106 px tile: a dark radial with the game's grain, and the cursor drawn large in the middle.
     static UIElement BuildTile(CursorChoice choice)
     {
         var inner = new Grid();
@@ -209,15 +254,15 @@ public partial class GeneralPage : UserControl
                 inner.Children.Add(new Image
                 {
                     Source = cursor,
-                    Width = 118,
-                    Height = 118,
+                    Width = 88,
+                    Height = 88,
                     Stretch = Stretch.Uniform,
-                    Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 10, ShadowDepth = 8, Direction = 270, Opacity = 0.7 },
+                    Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 8, ShadowDepth = 6, Direction = 270, Opacity = 0.7 },
                 });
         }
         else
         {
-            // The Windows arrow, drawn as the 13 x 21 vector it was designed on and shown at 46 x 74.
+            // The Windows arrow, drawn as the 13 x 21 vector it was designed on and shown at 35 x 56.
             var arrow = new System.Windows.Shapes.Path
             {
                 Data = Geometry.Parse("M1,1 L1,17.2 L4.8,13.6 L7.6,19.8 L10.3,18.6 L7.5,12.6 L12.6,12.6 Z"),
@@ -230,8 +275,8 @@ public partial class GeneralPage : UserControl
             canvas.Children.Add(arrow);
             inner.Children.Add(new Viewbox
             {
-                Width = 46,
-                Height = 74,
+                Width = 35,
+                Height = 56,
                 Child = canvas,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -240,7 +285,7 @@ public partial class GeneralPage : UserControl
         }
         var tile = new Border
         {
-            Height = 146,
+            Height = TileHeight,
             CornerRadius = new CornerRadius(6),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(1),

@@ -32,15 +32,15 @@ public partial class DataPage : UserControl
     // screen readers (the list's items are these records): the trial and the seed.
     sealed record ListRow(AnswerEntry Entry, bool First)
     {
-        public override string ToString() => TrialCatalog.TrialName(Entry.Trial) + " " + Entry.Seed;
+        public override string ToString() => TrialCatalog.TrialName(Entry.Trial) + " " + (Entry.IsSeedless ? WindowText.NoSeed : Entry.Seed);
     }
 
     public DataPage()
     {
         InitializeComponent();
         Rows.Build = item => item is ListRow row ? BuildRow(row.Entry, row.First) : new Border();
-        // A row is the same row across rebuilds while its trial and seed are listed (the First flag and the code may change).
-        Rows.KeyOf = item => item is ListRow row ? (row.Entry.Trial, row.Entry.Seed) : item;
+        // A row is the same row across rebuilds while its trial, seed (and, for a seedless code, canonical code) are listed (the First flag and the spelling may change).
+        Rows.KeyOf = item => item is ListRow row ? (row.Entry.Trial, row.Entry.Seed, row.Entry.IsSeedless ? PuzzleCatalog.Canonical(row.Entry.Trial, row.Entry.Code) : "") : item;
         Rows.DeleteRequested += item => { if (item is ListRow row) DeleteOne(row.Entry); };
         ImportIcon.Source = Art.Image(ArtNames.Copy);
         DeleteIcon.Source = Art.Image(ArtNames.TagDelete);
@@ -157,7 +157,6 @@ public partial class DataPage : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
 
         var trialName = TrialCatalog.TrialName(entry.Trial);
-        var seedLabel = SeedNumber.Label(entry.Seed);
         // Cells keep their places in every language. The trial name, the seed, the code and the date are data and read
         // left to right; the date sits at the left of its column.
         Add(grid, 0, new TextBlock
@@ -169,11 +168,19 @@ public partial class DataPage : UserControl
             FontWeight = FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        var seed = new TextBlock { Style = (Style)FindResource("MonoText"), FontSize = 15, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
-        seed.Inlines.Add(new Run(entry.Seed));
-        if (SeedNumber.Short(entry.Seed) is not null)
-            seed.Inlines.Add(new Run(" " + seedLabel) { Foreground = (Brush)FindResource("Dim"), FontWeight = FontWeights.Normal });
-        Add(grid, 1, seed);
+        if (entry.IsSeedless)
+        {
+            // No seed: the dim words, language text that flows as the language does (BodyText's TextFlow).
+            Add(grid, 1, new TextBlock { Style = (Style)FindResource("DimText"), FontSize = 14, Text = WindowText.NoSeed, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Left });
+        }
+        else
+        {
+            var seed = new TextBlock { Style = (Style)FindResource("MonoText"), FontSize = 15, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+            seed.Inlines.Add(new Run(entry.Seed));
+            if (SeedNumber.Short(entry.Seed) is not null)
+                seed.Inlines.Add(new Run(" " + SeedNumber.Label(entry.Seed)) { Foreground = (Brush)FindResource("Dim"), FontWeight = FontWeights.Normal });
+            Add(grid, 1, seed);
+        }
         var summary = CodeSummary.For(entry.Trial, entry.Code);
         if (summary.Symbols is { } symbols)
         {
@@ -244,11 +251,13 @@ public partial class DataPage : UserControl
     {
         if (Store == null) return;
         ShowResult("", false);
-        if (!Confirm(WindowText.ConfirmDelete(TrialCatalog.TrialName(entry.Trial), SeedNumber.Label(entry.Seed)))) return;
+        // A seedless row has no seed to name, so the question names its code (several seedless codes of one trial differ by it).
+        var seedLabel = entry.IsSeedless ? WindowText.NoSeed + " · " + (CodeSummary.For(entry.Trial, entry.Code).Text ?? entry.Code) : SeedNumber.Label(entry.Seed);
+        if (!Confirm(WindowText.ConfirmDelete(TrialCatalog.TrialName(entry.Trial), seedLabel))) return;
         var index = _rows.FindIndex(row => row.Entry == entry);
         // The row may be stale (the table changed while the dialog was open): never delete what was not confirmed.
-        if (Store.Own.Find(entry.Trial, entry.Seed) != entry) { Refresh(); FocusAfterRemove(index); return; }
-        var error = Store.Remove(entry.Trial, entry.Seed);
+        if (Store.Own.Find(entry) != entry) { Refresh(); FocusAfterRemove(index); return; }
+        var error = Store.Remove(entry);
         if (error != null) ShowResult(WindowText.SaveFailed(error), true);
         Refresh();
         FocusAfterRemove(index);

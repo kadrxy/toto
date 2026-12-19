@@ -103,6 +103,7 @@
                                 <Image x:Name="SeedIcon" Width="30" Height="30" HorizontalAlignment="Left"/>
                                 <StackPanel x:Name="SeedLabel" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="RefHost" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="SeedText" Style="{StaticResource MonoText}" FontSize="19" FontWeight="Bold"/>
                                     <TextBlock x:Name="SeedShort" Style="{StaticResource DimText}" FlowDirection="LeftToRight" FontSize="13" Margin="8,0,0,1"
                                                VerticalAlignment="Bottom"/>

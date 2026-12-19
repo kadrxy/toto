@@ -7,7 +7,7 @@ namespace TrialsOverlay.App;
 /// The online gate and what follows it (spec "App behaviour"): the session check at the start and every 5 minutes
 /// (with the local player's profile id, release 1.3.0), the Discord sign-in, the community codes sync (with their
 /// metadata, the contributors and the owner), the update notice, contributions, votes and sign-out. It drives the window
-/// once <see cref="Attach"/> hands it over; in overlay mode it only keeps <see cref="IsOpen"/>. Everything runs on the
+/// once <see cref="Attach"/> hands it over; the island shows only while <see cref="IsOpen"/> says the gate is open. Everything runs on the
 /// UI thread with await (ServiceClient resumes there), and no exception leaves it for the dispatcher. The network is
 /// reached only through <see cref="ServiceClient"/>, the browser only through <see cref="LinkOpener"/>.
 /// </summary>
@@ -31,7 +31,7 @@ internal sealed class OnlineAccess : IDisposable
     bool _started, _checking, _again, _downloading, _disposed, _startDue;
     // The self-update (release 1.2.0); only with a window attached, and only in a build that updates itself.
     AutoUpdater? _updater;
-    // The newer release the last ok session answer named (window and overlay alike): what the exit applies when staged.
+    // The newer release the last ok session answer named (window and island alike): what the exit applies when staged.
     AppVersion? _newer;
     // The local player's game profile id as the log names it now (spec D); null until the App hands a provider over.
     Func<string?>? _profile;
@@ -87,7 +87,7 @@ internal sealed class OnlineAccess : IDisposable
         shell.Settings.SignOutRequested += SignOut;
         shell.Consent.AcceptRequested += AcceptConsent;
         shell.Consent.LaterRequested += ConsentLater;
-        // An unstamped dev build (1.0.0) never updates itself: it keeps the 1.1.0 bar (ShowUpdate).
+        // An unstamped dev build (1.0.0) never updates itself and shows no update bar (ShowUpdate).
         if (_client is not null && App.SelfUpdates) _updater ??= new AutoUpdater(_client, shell.Update, App.OwnVersion, () => _open && !_disposed);
         Render();
     }
@@ -186,7 +186,7 @@ internal sealed class OnlineAccess : IDisposable
     }
 
     /// <summary>
-    /// Called on every log tick (window and overlay), after the log was read (or failed to be): the first tick after
+    /// Called on every log tick (window and island), after the log was read (or failed to be): the first tick after
     /// <see cref="Start"/> runs the start's session check, with the profile id the log names; after it, when the log names
     /// a local profile id the running or last session check did not send (another player's, or the first one in a long
     /// log), one session check runs now (spec D), so <c>X-Profile</c> reaches the server without waiting for the 5-minute
@@ -309,7 +309,7 @@ internal sealed class OnlineAccess : IDisposable
     }
 
     // The update bar and the self-update (AutoUpdater) after an ok answer with the gate open: the one place they start.
-    // Without the self-update (a dev build) the bar is the 1.1.0 one: İndir opens the download in the browser.
+    // A dev build has no self-update and is offered nothing (OnlineFlow.Update): it shows no update bar at all.
     void ShowUpdate(LatestRelease? latest)
     {
         _newer = OnlineFlow.Update(latest, App.OwnVersion);
@@ -318,9 +318,7 @@ internal sealed class OnlineAccess : IDisposable
             if (_session is { } session) _updater.Offer(_newer, session);
             return;
         }
-        if (_shell is null) return;
-        if (_newer is { } version) _shell.Update.Show(version.ToString());
-        else _shell.Update.HideBar();
+        _shell?.Update.HideBar();
     }
 
     // Kabul ediyorum on the consent bar (review I1): the session takes the new consent, is saved (a failed save keeps it
@@ -444,12 +442,12 @@ internal sealed class OnlineAccess : IDisposable
         }
     }
 
-    // A deleted own entry with a real seed is withdrawn from the community in the background (same rules as a
+    // A deleted own entry with a real seed, or a seedless one, is withdrawn from the community in the background (same rules as a
     // contribution: gate open, a session, nothing queued offline); a removed code makes the next check refetch the codes.
-    void Withdraw(string trial, string seed)
+    void Withdraw(AnswerEntry removed)
     {
-        if (!OnlineFlow.MayVote(seed)) return;
-        WithdrawCore((client, session) => client.WithdrawAsync(session, trial, seed));
+        if (!OnlineFlow.Withdraws(removed)) return;
+        WithdrawCore((client, session) => client.WithdrawAsync(session, removed));
     }
 
     void WithdrawAll() => WithdrawCore((client, session) => client.WithdrawAllAsync(session));

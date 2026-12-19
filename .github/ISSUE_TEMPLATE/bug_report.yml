@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in TOTO does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please never paste a sign-in code, a session file or anything from `%LOCALAPPDATA%\TrialsOverlay` here. Screenshots are fine.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: The release you downloaded (for example 2.0.0).
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 23H2
+    validations:
+      required: true
+  - type: dropdown
+    id: design
+    attributes:
+      label: Design (Settings > Design)
+      options: ["5", "6", "7"]
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      placeholder: English
+    validations:
+      required: true
+  - type: dropdown
+    id: island
+    attributes:
+      label: Floating island
+      options: ["Off", "On"]
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot (optional)
+      description: Drag an image here.

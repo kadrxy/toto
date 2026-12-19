@@ -142,9 +142,12 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel x:Name="SeedLabel" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
                             <Line Grid.Column="1" Style="{StaticResource LeaderDots}"/>
-                            <TextBlock x:Name="SeedValue" Grid.Column="2" Style="{StaticResource LeaderValue}">
-                                <Run x:Name="SeedText"/><Run x:Name="SeedShort" FontWeight="Normal" Foreground="{StaticResource InkSoft}"/>
-                            </TextBlock>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                <Border x:Name="RefHost" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                                <TextBlock x:Name="SeedValue" Style="{StaticResource LeaderValue}">
+                                    <Run x:Name="SeedText"/><Run x:Name="SeedShort" FontWeight="Normal" Foreground="{StaticResource InkSoft}"/>
+                                </TextBlock>
+                            </StackPanel>
                         </Grid>
                         <Grid x:Name="RegionRow" Grid.Row="2" Height="34" Grid.ColumnSpan="3">
                             <Grid.ColumnDefinitions>

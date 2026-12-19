@@ -148,7 +148,7 @@ public class UpdateSignatureTests
     // The release key's public half (SubjectPublicKeyInfo), pinned exactly: the controller signs with its private half.
     [Fact] public void PublicKey_IsTheReleaseKey()
     {
-        Assert.Equal("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcIdTrxWAKoU9WyeW/7FaL4I2NqCTl+wx1LpwJ6nwquJ0tCSeUhUsjTH2Vci2b4jK1F9Du15PkUgry6N3eyc6Pg==",
+        Assert.Equal("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkQxJRY3CZoCHGPo+isyhknWk6MWxZa0PGNhgvv4CM+WcFzz4QqQfQMiiTP+ftg4A/lbsxkv0WRL5sueaW5/2Kw==",
             UpdateSignature.PublicKeyBase64);
         Assert.Equal(Convert.FromBase64String(UpdateSignature.PublicKeyBase64), UpdateSignature.PublicKey());
         using var key = System.Security.Cryptography.ECDsa.Create();

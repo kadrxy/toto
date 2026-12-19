@@ -21,13 +21,22 @@ public partial class BroadcastPanel : UserControl
     /// <summary>The pressed red of the dark look (a selected key's ring; the entry's slot cursor too).</summary>
     internal static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44));
 
-    sealed record KeyView(Border Cell, TextBlock Label, Ellipse Button, UIElement DarkFace, Border PaperBox, TextBlock PaperLabel);
+    sealed record KeyView(Border Cell, TextBlock Label, Ellipse Button, UIElement DarkFace, Border PaperBox, TextBlock PaperLabel,
+        Rectangle PaperHint, UIElement PaperFace);
+
+    // The piece candidates' hints (spec 2026-12-18-piece-candidates): a dashed ring around a key that tells the candidates
+    // apart, a solid ring around a key the one candidate has. The tag of such a key takes a darker amber on its light paper.
+    static readonly DoubleCollection HintDashes = new DoubleCollection { 2.2, 1.6 }.Frozen();
+    static readonly DoubleCollection PaperHintDashes = new DoubleCollection { 3, 2 }.Frozen();
+    static readonly DoubleCollection PaperHintSolid = new DoubleCollection().Frozen();
+    static readonly Brush TagAmber = SpacedText.Hex("#A35F00");
 
     readonly Dictionary<char, KeyView> letterKeys = new();
     readonly Dictionary<int, KeyView> numberKeys = new();
     readonly Brush? darkDividerFill;
     Func<bool, int, bool> selected = (_, _) => false;
     Func<bool, int, bool> dimmed = (_, _) => false;
+    Func<bool, int, KeyHint>? hinted;
 
     /// <param name="press">Called with (isLetter, value) when a key is clicked (a letter as its char code, a number as
     /// 1-25); null makes the panel read-only.</param>
@@ -74,13 +83,17 @@ public partial class BroadcastPanel : UserControl
     }
 
     /// <summary>
-    /// Marks every key: <paramref name="isSelected"/> draws it in the pressed red, <paramref name="isDimmed"/> fades it.
-    /// Both take (isLetter, value) and are asked again on every look change.
+    /// Marks every key: <paramref name="isSelected"/> draws it in the pressed red, <paramref name="isDimmed"/> fades it (a
+    /// faded key still takes a click). <paramref name="hint"/>, the piece candidates' hint of a key, rings a key that is not
+    /// selected in amber: <see cref="KeyHint.Distinguishing"/> dashed, <see cref="KeyHint.Filled"/> solid (the dark ball's
+    /// ring; on paper a box around the key); null or any other hint draws no ring. All take (isLetter, value) and are asked
+    /// again on every look change.
     /// </summary>
-    public void Mark(Func<bool, int, bool> isSelected, Func<bool, int, bool> isDimmed)
+    public void Mark(Func<bool, int, bool> isSelected, Func<bool, int, bool> isDimmed, Func<bool, int, KeyHint>? hint = null)
     {
         selected = isSelected;
         dimmed = isDimmed;
+        hinted = hint;
         Refresh();
     }
 
@@ -107,14 +120,14 @@ public partial class BroadcastPanel : UserControl
             Divider.Fill = darkDividerFill;
         }
         foreach (var view in letterKeys.Values.Concat(numberKeys.Values))
-            view.Cell.Child = Paper ? view.PaperBox : view.DarkFace;
+            view.Cell.Child = Paper ? view.PaperFace : view.DarkFace;
         Refresh();
     }
 
     void Refresh()
     {
-        foreach (var (letter, view) in letterKeys) MarkKey(view, selected(true, letter), dimmed(true, letter));
-        foreach (var (number, view) in numberKeys) MarkKey(view, selected(false, number), dimmed(false, number));
+        foreach (var (letter, view) in letterKeys) MarkKey(view, selected(true, letter), dimmed(true, letter), hinted?.Invoke(true, letter) ?? KeyHint.None);
+        foreach (var (number, view) in numberKeys) MarkKey(view, selected(false, number), dimmed(false, number), hinted?.Invoke(false, number) ?? KeyHint.None);
     }
 
     // A key without press is drawn exactly the same, but takes no click and keeps the window's own cursor.
@@ -154,6 +167,13 @@ public partial class BroadcastPanel : UserControl
             Width = 40, Height = 58, BorderThickness = new Thickness(2), BorderBrush = PaperInk.Ink,
             CornerRadius = new CornerRadius(3), Background = Brushes.Transparent, Child = typed,
         };
+        // The paper hint: an amber box just outside the key (hidden unless a hint asks for it, so it adds nothing).
+        var paperHint = new Rectangle
+        {
+            Margin = new Thickness(-4), RadiusX = 5, RadiusY = 5, StrokeThickness = 2.5, Stroke = PaperInk.Amber,
+            IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+        };
+        var paperFace = new Grid { Children = { paperBox, paperHint } };
         var cell = new Border
         {
             Width = 44, Margin = new Thickness(7, 4, 7, 4), Background = Brushes.Transparent,
@@ -166,11 +186,12 @@ public partial class BroadcastPanel : UserControl
             cell.MouseLeftButtonDown += (_, _) => pressed();
         }
         parent.Children.Add(cell);
-        return new KeyView(cell, tag, ball, darkFace, paperBox, typed);
+        return new KeyView(cell, tag, ball, darkFace, paperBox, typed, paperHint, paperFace);
     }
 
-    static void MarkKey(KeyView view, bool selected, bool dimmed)
+    static void MarkKey(KeyView view, bool selected, bool dimmed, KeyHint hint)
     {
+        var ring = selected ? KeyHint.None : hint is KeyHint.Distinguishing or KeyHint.Filled ? hint : KeyHint.None;
         view.PaperLabel.Foreground = selected ? PaperInk.Red : PaperInk.Ink;
         view.PaperBox.BorderBrush = selected ? PaperInk.Red : PaperInk.Ink;
         view.PaperBox.BorderThickness = new Thickness(selected ? 3 : 2);
@@ -179,5 +200,22 @@ public partial class BroadcastPanel : UserControl
         view.Button.Stroke = selected ? Red : Brushes.Transparent;
         view.Button.Effect = selected ? new DropShadowEffect { Color = Color.FromRgb(0xEF, 0x44, 0x44), Opacity = 0.45, BlurRadius = 14, ShadowDepth = 0 } : null;
         view.Cell.Opacity = dimmed ? 0.4 : 1;
+        if (ring == KeyHint.None)
+        {
+            view.PaperHint.Visibility = Visibility.Collapsed;
+            if (view.Button.ReadLocalValue(Shape.StrokeDashArrayProperty) != DependencyProperty.UnsetValue) view.Button.ClearValue(Shape.StrokeDashArrayProperty);
+            return;
+        }
+        var dashed = ring == KeyHint.Distinguishing;
+        view.Button.Stroke = PuzzleKeypad.Amber;
+        if (dashed) view.Button.StrokeDashArray = HintDashes;
+        else view.Button.ClearValue(Shape.StrokeDashArrayProperty);
+        view.PaperHint.Visibility = Visibility.Visible;
+        view.PaperHint.StrokeDashArray = dashed ? PaperHintDashes : PaperHintSolid;
+        if (!dashed)
+        {
+            view.Label.Foreground = TagAmber;
+            view.PaperLabel.Foreground = PaperInk.Amber;
+        }
     }
 }

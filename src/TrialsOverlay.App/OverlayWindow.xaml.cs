@@ -1,37 +1,40 @@
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
 using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
 
+/// <summary>
+/// The click-through window the floating island is drawn in: it holds one <see cref="IslandPill"/>, is sized to the pill's
+/// extent, centred on the game's area (<see cref="IslandFit.Place"/>) and never takes focus or a click.
+/// </summary>
 public partial class OverlayWindow : Window
 {
     static readonly Duration FadeDuration = new(TimeSpan.FromMilliseconds(180));
     static readonly IEasingFunction FadeEase = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 6 };
 
-    static readonly FontFamily Mono = new("Consolas");
-    static readonly FontFamily Sans = new("Segoe UI");
-    static readonly Brush White = Frozen(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
-    static readonly Brush TimeBrush = Frozen(Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF));
-    static readonly Brush ModifierBrush = Frozen(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
-
-    static Brush Frozen(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
-
-    IReadOnlyList<OverlayLine> _lines = Array.Empty<OverlayLine>();
+    ScreenRect? _area;
+    double _scale = 1;
+    Size _extent;
 
     public OverlayWindow()
     {
         InitializeComponent();
         Opacity = 0;
+        Island = new IslandPill();
+        // The window is as wide as the larger of the old and new pill while it morphs; the pill stays in its middle.
+        Island.Body.HorizontalAlignment = HorizontalAlignment.Center;
+        Island.ExtentChanged += extent =>
+        {
+            _extent = extent;
+            Resize();
+        };
+        Content = Island;
     }
+
+    /// <summary>The pill this window draws.</summary>
+    public IslandPill Island { get; }
 
     public IntPtr EnsureHwnd() => new WindowInteropHelper(this).EnsureHandle();
 
@@ -48,71 +51,37 @@ public partial class OverlayWindow : Window
             throw new InvalidOperationException("The overlay window could not be made click-through; refusing to show it.");
     }
 
-    public void SetLines(IReadOnlyList<OverlayLine> lines)
+    /// <summary>
+    /// Sizes the window to the pill's extent and centres it on <paramref name="areaPx"/> (the game's area on its monitor, in
+    /// device pixels); <paramref name="scale"/> is the pixels per DIP. Fades in when it was hidden.
+    /// </summary>
+    public void ShowIn(ScreenRect areaPx, double scale)
     {
-        if (_lines.SequenceEqual(lines)) return;
-        var kindsChanged = !_lines.Select(l => l.Kind).SequenceEqual(lines.Select(l => l.Kind));
-        _lines = lines.ToArray();
-
-        if (kindsChanged)
-        {
-            LinesPanel.Children.Clear();
-            var seenModifier = false;
-            foreach (var line in _lines)
-            {
-                LinesPanel.Children.Add(CreateBlock(line.Kind, firstModifier: line.Kind == OverlayLineKind.Modifier && !seenModifier));
-                seenModifier |= line.Kind == OverlayLineKind.Modifier;
-            }
-        }
-        for (var i = 0; i < _lines.Count; i++)
-            ((TextBlock)LinesPanel.Children[i]).Text = _lines[i].Text;
-    }
-
-    static TextBlock CreateBlock(OverlayLineKind kind, bool firstModifier)
-    {
-        var block = new TextBlock();
-        switch (kind)
-        {
-            case OverlayLineKind.Seed:
-                ApplyStyle(block, Mono, 22, FontWeights.Bold, White, 0);
-                break;
-            case OverlayLineKind.Title:
-                ApplyStyle(block, Sans, 14, FontWeights.SemiBold, White, 2);
-                break;
-            case OverlayLineKind.Time:
-            case OverlayLineKind.Region:
-                ApplyStyle(block, Mono, 14, FontWeights.Normal, TimeBrush, 0);
-                break;
-            default:
-                ApplyStyle(block, Sans, 12, FontWeights.SemiBold, ModifierBrush, firstModifier ? 6 : 1);
-                break;
-        }
-        return block;
-    }
-
-    static void ApplyStyle(TextBlock block, FontFamily family, double size, FontWeight weight, Brush brush, double topMargin)
-    {
-        block.FontFamily = family;
-        block.FontSize = size;
-        block.FontWeight = weight;
-        block.Foreground = brush;
-        block.Margin = new Thickness(0, topMargin, 0, 0);
-    }
-
-    public void ShowAt(double leftDip, double topDip)
-    {
-        Left = leftDip;
-        Top = topDip;
+        _area = areaPx;
+        _scale = scale;
+        Resize();
         if (IsVisible) return;
 
         Opacity = 0;
         Show();
-        if (!SystemParameters.ClientAreaAnimation)
+        if (!Motion.Animates)
         {
             Opacity = 1;
             return;
         }
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, FadeDuration) { EasingFunction = FadeEase });
+    }
+
+    // The window is its pill's extent (R14), re-centred on the last area whenever the extent changes.
+    void Resize()
+    {
+        if (_extent.Width <= 0 || _extent.Height <= 0) return;
+        Width = _extent.Width;
+        Height = _extent.Height;
+        if (_area is not { } area) return;
+        var (left, top) = IslandFit.Place(area, _scale, _extent.Width);
+        Left = left;
+        Top = top;
     }
 
     public void HideOverlay()

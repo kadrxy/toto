@@ -8,7 +8,7 @@ namespace TrialsOverlay.App;
 
 /// <summary>
 /// The safe-dial logo (option C of the stats-and-logo spec), drawn from vector shapes on a 256 x 256 canvas.
-/// Every image (title-bar mark, window icon, tray icon) is built in memory from this one drawing. Nothing touches the disk.
+/// Every image (title-bar mark, window icon) is built in memory from this one drawing. Nothing touches the disk.
 /// </summary>
 public static class AppLogo
 {
@@ -137,12 +137,5 @@ public static class AppLogo
         var frame = decoder.Frames[0];
         frame.Freeze();
         return frame;
-    }
-
-    /// <summary>The tray icon at the system small-icon size.</summary>
-    public static System.Drawing.Icon TrayIcon()
-    {
-        using var stream = new MemoryStream(Ico());
-        return new System.Drawing.Icon(stream, System.Windows.Forms.SystemInformation.SmallIconSize);
     }
 }

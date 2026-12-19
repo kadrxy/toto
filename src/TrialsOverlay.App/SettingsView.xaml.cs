@@ -48,6 +48,9 @@ public partial class SettingsView : UserControl
     /// <summary>The Genel page's account row: a signed-in name shows it, null hides it.</summary>
     public void SetAccount(string? name) => GeneralPageView.SetAccount(name);
 
+    /// <summary>The Genel page (the render harness reads its island card and switch).</summary>
+    public GeneralPage General => GeneralPageView;
+
     /// <summary>Raised by the Çıkış yap button of the account row.</summary>
     public event Action? SignOutRequested
     {
@@ -76,17 +79,19 @@ public partial class SettingsView : UserControl
     public void BindDesign(DesignId current, Func<DesignId, string?> pick) => DesignPageView.Bind(current, pick);
 
     /// <summary>
-    /// Builds the Genel page: the language grid and the two cursor cards. Each callback applies and saves a pick and
-    /// returns a save error or null; the pick shows at once either way, and an error shows under its section.
+    /// Builds the Genel page: the language grid, the two cursor cards and the Yüzen ada switch (<paramref name="island"/>: on).
+    /// Each callback applies and saves a pick and returns a save error or null; the pick shows at once either way, and an
+    /// error shows under its section.
     /// </summary>
-    public void BindGeneral(string language, CursorChoice cursor, Func<string, string?> pickLanguage, Func<CursorChoice, string?> pickCursor) =>
-        GeneralPageView.Bind(language, cursor, pickLanguage, pickCursor);
+    public void BindGeneral(string language, CursorChoice cursor, bool island, Func<string, string?> pickLanguage,
+        Func<CursorChoice, string?> pickCursor, Func<bool, string?> pickIsland) =>
+        GeneralPageView.Bind(language, cursor, island, pickLanguage, pickCursor, pickIsland);
 
     /// <summary>Hides every save-error line: settings are saved whole, so a successful save also persisted any field whose own save had failed.</summary>
     public void ClearSaveErrors()
     {
         DesignPageView.ShowError(null);
-        GeneralPageView.ShowErrors(null, null);
+        GeneralPageView.ShowErrors(null, null, null);
     }
 
     void Show(SettingsPage page, bool slide)

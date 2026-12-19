@@ -16,12 +16,22 @@ using TrialsOverlay.Core;
 // folder, except the language scenes (-en, -zh, -ar, -de, -es, -ru: that language from the start) and the nolocale-*
 // scenes (an empty locales folder inside <outDir>: the compiled English). The switch gates then draw a language switch
 // and the same state drawn in the target language from the start, and print SWITCH-GATE same|DIFF <name>. The frame
-// checks draw the maximized window on 16:9, 5:4 and portrait work areas and print FRAME-GATE ok|BAD <name>.
+// checks draw the maximized window on 16:9, 1440p (at 100 % and at 150 %), ultrawide, 5:4 and portrait work areas and
+// print FRAME-GATE ok|BAD <name>; the restore gates maximize a scene, change it, restore it and print RESTORE-GATE
+// same|DIFF <name> against the scene never maximized.
 // RenderPreview --compare <dirA> <dirB> [fromRow] compares two such folders pixel by pixel and writes nothing.
-// The design width of a maximized window on a 1920 x 1032 work area (1340) and on a 3440 x 1392 one (1779).
-const double WideWidth = 720 * 1920 / 1032.0;
-const double UltraWidth = 720 * 3440 / 1392.0;
-const string Usage = "Usage: RenderPreview <outDir> [assetsDir] | RenderPreview --compare <dirA> <dirB> [fromRow] | RenderPreview --icon <path>";
+// RenderPreview --candidates <outDir> [assetsDir] draws only the piece candidate scenes and their gate, and runs
+// CANDIDATE-CHECK (a quick loop while working on the card). RenderPreview --frames <outDir> [assetsDir] runs only the
+// frame checks and the restore gates (FRAME-GATE, RESTORE-GATE and their PNGs; no key is typed).
+// RenderPreview --seedless <outDir> [assetsDir] draws the seedless-run scenes (saved and complete codes, the seedless candidates,
+// Veriler with seedless rows), runs SEEDLESS-CHECK, SEEDLESS-LAYOUT and CANDIDATE-CHECK.
+// RenderPreview --island <outDir> [assetsDir] draws the floating island's states (IslandPill) in all ten languages on three screens
+// and runs ISLAND-CHECK, ISLAND-SETTING (the Yüzen ada card in Ayarlar > Genel) and the island SWITCH-GATEs; any BAD is a non-zero exit.
+// The work areas of the maximized (wide) scenes: 1920 x 1032 (a 1080p monitor; design 1318.6 x 708.7, page scale 1.456)
+// and 3440 x 1392 (ultrawide; design 1735.2 x 702.2, page scale 1.982). Laid out as MainWindow does it (UseFrame).
+const double WideAreaWidth = 1920, WideAreaHeight = 1032;
+const double UltraAreaWidth = 3440, UltraAreaHeight = 1392;
+const string Usage = "Usage: RenderPreview <outDir> [assetsDir] | RenderPreview --candidates <outDir> [assetsDir] | RenderPreview --frames <outDir> [assetsDir] | RenderPreview --seedless <outDir> [assetsDir] | RenderPreview --island <outDir> [assetsDir] | RenderPreview --compare <dirA> <dirB> [fromRow] | RenderPreview --icon <path>";
 if (args.Length < 1)
 {
     Console.Error.WriteLine(Usage);
@@ -59,6 +69,19 @@ if (args[0] == "--icon")
     return iconExit;
 }
 
+var candidatesOnly = args[0] == "--candidates";
+var framesOnly = args[0] == "--frames";
+var seedlessOnly = args[0] == "--seedless";
+var islandOnly = args[0] == "--island";
+if (candidatesOnly || framesOnly || seedlessOnly || islandOnly)
+{
+    if (args.Length is < 2 or > 3)
+    {
+        Console.Error.WriteLine(Usage);
+        return 2;
+    }
+    args = args[1..];
+}
 string outDir = Path.GetFullPath(args[0]);
 string assets = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine("publish", "assets"));
 int exit = 0;
@@ -69,14 +92,48 @@ var thread = new Thread(() =>
     {
         Directory.CreateDirectory(outDir);
         Art.Folder = assets;
-        foreach (var logoSize in AppLogo.IconSizes) File.WriteAllBytes(Path.Combine(outDir, $"logo-{logoSize}.png"), AppLogo.Png(logoSize));
         var locales = Path.Combine(RepoRoot(), "locales");
+        if (framesOnly)
+        {
+            FrameChecks(outDir, locales);
+            RestoreGates(outDir, locales);
+            return;
+        }
+        if (islandOnly)
+        {
+            var islandProblems = IslandAll(outDir, locales);
+            if (islandProblems > 0) throw new InvalidOperationException("ISLAND-CHECK: " + islandProblems + " BAD line(s) above.");
+            return;
+        }
+        if (seedlessOnly)
+        {
+            foreach (var (name, language, build) in SeedlessRenders()) Render(outDir, name, build, locales, language);
+            SeedlessChecks(locales);
+            RefChecks(locales);
+            SwitchGates(outDir, locales, RefGates());
+            var layoutBad = SeedlessLayoutChecks(locales);
+            var candidateProblems = CandidateChecks(locales);
+            if (layoutBad > 0) throw new InvalidOperationException("SEEDLESS-LAYOUT: " + layoutBad + " BAD line(s) above.");
+            if (candidateProblems > 0) throw new InvalidOperationException("CANDIDATE-CHECK: " + candidateProblems + " BAD line(s) above.");
+            return;
+        }
+        if (candidatesOnly)
+        {
+            foreach (var (name, language, build) in CandidateRenders()) Render(outDir, name, build, locales, language);
+            SwitchGates(outDir, locales, CandidateGates());
+            var bad = CandidateChecks(locales);
+            if (bad > 0) throw new InvalidOperationException("CANDIDATE-CHECK: " + bad + " BAD line(s) above.");
+            return;
+        }
+        foreach (var logoSize in AppLogo.IconSizes) File.WriteAllBytes(Path.Combine(outDir, $"logo-{logoSize}.png"), AppLogo.Png(logoSize));
         foreach (var (name, build) in Scenes()) Render(outDir, name, build, locales);
         foreach (var (name, language, build) in LanguageScenes()) Render(outDir, name, build, locales, language);
-        SwitchGates(outDir, locales);
+        SwitchGates(outDir, locales, Gates());
         FrameChecks(outDir, locales);
+        RestoreGates(outDir, locales);
         TruthChecks(locales);
         SeedlessChecks(locales);
+        RefChecks(locales);
         DraftChecks(locales);
         BroadcastChecks(locales);
         DecoderChecks(locales);
@@ -85,6 +142,8 @@ var thread = new Thread(() =>
         DataKeysChecks(locales);
         EdgeChecks(locales);
         var codeBad = CodeChecks(locales);
+        var seedlessBad = SeedlessLayoutChecks(locales);
+        var candidateBad = CandidateChecks(locales);
         var noLocales = Path.Combine(outDir, "nolocale");
         Directory.CreateDirectory(noLocales);
         if (Directory.EnumerateFileSystemEntries(noLocales).Any())
@@ -95,7 +154,17 @@ var thread = new Thread(() =>
         UiLanguage.Use(Locales.Turkish);
         CursorChecks(outDir);
         NewArtSheet(outDir);
+        // The piece candidates, grouped at the end of the run: the scenes above keep their order.
+        foreach (var (name, language, build) in CandidateRenders()) Render(outDir, name, build, locales, language);
+        SwitchGates(outDir, locales, CandidateGates());
+        // The floating island: its states in ten languages on three screens, the settings card and the language switch gates.
+        var islandBad = IslandAll(outDir, locales);
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
         if (codeBad > 0) throw new InvalidOperationException("CODE-CHECK: " + codeBad + " BAD line(s) above.");
+        if (seedlessBad > 0) throw new InvalidOperationException("SEEDLESS-LAYOUT: " + seedlessBad + " BAD line(s) above.");
+        if (candidateBad > 0) throw new InvalidOperationException("CANDIDATE-CHECK: " + candidateBad + " BAD line(s) above.");
+        if (islandBad > 0) throw new InvalidOperationException("ISLAND-CHECK: " + islandBad + " BAD line(s) above.");
     }
     catch (Exception e)
     {
@@ -175,12 +244,25 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
         yield return (name + "-d6", s => { s.Live.SetDesign(DesignId.Design6); build(s); });
         yield return (name + "-d7", s => { s.Live.SetDesign(DesignId.Design7); build(s); });
     }
-    // No seed in the log: the run's notepad with 1 and 6 typed (no seed row, the notes subtitle, no Kaydet) in every
+    // No seed in the log: the run's notepad with 1 and 6 typed (the seed row ??? / the candidates, the notes subtitle, no Kaydet) in every
     // design, and the lobby strip of a seedless last trial (the title alone, no code line).
     yield return ("trial-seedless-murder", SeedlessMurder);
     yield return ("trial-seedless-murder-d6", s => { s.Live.SetDesign(DesignId.Design6); SeedlessMurder(s); });
     yield return ("trial-seedless-murder-d7", s => { s.Live.SetDesign(DesignId.Design7); SeedlessMurder(s); });
     yield return ("scene-lobby-seedless-last", s => Lobby(s, PreviewData.Last(null)));
+    // A complete code in a seedless run (Kaydet shown) and the same saved (stamp, Düzelt, no source line, no vote row), over a
+    // store with no RES_MT01 code; the vault Decoder saved the same way.
+    foreach (var (name, build) in new (string, Action<ShellView>)[]
+    {
+        ("trial-seedless-saved-murder", s => SeedlessCode(s, "2", "6", "6", "Enter")),
+        ("trial-seedless-complete-murder", s => SeedlessCode(s, "2", "6", "6")),
+        ("trial-seedless-saved-decoder-mhs", SeedlessSavedDecoder),
+    })
+    {
+        yield return (name, build);
+        yield return (name + "-d6", s => { s.Live.SetDesign(DesignId.Design6); build(s); });
+        yield return (name + "-d7", s => { s.Live.SetDesign(DesignId.Design7); build(s); });
+    }
     // Drafts: killer 1 and weapon 6 typed in the live run, the trial ends, and its last trial view opens from the strip
     // with the entry as it was left (the cursor on ROOM, Kaydet disabled); then the same for a seedless run's notepad.
     yield return ("last-entry-draft", s => LastDraft(s, PreviewData.Last("296296"), "last-entry-draft"));
@@ -189,6 +271,9 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
     yield return ("last-notes-seedless", s => LastDraft(s, PreviewData.Last(null), "last-notes-seedless"));
     yield return ("last-notes-seedless-d6", s => { s.Live.SetDesign(DesignId.Design6); LastDraft(s, PreviewData.Last(null), "last-notes-seedless-d6"); });
     yield return ("last-notes-seedless-d7", s => { s.Live.SetDesign(DesignId.Design7); LastDraft(s, PreviewData.Last(null), "last-notes-seedless-d7"); });
+    // The optional REF number (spec 2026-12-18-seedless-codes): the field open with 1 and 2, the red line after 0 and Enter, the
+    // accepted 12 (the seed row then reads 12012 / #12), and the seedless last trial view with the field open, in every design.
+    foreach (var scene in RefScenes()) yield return scene;
     yield return ("lobby-last-none", s => Lobby(s, PreviewData.Last("296296")));
     // A code typed and saved in the last trial view, then Geri: the strip must read "Şifre: 123".
     yield return ("lobby-last-saved", s =>
@@ -255,8 +340,8 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
         s.ShowTab(ShellTab.Credits);
     });
     // Release 1.3.0, Emeği geçenler with contributors (spec E): 3, 30 and 100 people at the top, at the Katkı verenler
-    // block (-list) and at the end, at 1120 and on a maximized 1920 x 1032 work area (-wide: 1340 design width; -ultra:
-    // 3440 x 1392, 1779). "credits" above is the offline page (no contributors, no owner). With 1 or 2 people the
+    // block (-list) and at the end, at 1120 and on a maximized 1920 x 1032 work area (-wide: 1318.6 design width; -ultra:
+    // 3440 x 1392, 1735.2). "credits" above is the offline page (no contributors, no owner). With 1 or 2 people the
     // podium holds only those (2-1 centred, or #1 alone) and there is no ranked list.
     yield return ("credits-1-list", s => CreditsScene(s, 1, "list"));
     yield return ("credits-2-list", s => CreditsScene(s, 2, "list"));
@@ -267,17 +352,18 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
     yield return ("credits-30-end", s => CreditsScene(s, 30, "end"));
     yield return ("credits-100-list", s => CreditsScene(s, 100, "list"));
     yield return ("credits-100-end", s => CreditsScene(s, 100, "end"));
-    yield return ("credits-0-wide", s => CreditsScene(s, 0, width: WideWidth));
-    yield return ("credits-3-wide-list", s => CreditsScene(s, 3, "list", WideWidth));
-    yield return ("credits-30-wide", s => CreditsScene(s, 30, width: WideWidth));
-    yield return ("credits-30-wide-list", s => CreditsScene(s, 30, "list", WideWidth));
-    yield return ("credits-100-wide-end", s => CreditsScene(s, 100, "end", WideWidth));
-    yield return ("credits-100-ultra-list", s => CreditsScene(s, 100, "list", UltraWidth));
+    yield return ("credits-0-wide", s => CreditsScene(s, 0, wide: true));
+    yield return ("credits-3-wide-list", s => CreditsScene(s, 3, "list", true));
+    yield return ("credits-30-wide", s => CreditsScene(s, 30, wide: true));
+    yield return ("credits-30-wide-list", s => CreditsScene(s, 30, "list", true));
+    yield return ("credits-100-wide-end", s => CreditsScene(s, 100, "end", true));
+    yield return ("credits-100-ultra-list", s => Maximized(s, () => CreditsScene(s, 100, "list"), UltraAreaWidth, UltraAreaHeight));
     // The title bar normal (the middle caption button a square) and maximized (two squares) with the pages on the wide
-    // shell: each keeps its content centred at 1120, the page art keeps its 1120 size (its edges fade).
+    // shell: each keeps its content centred at 1120, the page art keeps its 1120 size (its edges fade); maximized the
+    // title bar is drawn smaller in the shell (its design size on screen) and the page row keeps its 684 height.
     yield return ("shell-normal", s => s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive)));
     yield return ("shell-maximized", s => Maximized(s, () => s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive))));
-    yield return ("shell-maximized-ultra", s => Maximized(s, () => s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive)), UltraWidth));
+    yield return ("shell-maximized-ultra", s => Maximized(s, () => s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive)), UltraAreaWidth, UltraAreaHeight));
     yield return ("wide-trial-known-murder", s => Maximized(s, () => ShowTrial(s, PreviewData.Cycle(Clock.Started)[2])));
     yield return ("wide-trial-known-murder-d6", s => Maximized(s, () => { s.Live.SetDesign(DesignId.Design6); ShowTrial(s, PreviewData.Cycle(Clock.Started)[2]); }));
     yield return ("wide-trial-known-murder-d7", s => Maximized(s, () => { s.Live.SetDesign(DesignId.Design7); ShowTrial(s, PreviewData.Cycle(Clock.Started)[2]); }));
@@ -511,64 +597,291 @@ static IEnumerable<(string Name, string Language, Action<ShellView> Build)> Lang
         foreach (var name in DecoderSceneNames()) yield return (name + "-" + suffix, language, scenes[name]);
     foreach (var (suffix, language) in new[] { ("de", "de-DE"), ("es", "es-ES"), ("ru", "ru-RU") })
         foreach (var name in fit) yield return (name + "-" + suffix, language, scenes[name]);
+    // The REF field's red line in the long German and in right-to-left Arabic (language text flips, the digits do not).
+    yield return ("trial-ref-invalid-de", "de-DE", scenes["trial-ref-invalid"]);
+    yield return ("trial-ref-invalid-ar", "ar-SA", scenes["trial-ref-invalid"]);
+    yield return ("trial-ref-invalid-d7-ar", "ar-SA", scenes["trial-ref-invalid-d7"]);
+    // Final review M5: the strip of a seedless last trial with its saved code, every design, in English, German and Arabic.
+    foreach (var (suffix, language) in new[] { ("en", Locales.English), ("de", "de-DE"), ("ar", "ar-SA") })
+        foreach (var name in new[] { "last-seedless-code", "last-seedless-code-d6", "last-seedless-code-d7" })
+            yield return (name + "-" + suffix, language, scenes[name]);
+    // Veriler with seedless rows: the seed column says "seed yok" (language text; Arabic flips it, not the codes).
+    foreach (var (name, language) in new[] { ("data-seedless", Locales.Turkish), ("data-seedless-de", "de-DE"), ("data-seedless-ar", "ar-SA") })
+        yield return (name, language, s => SettingsScene(s, SeedlessDataTable(), null, false, page: SettingsPage.Data));
 }
 
-// Each gate draws <name>.png (built in Turkish, then switched like a pick in Genel does) and <name>-ref.png (the same
-// steps, in the target language from the start). The two must be the same PNG bytes: a switch leaves nothing stale.
-// The maximized window on work areas of three shapes, laid out as MainWindow does it: the shell (ShellFrame.Maximized's
-// design width) in a Viewbox top-aligned in the area, with the caption area tinted red over it. FRAME-GATE ok: the shell
-// starts at the top, is as wide as the area and the title bar's bottom edge is the caption area's bottom edge (I1: a
-// 5:4 or portrait area must not push the title bar below the caption area).
+// Veriler's own codes with seedless ones: RES_MT01 714 at 296296 and the seedless 266 and 625, all saved at the same time.
+static AnswerTable SeedlessDataTable()
+{
+    var at = new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero);
+    return AnswerTable.Empty
+        .Put(new AnswerEntry("RES_MT01", "296296", "714", "Normal", at))
+        .Put(new AnswerEntry("RES_MT01", "", "266", null, at))
+        .Put(new AnswerEntry("RES_MT01", "", "625", null, at));
+}
+
+// The maximized window on work areas of six shapes, laid out as MainWindow does it (UseFrame: ShellFrame.Maximized's
+// design size and chrome factor), the shell in a Viewbox top-aligned in the area, with the caption area tinted red over
+// it. Each area three times: the lobby (design 5), the lobby under the update bar (-bar) and design 7's live trial (-d7).
+// The areas and checks are in DIP; each PNG is drawn at its area's DPI (1440p at 150 %, the owner's screen: 2560 x 1368
+// device px at 144 DPI, where WPF's layout rounding lands on device pixels; the others at 96).
+// FRAME-GATE ok: the shell starts at the top and is as wide as the area; the title bar's bottom edge is the caption
+// area's bottom edge (40 c, c = min(1, page scale): 40 DIP once the page scales up; I1: a 5:4 or portrait area must not
+// push the title bar below it); a tab is 40 c tall and the close button 46 c x 40 c at the area's right edge; the page row
+// starts at 36 c and ends at the frame's page bottom; the side the table expects decides the page scale (the height: the
+// page ends at the area's bottom; the width: 1120 design wide with spare height below the page); the page art starts
+// 36 design px above the page row, as at 1120. The lobby: design 5's own copy of the page art (StagePage) lines up with
+// the shell's art at the 1120 edges (the bands inside them drawn with that copy hidden must match, seam = the mean
+// channel difference). The bar: the update bar 38 c tall, 4 c under the title row, full width. Design 7: the layout (its
+// desk) covers exactly the centred 1120 x 684 page rect. Above 96 DPI the chrome's 1 DIP lines are rounded to whole
+// device pixels as in the normal window: the title bar's bottom line spans whole pixels, and the update bar's bottom
+// border fills both of its rows (blur = its upper row against its lower one, relative to the bar above: 0 sharp, about
+// 0.5 for a line 1.5 px tall at a half pixel).
 static void FrameChecks(string outDir, string localesFolder)
 {
     Art.LocalesFolder = localesFolder;
     UiLanguage.Use(Locales.Turkish);
-    var areas = new[]
+    var areas = new (string Name, double Width, double Height, double Dpi, bool HeightDecides)[]
     {
-        ("frame-maximized-16x9", 1920.0, 1032.0),
-        ("frame-maximized-5x4", 1280.0, 984.0),
-        ("frame-maximized-portrait", 1080.0, 1872.0),
+        ("frame-maximized-16x9", 1920, 1032, 96, true),
+        ("frame-maximized-1440p100", 2560, 1368, 96, true),
+        ("frame-maximized-1440p150", 2560 / 1.5, 1368 / 1.5, 144, true),
+        ("frame-maximized-ultra", 3440, 1392, 96, true),
+        ("frame-maximized-5x4", 1280, 984, 96, false),
+        ("frame-maximized-portrait", 1080, 1872, 96, false),
     };
-    foreach (var (name, width, height) in areas)
-    {
-        var frame = ShellFrame.Maximized(new Edges(0, 0, 0, 0), width, height);
-        var shell = new ShellView();
-        Art.Apply(shell.Resources);
-        shell.ShowMaximized(true);
-        shell.Width = frame.DesignWidth;
-        shell.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive));
-        var root = new Grid { Width = width, Height = height, Background = new SolidColorBrush(Color.FromRgb(0x0D, 0x0E, 0x12)) };
-        root.Children.Add(new Viewbox { Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, Child = shell });
-        root.Children.Add(new System.Windows.Shapes.Rectangle
+    foreach (var (area, width, height, dpi, heightDecides) in areas)
+        foreach (var variant in new[] { "", "-bar", "-d7" })
         {
-            Height = frame.CaptionHeight, VerticalAlignment = VerticalAlignment.Top,
-            Fill = new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0x30, 0x30)),
-        });
-        var size = new Size(width, height);
-        root.Measure(size);
-        root.Arrange(new Rect(size));
-        root.UpdateLayout();
-        root.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
-        var toRoot = shell.TransformToAncestor(root);
-        var topLeft = toRoot.Transform(new Point(0, 0));
-        var barBottom = toRoot.Transform(new Point(0, ShellFrame.CaptionHeight));
-        var topRight = toRoot.Transform(new Point(frame.DesignWidth, 0));
-        var ok = Math.Abs(topLeft.Y) < 0.5 && Math.Abs(barBottom.Y - frame.CaptionHeight) < 0.5
-            && Math.Abs(topRight.X - topLeft.X - width) < 0.5;
-        Console.WriteLine($"FRAME-GATE {(ok ? "ok" : "BAD")} {name} (bar bottom {barBottom.Y:0.##}, caption {frame.CaptionHeight:0.##})");
-        var bmp = new RenderTargetBitmap((int)width, (int)height, 96, 96, PixelFormats.Pbgra32);
+            var name = area + variant;
+            var shell = new ShellView();
+            Art.Apply(shell.Resources);
+            var frame = UseFrame(shell, width, height);
+            if (variant == "-d7")
+            {
+                shell.Live.SetDesign(DesignId.Design7);
+                ShowTrial(shell, PreviewData.Cycle(Clock.Started)[2]);
+            }
+            else shell.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive));
+            if (variant == "-bar") shell.Update.Show("1.4.0");
+            var root = new Grid { Width = width, Height = height, Background = new SolidColorBrush(Color.FromRgb(0x0D, 0x0E, 0x12)) };
+            root.Children.Add(new Viewbox { Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, Child = shell });
+            var tint = new System.Windows.Shapes.Rectangle
+            {
+                Height = frame.CaptionHeight, VerticalAlignment = VerticalAlignment.Top,
+                Fill = new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0x30, 0x30)),
+            };
+            root.Children.Add(tint);
+            FrameLayOut(root, width, height);
+
+            var c = frame.ChromeScale;
+            var shellBox = BoxIn(shell, root);
+            var title = BoxIn((FrameworkElement)shell.FindName("TitleBar"), root);
+            var tab = BoxIn((FrameworkElement)shell.FindName("TabLive"), root);
+            var close = BoxIn((FrameworkElement)shell.FindName("CloseButton"), root);
+            var pageRow = (FrameworkElement)shell.Update.Parent;
+            var page = BoxIn(pageRow, root);
+            var artOffset = pageRow.TransformToAncestor(shell).Transform(new Point(0, 0)).Y
+                - ((FrameworkElement)shell.FindName("Backdrop")).TransformToAncestor(shell).Transform(new Point(0, 0)).Y;
+            var bad = new List<string>();
+            void Expect(bool ok, string what) { if (!ok) bad.Add(what); }
+            static bool Near(double a, double b, double tolerance = 0.5) => Math.Abs(a - b) < tolerance;
+            Expect(Near(shellBox.Top, 0) && Near(shellBox.Left, 0) && Near(shellBox.Width, width), "shell");
+            Expect(shellBox.Height <= height + 0.5, "taller than the area");
+            Expect(Near(frame.CaptionHeight, ShellFrame.CaptionHeight * c, 1e-6) && c <= 1 + 1e-9, "caption");
+            Expect(Near(title.Top, 0) && Near(title.Bottom, frame.CaptionHeight) && Near(title.Width, width), "title bar");
+            Expect(Near(tab.Height, ShellFrame.CaptionHeight * c), "tab height");
+            Expect(Near(close.Width, 46 * c) && Near(close.Height, ShellFrame.CaptionHeight * c) && Near(close.Right, width), "close button");
+            Expect(Near(page.Top, frame.PageTop) && Near(page.Top, ShellFrame.TitleHeight * c) && Near(page.Bottom, frame.PageBottom), "page row");
+            Expect(Near(frame.ShellHeight, height, 1e-6) == heightDecides, "limiting side");
+            if (heightDecides) Expect(Near(page.Bottom, height), "page bottom");
+            else Expect(Near(frame.DesignWidth, ShellFrame.DesignWidth, 1e-6) && page.Bottom < height - 0.5, "spare height below the page");
+            Expect(Near(artOffset, ShellFrame.TitleHeight, 0.01), "art offset");
+            var px = dpi / 96;
+            var bmp = new RenderTargetBitmap((int)Math.Round(width * px), (int)Math.Round(height * px), dpi, dpi, PixelFormats.Pbgra32);
+            bmp.Render(root);
+            static bool Whole(double devicePx) => Math.Abs(devicePx - Math.Round(devicePx)) < 0.01;
+            var detail = "";
+            if (dpi != 96)
+            {
+                var titleBar = (Grid)shell.FindName("TitleBar");
+                var line = BoxIn(titleBar.Children.OfType<System.Windows.Shapes.Rectangle>().First(r => r.Height == 1), root);
+                Expect(Whole(line.Top * px) && Whole(line.Bottom * px) && Near(line.Bottom, frame.CaptionHeight), "title bar line");
+                detail += $", title bar line {line.Top * px:0.##}..{line.Bottom * px:0.##} px";
+            }
+            if (variant == "-bar")
+            {
+                var bar = BoxIn(shell.Update, root);
+                Expect(Near(bar.Height, 38 * c) && Near(bar.Top, page.Top + 4 * c) && Near(bar.Width, width), "update bar");
+                detail += $", update bar {bar.Height:0.##} at {bar.Top - page.Top:0.##}";
+                if (dpi != 96)
+                {
+                    var bottom = bar.Bottom * px;
+                    var blur = LineBlur(bmp, (int)Math.Round(bottom), (int)(bar.Left * px) + 30, (int)(bar.Right * px) - 30);
+                    Expect(Whole(bar.Top * px) && Whole(bottom) && blur < 0.2, "update bar line");
+                    detail += $", update bar {bar.Top * px:0.##}..{bottom:0.##} px, line blur {blur:0.###}";
+                }
+            }
+            else
+            {
+                var layout = VisualDescendants(shell.Live).OfType<FrameworkElement>().First(e => e is Design5Layout or Design7Layout);
+                var box = BoxIn(layout, root);
+                var expectedLeft = (width - ShellFrame.DesignWidth * frame.Scale) / 2;
+                Expect(Near(box.Left, expectedLeft) && Near(box.Top, page.Top) && Near(box.Width, ShellFrame.DesignWidth * frame.Scale)
+                    && Near(box.Height, ShellFrame.PageHeight * frame.Scale), "layout rect");
+                detail += $", layout {box.Left:0.#}..{box.Right:0.#}";
+                if (layout is Design5Layout design5)
+                {
+                    var seam = Seam(root, design5, box);
+                    Expect(seam <= 0.1, "seam");
+                    detail += $", seam {seam:0.###}";
+                }
+            }
+            var ok = bad.Count == 0;
+            Console.WriteLine($"FRAME-GATE {(ok ? "ok" : "BAD")} {name} (c {c:0.###}, k {frame.ChromeFactor:0.###}, design {frame.DesignWidth:0.#} x {frame.DesignHeight:0.#}, " +
+                $"title bar bottom {title.Bottom:0.##}, caption {frame.CaptionHeight:0.##}, tab {tab.Height:0.##}, close {close.Width:0.##} x {close.Height:0.##}, " +
+                $"page {page.Top:0.##}..{page.Bottom:0.##} of {height:0.##}, {(heightDecides ? "height" : "width")} decides, art offset {artOffset:0.##}{detail}){(ok ? "" : " " + string.Join(", ", bad))}");
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bmp));
+            using var stream = File.Create(Path.Combine(outDir, name + ".png"));
+            encoder.Save(stream);
+            Console.WriteLine(name + ".png");
+        }
+}
+
+static void FrameLayOut(FrameworkElement root, double width, double height)
+{
+    var size = new Size(width, height);
+    root.Measure(size);
+    root.Arrange(new Rect(size));
+    root.UpdateLayout();
+    root.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+}
+
+// <part>'s bounds in <root>'s pixels.
+static Rect BoxIn(FrameworkElement part, Visual root) =>
+    part.TransformToAncestor(root).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight));
+
+// How soft a 1 DIP horizontal line is that ends at device row <bottom> of <bmp>, over the columns <left>..<right>: the
+// mean channel difference between its two rows (bottom - 2 against bottom - 1) over that between the row above them and
+// its last row. Rounded to 2 device px (1.333 DIP, as layout rounding draws it at 150 %) both rows are the line: about
+// 0. Drawn 1.5 px tall from a half pixel, its upper row is a half blend: about 0.5.
+static double LineBlur(BitmapSource bmp, int bottom, int left, int right)
+{
+    var stride = (right - left) * 4;
+    var rows = new byte[stride * 3];
+    bmp.CopyPixels(new Int32Rect(left, bottom - 3, right - left, 3), rows, stride, 0);
+    long inner = 0, edge = 0;
+    for (var i = 0; i < stride; i++)
+    {
+        inner += Math.Abs(rows[stride + i] - rows[2 * stride + i]);
+        edge += Math.Abs(rows[i] - rows[2 * stride + i]);
+    }
+    return edge == 0 ? double.NaN : (double)inner / edge;
+}
+
+// Design 5's page copy against the shell's art: the two bands 120 design px wide just inside the layout's 1120 edges,
+// from 8 to 88 design px under the page row's top (where the art shows most; lower down the right band meets a small
+// difference that is there at 1120 too), drawn with the copy shown and again with it hidden (the shell's art shows
+// through). The mean channel difference over both bands: about 0.03 when the copy lines up with the art, 0.19 to 0.48
+// with the art drawn at the page row's top instead (4.5 to 17.5 design px off; the art is dark there).
+static double Seam(Grid root, Design5Layout layout, Rect box)
+{
+    var scale = box.Width / ShellFrame.DesignWidth;
+    var band = (int)Math.Floor(120 * scale);
+    var top = (int)Math.Ceiling(box.Top + 8 * scale);
+    var rows = (int)Math.Floor(box.Top + 88 * scale) - top;
+    var lefts = new[] { (int)Math.Ceiling(box.Left) + 1, (int)Math.Floor(box.Right) - 1 - band };
+    byte[] Bands()
+    {
+        var bmp = new RenderTargetBitmap((int)root.Width, (int)root.Height, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(root);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bmp));
-        using var stream = File.Create(Path.Combine(outDir, name + ".png"));
-        encoder.Save(stream);
-        Console.WriteLine(name + ".png");
+        var all = new List<byte>();
+        foreach (var left in lefts)
+        {
+            var pixels = new byte[band * 4 * rows];
+            bmp.CopyPixels(new Int32Rect(left, top, band, rows), pixels, band * 4, 0);
+            all.AddRange(pixels);
+        }
+        return all.ToArray();
+    }
+    var shown = Bands();
+    layout.ShowPage(false);
+    FrameLayOut(root, root.Width, root.Height);
+    var hidden = Bands();
+    layout.ShowPage(true);
+    FrameLayOut(root, root.Width, root.Height);
+    long sum = 0;
+    for (var i = 0; i < shown.Length; i++) sum += Math.Abs(shown[i] - hidden[i]);
+    return shown.Length == 0 ? double.NaN : (double)sum / shown.Length;
+}
+
+// Each restore gate draws <name>-ref.png (the scene at 1120, never maximized) and <name>.png (the same scene built at
+// 1120, maximized on the 1440p work area (UseFrame), changed while maximized and changed back, then restored as
+// MainWindow does it). The two must be the same PNG bytes: a restore leaves no chrome size, transform or unrounded layout
+// behind (layout rounding is off while the page scales up, and a page that keeps its size is not laid out again by the
+// restore alone). The changes: a language switch and back (lobby, update bar), another live state and back (design 7's
+// known trial), a scroll and back (Emeği geçenler).
+static void RestoreGates(string outDir, string localesFolder)
+{
+    static void Lobby5(ShellView s) => s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive));
+    static void KnownD7(ShellView s)
+    {
+        s.Live.SetDesign(DesignId.Design7);
+        ShowTrial(s, PreviewData.Cycle(Clock.Started)[2]);
+    }
+    static void UpdateBarShown(ShellView s)
+    {
+        Lobby5(s);
+        s.Update.Show("1.1.0");
+    }
+    static void LanguageAndBack(ShellView s)
+    {
+        Switch(s, Locales.English);
+        LayOut(s);
+        Switch(s, Locales.Turkish);
+    }
+    var gates = new (string Name, Action<ShellView> Build, Action<ShellView> Change)[]
+    {
+        ("restore-lobby", Lobby5, LanguageAndBack),
+        ("restore-trial-known-murder-d7", KnownD7, s =>
+        {
+            Lobby5(s);
+            LayOut(s);
+            ShowTrial(s, PreviewData.Cycle(Clock.Started)[2]);
+        }),
+        ("restore-update-bar", UpdateBarShown, LanguageAndBack),
+        ("restore-credits-30", s => CreditsScene(s, 30), s =>
+        {
+            s.Credits.ScrollToContributors();
+            LayOut(s);
+            s.Credits.ScrollToTop();
+        }),
+    };
+    foreach (var (name, build, change) in gates)
+    {
+        Render(outDir, name + "-ref", build, localesFolder);
+        Render(outDir, name, s =>
+        {
+            build(s);
+            LayOut(s);
+            UseFrame(s, 2560, 1368);
+            LayOut(s);
+            change(s);
+            LayOut(s);
+            Restore(s);
+        }, localesFolder);
+        var same = File.ReadAllBytes(Path.Combine(outDir, name + ".png")).AsSpan()
+            .SequenceEqual(File.ReadAllBytes(Path.Combine(outDir, name + "-ref.png")));
+        Console.WriteLine("RESTORE-GATE " + (same ? "same" : "DIFF") + " " + name);
     }
 }
 
-static void SwitchGates(string outDir, string localesFolder)
+// Each gate draws <name>.png (built in Turkish, then switched like a pick in Genel does) and <name>-ref.png (the same
+// steps, in the target language from the start). The two must be the same PNG bytes: a switch leaves nothing stale.
+static void SwitchGates(string outDir, string localesFolder, IEnumerable<(string Name, Action<ShellView> Switched, string Language, Action<ShellView> Direct)> gates)
 {
-    foreach (var (name, switched, language, direct) in Gates())
+    foreach (var (name, switched, language, direct) in gates)
     {
         Render(outDir, name, switched, localesFolder);
         Render(outDir, name + "-ref", direct, localesFolder, language);
@@ -706,6 +1019,7 @@ static IEnumerable<(string Name, Action<ShellView> Switched, string Language, Ac
         LayOut(s);
         Switch(s, "de-DE");
     }, "de-DE", s => ConsentKnown(s, DesignId.Design7));
+    foreach (var gate in RefGates()) yield return gate;
 }
 
 // A community code with its adder and vote row (RES 978978) in <design>, no bar.
@@ -824,6 +1138,44 @@ static void BarChecks(string localesFolder)
         ExpectInWindow(s, parts.SaveButton, "consent-room-entry Design7");
         ExpectInWindow(s, parts.ClearButton, "consent-room-entry Design7");
     }));
+    // The maximized shell (1920 x 1032, laid out as MainWindow does) under the two-line German consent bar, the bar-wide-* scenes'
+    // states: the bar is full width, at the top of the page row (4 c under it) and taller than the one-line update bar; the live
+    // page starts under it, reaches the area's bottom and spans its width; every shown part of the code section lies inside the
+    // live page.
+    var wideScenes = Scenes().ToDictionary(scene => scene.Name, scene => scene.Build, StringComparer.Ordinal);
+    foreach (var state in new[] { "lobby-last-known", "trial-known-murder", "trial-known-broadcast", "trial-entry-freetext", "trial-nocode" })
+        foreach (var suffix in new[] { "", "-d6", "-d7" })
+            checks.Add(("wide-consent-" + state + suffix, s =>
+            {
+                var scene = "wide-consent " + state + suffix;
+                Switch(s, "de-DE");
+                var frame = UseFrame(s, WideAreaWidth, WideAreaHeight);
+                wideScenes[state + suffix](s);
+                s.Consent.ShowBar();
+                var root = new Grid { Width = WideAreaWidth, Height = WideAreaHeight };
+                root.Children.Add(new Viewbox { Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, Child = s });
+                FrameLayOut(root, WideAreaWidth, WideAreaHeight);
+                var c = frame.ChromeScale;
+                Expect(s.Consent.Visibility == Visibility.Visible && s.Consent.ActualHeight > 0, scene + ": the consent bar is not shown.");
+                var bar = BoxIn(s.Consent, root);
+                var page = BoxIn((FrameworkElement)s.Update.Parent, root);
+                var live = BoxIn(s.Live, root);
+                Expect(Math.Abs(bar.Left) < 0.5 && Math.Abs(bar.Width - WideAreaWidth) < 0.5, scene + ": the consent bar at " + bar + " is not the area's full width.");
+                Expect(Math.Abs(bar.Top - (page.Top + 4 * c)) < 0.5, scene + ": the consent bar at " + bar + " is not 4 c under the page row " + page + ".");
+                Expect(bar.Height > 38 * c + 0.5, scene + ": the consent bar is " + bar.Height.ToString("0.#") + " tall, not two lines (the update bar is " + (38 * c) + ").");
+                Expect(live.Top >= bar.Bottom - 0.5, scene + ": the live page at " + live + " starts above the consent bar's bottom " + bar.Bottom.ToString("0.#") + ".");
+                Expect(Math.Abs(live.Bottom - frame.PageBottom) < 0.5 && live.Bottom <= WideAreaHeight + 0.5, scene + ": the live page at " + live + " does not end at the page bottom " + frame.PageBottom.ToString("0.#") + ".");
+                Expect(Math.Abs(live.Left) < 0.5 && Math.Abs(live.Width - WideAreaWidth) < 0.5, scene + ": the live page at " + live + " is not the area's full width.");
+                Expect(s.Live.LayoutScale > 0 && s.Live.LayoutScale <= 1, scene + ": the layout scale is " + s.Live.LayoutScale + ".");
+                var code = s.Live.Code.Parts;
+                foreach (var (name, part) in new (string, FrameworkElement)[] { ("source", code.Source), ("votes", code.Votes), ("Düzelt", code.EditButton), ("Kaydet", code.SaveButton), ("Temizle", code.ClearButton) })
+                {
+                    if (!Shown(part, s.Live) || part.ActualWidth <= 0 || part.ActualHeight <= 0) continue;
+                    var box = BoxIn(part, root);
+                    Expect(box.Left >= live.Left - 0.5 && box.Top >= live.Top - 0.5 && box.Right <= live.Right + 0.5 && box.Bottom <= live.Bottom + 0.5,
+                        scene + ": " + name + " at " + box + " leaves the live page " + live + ".");
+                }
+            }));
     RunChecks("BAR-CHECK", checks, localesFolder);
 }
 
@@ -1088,13 +1440,13 @@ static IEnumerable<string> DecoderSceneNames()
                 yield return "trial-" + kind + "-decoder-" + trial + suffix;
 }
 
-// CODE-CHECK: the 18 Decoder scenes in every language, each on a fresh shell. Prints one line per scene and language and
+// CODE-CHECK: the 18 Decoder scenes (and the 3 seedless saved vault Decoder ones) in every language, each on a fresh shell. Prints one line per scene and language and
 // returns the number of BAD lines (the caller throws after the whole run). Writes no PNG.
 static int CodeChecks(string localesFolder)
 {
     var scenes = Scenes().ToDictionary(scene => scene.Name, scene => scene.Build, StringComparer.Ordinal);
     var bad = 0;
-    foreach (var name in DecoderSceneNames())
+    foreach (var name in DecoderSceneNames().Concat(new[] { "trial-seedless-saved-decoder-mhs", "trial-seedless-saved-decoder-mhs-d6", "trial-seedless-saved-decoder-mhs-d7" }))
         foreach (var language in Locales.All)
         {
             Art.LocalesFolder = localesFolder;
@@ -1319,7 +1671,7 @@ static void DecoderChecks(string localesFolder)
         {
             ShowTrial(s, cycle[13]);
             foreach (var key in new[] { Key.Tab, Key.Left, Key.Right, Key.Up, Key.Down, Key.A })
-                if (s.Live.Code.HandleKey(key)) throw new InvalidOperationException("keys-not-captured: " + key + " was taken.");
+                if (s.Live.Code.HandleKey(key, Keyboard.Modifiers)) throw new InvalidOperationException("keys-not-captured: " + key + " was taken.");
             var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("keys-not-captured: no Decoder entry.");
             if (input.Draft is not null) throw new InvalidOperationException("keys-not-captured: the draft is " + input.Draft + " after the keys.");
             TypeKey(s, Key.NumPad7, "keys-not-captured");
@@ -1568,20 +1920,21 @@ static void TruthChecks(string localesFolder)
     }
 }
 
-// The seedless RES_MT01 run (no seed in the log): its notepad. A complete code and Enter save nothing and keep the
-// entry, Esc clears it; then 1 and 6 typed. Throws on a wrong state.
-static void SeedlessMurder(ShellView shell)
+// The seedless RES_MT01 run (no seed in the log): its notepad. An incomplete code (2, 6) and Enter save nothing and keep the
+// entry with no Kaydet, Esc clears it; then 1 and 6 typed. Throws on a wrong state.
+static void SeedlessMurder(ShellView shell) => SeedlessMurderOver(shell, PreviewData.CreateStore());
+
+static void SeedlessMurderOver(ShellView shell, AnswerStore store)
 {
     const string scene = "trial-seedless-murder";
-    var store = PreviewData.CreateStore();
     ShowTrial(shell, PreviewData.Cycle(Clock.Started)[10], store);
     var code = shell.Live.Code;
     if (code.Parts.SaveButton.Visibility == Visibility.Visible || code.Parts.Subtitle.Text != WindowText.PosterNotes)
         throw new InvalidOperationException(scene + ": the section is not the notepad (Kaydet shown or another subtitle).");
     var table = store.Table;
-    foreach (var key in new[] { Key.D2, Key.D6, Key.D6, Key.Enter }) TypeKey(shell, key, scene);
-    if (!ReferenceEquals(table, store.Table) || code.Input?.Code != "266")
-        throw new InvalidOperationException(scene + ": Enter in the notepad saved or left the entry.");
+    foreach (var key in new[] { Key.D2, Key.D6, Key.Enter }) TypeKey(shell, key, scene);
+    if (!ReferenceEquals(table, store.Table) || code.Input?.Draft != "26_" || code.Parts.SaveButton.Visibility == Visibility.Visible)
+        throw new InvalidOperationException(scene + ": Enter on an incomplete code saved, dropped the entry or showed Kaydet.");
     TypeKey(shell, Key.Escape, scene);
     if (code.Input?.Code is not null) throw new InvalidOperationException(scene + ": Esc did not clear the notepad.");
     TypeKey(shell, Key.D1, scene);
@@ -1630,8 +1983,910 @@ static void SeedlessChecks(string localesFolder)
             if (s.Live.Code.Input is null || code.Parts.SaveButton.Visibility == Visibility.Visible)
                 throw new InvalidOperationException("notepad-decoder: Enter did not keep the notepad entry.");
         }),
+        // Kaydet appears with the last digit of a complete code and goes with Esc (collapsed, not disabled).
+        ("complete-code-shows-kaydet", s =>
+        {
+            ShowTrial(s, PreviewData.Cycle(Clock.Started)[10]);
+            var save = s.Live.Code.Parts.SaveButton;
+            foreach (var key in new[] { Key.D2, Key.D6 }) TypeKey(s, key, "complete-code-shows-kaydet");
+            SeedlessExpect(save.Visibility == Visibility.Collapsed, "complete-code-shows-kaydet: Kaydet shows for 26_.");
+            TypeKey(s, Key.D6, "complete-code-shows-kaydet");
+            SeedlessExpect(save.Visibility == Visibility.Visible && save.IsEnabled, "complete-code-shows-kaydet: Kaydet is not shown and enabled for 266.");
+            TypeKey(s, Key.Escape, "complete-code-shows-kaydet");
+            SeedlessExpect(save.Visibility == Visibility.Collapsed, "complete-code-shows-kaydet: Kaydet stays after Esc.");
+        }),
+        // Enter saves the complete code with no seed: one Saved, the draft gone, Known (stamp, Düzelt) with no source line or
+        // vote row, the notes subtitle and the seed row ??? / seed yok.
+        ("enter-saves-seedless", s =>
+        {
+            var store = SeedlessStore();
+            var saved = new List<AnswerEntry>();
+            store.Saved += saved.Add;
+            ShowTrial(s, PreviewData.Cycle(Clock.Started)[10], store);
+            foreach (var key in new[] { Key.D2, Key.D6, Key.D6, Key.Enter }) TypeKey(s, key, "enter-saves-seedless");
+            var code = s.Live.Code;
+            SeedlessExpect(store.Own.Find(new AnswerEntry("RES_MT01", "", "266", null, Clock.Now)) is not null, "enter-saves-seedless: the own table has no seedless 266.");
+            SeedlessExpect(saved.Count == 1 && saved[0].Seed == "", "enter-saves-seedless: Saved raised " + saved.Count + " time(s).");
+            SeedlessExpect(code.Drafts.Find(code.RunKey) is null, "enter-saves-seedless: the run's draft stays.");
+            SeedlessKnown(s, "enter-saves-seedless");
+            var (text, label) = SeedRow(s);
+            SeedlessExpect(text == "???" && label == WindowText.NoSeed, "enter-saves-seedless: the seed row reads '" + text + "' / '" + label + "'.");
+        }),
+        // The last trial view and the live run of one seedless run find the saved code again (same store).
+        ("seedless-reopen-shows-known", s =>
+        {
+            var store = SeedlessStore();
+            var last = PreviewData.Last(null);
+            var live = last.State with { EndedAt = null };
+            ShowTrial(s, live, store);
+            foreach (var key in new[] { Key.D2, Key.D6, Key.D6, Key.Enter }) TypeKey(s, key, "seedless-reopen-shows-known");
+            var entry = s.Live.Code.Runs.SavedFor(s.Live.Code.RunKey);
+            SeedlessExpect(entry is not null, "seedless-reopen-shows-known: the run remembers no saved entry.");
+            Lobby(s, last, store);
+            Click(s, WindowText.ShowLastTrial);
+            SeedlessKnown(s, "seedless-reopen-shows-known (last trial view)");
+            SeedlessExpect(s.Live.Code.Runs.SavedFor(s.Live.Code.RunKey) == entry && store.Own.Find(entry!) == entry, "seedless-reopen-shows-known: the last trial view shows another entry.");
+            ShowTrial(s, live, store);
+            SeedlessKnown(s, "seedless-reopen-shows-known (live run again)");
+        }),
+        // Düzelt: Esc on the unchanged entry goes back to Known; a new code replaces the old one (Removed 266, Saved 277).
+        ("duzelt-replaces-seedless", s =>
+        {
+            var store = SeedlessStore();
+            var (saved, removed) = (new List<AnswerEntry>(), new List<AnswerEntry>());
+            store.Saved += saved.Add;
+            store.Removed += removed.Add;
+            ShowTrial(s, PreviewData.Cycle(Clock.Started)[10], store);
+            foreach (var key in new[] { Key.D2, Key.D6, Key.D6, Key.Enter }) TypeKey(s, key, "duzelt-replaces-seedless");
+            var code = s.Live.Code;
+            Click(s, WindowText.Edit);
+            SeedlessExpect(code.Input is not null && code.Input.Code == "266", "duzelt-replaces-seedless: Düzelt did not open the entry with 266.");
+            TypeKey(s, Key.Escape, "duzelt-replaces-seedless");
+            SeedlessKnown(s, "duzelt-replaces-seedless (Esc)");
+            Click(s, WindowText.Edit);
+            Click(s, WindowText.Clear);
+            foreach (var key in new[] { Key.D2, Key.D7, Key.D7, Key.Enter }) TypeKey(s, key, "duzelt-replaces-seedless");
+            SeedlessExpect(store.Own.Find(new AnswerEntry("RES_MT01", "", "277", null, Clock.Now)) is not null
+                && store.Own.Find(new AnswerEntry("RES_MT01", "", "266", null, Clock.Now)) is null, "duzelt-replaces-seedless: Own does not hold 277 alone.");
+            SeedlessExpect(removed.Count == 1 && removed[0].Code == "266" && saved.Count == 2 && saved[1].Code == "277",
+                "duzelt-replaces-seedless: Removed " + removed.Count + ", Saved " + saved.Count + ".");
+            SeedlessKnown(s, "duzelt-replaces-seedless (after the edit)");
+        }),
+        // A Düzelt that spells the stored code differently keeps the stored spelling and the run still replaces it later:
+        // abc, then ABC (same key, kept as abc), then xyz: Own holds xyz alone and Removed got abc.
+        ("duzelt-respelled-then-replaced", s =>
+        {
+            var store = SeedlessStore();
+            var removed = new List<AnswerEntry>();
+            store.Removed += removed.Add;
+            ShowTrial(s, Seedless(1), store);
+            var code = s.Live.Code;
+            void Enter(string text, string step)
+            {
+                Descendants((DependencyObject)code.Input!).OfType<TextBox>().First().Text = text;
+                TypeKey(s, Key.Enter, "duzelt-respelled-then-replaced " + step);
+                SeedlessExpect(code.Input is null, "duzelt-respelled-then-replaced: " + step + " did not save.");
+            }
+            Enter("abc", "abc");
+            Click(s, WindowText.Edit);
+            Enter("ABC", "ABC");
+            SeedlessExpect(store.Own.Entries.Count(e => e.Trial == "NEW_MT01" && e.IsSeedless) == 1 && code.Runs.SavedFor(code.RunKey)?.Code == "abc",
+                "duzelt-respelled-then-replaced: the run holds " + code.Runs.SavedFor(code.RunKey)?.Code + " of " + string.Join(", ", store.Own.Entries.Select(e => e.Trial + "/" + e.Seed + "/" + e.Code)) + ".");
+            Click(s, WindowText.Edit);
+            Enter("xyz", "xyz");
+            var own = store.Own.Entries.Where(e => e.Trial == "NEW_MT01" && e.IsSeedless).ToList();
+            SeedlessExpect(own.Count == 1 && own[0].Code == "xyz" && own[0].IsSeedless, "duzelt-respelled-then-replaced: Own holds " + string.Join(", ", own.Select(e => e.Code)) + ".");
+            SeedlessExpect(removed.Count == 1 && removed[0].Code == "abc", "duzelt-respelled-then-replaced: Removed got " + string.Join(", ", removed.Select(e => e.Code)) + ".");
+        }),
+        // Review Focus 5: the run's code deleted in Veriler under an open Known view: the notepad is back, saving works again.
+        ("veriler-delete-returns-notepad", s =>
+        {
+            var store = SeedlessStore();
+            ShowTrial(s, PreviewData.Cycle(Clock.Started)[10], store);
+            foreach (var key in new[] { Key.D2, Key.D6, Key.D6, Key.Enter }) TypeKey(s, key, "veriler-delete-returns-notepad");
+            var code = s.Live.Code;
+            var saved = store.Own.Find(new AnswerEntry("RES_MT01", "", "266", null, Clock.Now))!;
+            SeedlessExpect(store.Remove(saved) is null, "veriler-delete-returns-notepad: the delete failed.");
+            SeedlessExpect(code.Input is not null && code.Parts.SaveButton.Visibility == Visibility.Collapsed && code.Parts.Stamp.Visibility == Visibility.Collapsed
+                && code.Parts.EditButton.Visibility == Visibility.Collapsed, "veriler-delete-returns-notepad: the section is not the notepad after the delete.");
+            foreach (var key in new[] { Key.D2, Key.D6, Key.D6, Key.Enter }) TypeKey(s, key, "veriler-delete-returns-notepad");
+            SeedlessKnown(s, "veriler-delete-returns-notepad (saved again)");
+        }),
+        // Review Focus 1: a seedless free-text run: the first character completes the code; the box keeps its text and instance.
+        ("freetext-kaydet-keeps-input", s =>
+        {
+            var store = SeedlessStore();
+            ShowTrial(s, Seedless(1), store);
+            var code = s.Live.Code;
+            var input = code.Input as FreeTextInput ?? throw new InvalidOperationException("freetext-kaydet-keeps-input: no free-text notepad.");
+            SeedlessExpect(code.Parts.SaveButton.Visibility == Visibility.Collapsed, "freetext-kaydet-keeps-input: Kaydet shows for an empty box.");
+            Descendants(input).OfType<TextBox>().First().Text = "A";
+            SeedlessExpect(ReferenceEquals(code.Input, input) && input.Code == "A", "freetext-kaydet-keeps-input: the input or its text changed.");
+            SeedlessExpect(code.Parts.SaveButton.Visibility == Visibility.Visible, "freetext-kaydet-keeps-input: Kaydet is not shown for 'A'.");
+            TypeKey(s, Key.Enter, "freetext-kaydet-keeps-input");
+            SeedlessExpect(store.Own.Find(new AnswerEntry("NEW_MT01", "", "A", null, Clock.Now)) is not null, "freetext-kaydet-keeps-input: Enter saved no seedless 'A'.");
+        }),
+        // Veriler: the seedless 266 row deleted by the Delete key: the others stay, the withdrawal names the seedless code.
+        ("veriler-deletes-seedless-row", s =>
+        {
+            var store = new AnswerStore(SeedlessDataTable(), _ => null);
+            var removed = new List<AnswerEntry>();
+            store.Removed += removed.Add;
+            SettingsScene(s, AnswerTable.Empty, null, false, page: SettingsPage.Data, use: store);
+            LayOut(s);
+            var page = FindLogical<DataPage>(s) ?? throw new InvalidOperationException("no Veriler page");
+            var rows = FindLogical<RowList>(page) ?? throw new InvalidOperationException("no list on the Veriler page");
+            page.Confirmer = _ => true;
+            SeedlessExpect(rows.HandleKey(Key.Home) && rows.HandleKey(Key.Down) && rows.CurrentIndex == 1, "veriler-deletes-seedless-row: the second row is not current.");
+            var name = AutomationProperties.GetName(rows.ContainerAt(1) ?? throw new InvalidOperationException("row 1 is not built."));
+            SeedlessExpect(name == TrialCatalog.TrialName("RES_MT01") + " " + WindowText.NoSeed, "veriler-deletes-seedless-row: the row is named '" + name + "'.");
+            SeedlessExpect(rows.HandleKey(Key.Delete), "veriler-deletes-seedless-row: Delete was not taken.");
+            SeedlessExpect(store.Own.Count == 2 && store.Own.Find("RES_MT01", "296296")?.Code == "714"
+                && store.Own.Find(new AnswerEntry("RES_MT01", "", "625", null, Clock.Now)) is not null
+                && store.Own.Find(new AnswerEntry("RES_MT01", "", "266", null, Clock.Now)) is null, "veriler-deletes-seedless-row: Own is not 714 and 625.");
+            SeedlessExpect(removed.Count == 1 && (removed[0].Trial, removed[0].Seed, removed[0].Code) == ("RES_MT01", "", "266"), "veriler-deletes-seedless-row: Removed is wrong.");
+            var body = System.Text.Encoding.UTF8.GetString(OnlineJson.WithdrawBody(removed[0]));
+            SeedlessExpect(body == "{\"trial\":\"RES_MT01\",\"seed\":\"\",\"code\":\"266\"}", "veriler-deletes-seedless-row: the withdraw body is " + body + ".");
+        }),
+        // Final review M6: the delete question of a seedless row names its code, so two seedless codes of one trial differ.
+        ("veriler-delete-question-names-seedless-code", s =>
+        {
+            var store = new AnswerStore(SeedlessDataTable(), _ => null);
+            SettingsScene(s, AnswerTable.Empty, null, false, page: SettingsPage.Data, use: store);
+            LayOut(s);
+            var page = FindLogical<DataPage>(s) ?? throw new InvalidOperationException("no Veriler page");
+            var rows = FindLogical<RowList>(page) ?? throw new InvalidOperationException("no list on the Veriler page");
+            var asked = new List<string>();
+            page.Confirmer = question => { asked.Add(question); return false; };
+            SeedlessExpect(rows.HandleKey(Key.Home) && rows.HandleKey(Key.Down) && rows.HandleKey(Key.Delete), "veriler-delete-question-names-seedless-code: Delete was not taken on the second row.");
+            SeedlessExpect(rows.HandleKey(Key.Down) && rows.HandleKey(Key.Delete), "veriler-delete-question-names-seedless-code: Delete was not taken on the third row.");
+            var name = TrialCatalog.TrialName("RES_MT01");
+            SeedlessExpect(asked.Count == 2 && asked[0] == WindowText.ConfirmDelete(name, WindowText.NoSeed + " · 266") && asked[1] == WindowText.ConfirmDelete(name, WindowText.NoSeed + " · 625"),
+                "veriler-delete-question-names-seedless-code: the questions are '" + string.Join("' / '", asked) + "'.");
+        }),
     };
     RunChecks("SEEDLESS-CHECK", checks, localesFolder);
+}
+
+static void SeedlessExpect(bool ok, string message)
+{
+    if (!ok) throw new InvalidOperationException(message);
+}
+
+
+// A seedless run's Known view: no input, the stamp and Düzelt shown, no source line, no vote row, the notes subtitle.
+static void SeedlessKnown(ShellView shell, string step)
+{
+    var code = shell.Live.Code;
+    var parts = code.Parts;
+    SeedlessExpect(code.Input is null && parts.Stamp.Visibility == Visibility.Visible && parts.EditButton.Visibility == Visibility.Visible,
+        step + ": the section is not Known (input, stamp or Düzelt).");
+    SeedlessExpect(parts.Source.Visibility == Visibility.Collapsed && parts.Votes.Visibility == Visibility.Collapsed,
+        step + ": a source line or vote row shows over a seedless code.");
+    SeedlessExpect(parts.Subtitle.Text == WindowText.PosterNotes, step + ": the subtitle is '" + parts.Subtitle.Text + "'.");
+}
+
+// SEEDLESS-LAYOUT: the saved and the complete seedless Murder scenes in every design and language, each on a fresh shell. One
+// line per scene and language; returns the number of BAD lines (the caller throws after the whole run). Writes no PNG.
+static int SeedlessLayoutChecks(string localesFolder)
+{
+    var scenes = Scenes().Where(scene => scene.Name.StartsWith("trial-seedless-saved-murder", StringComparison.Ordinal)
+        || scene.Name.StartsWith("trial-seedless-complete-murder", StringComparison.Ordinal)
+        || scene.Name.StartsWith("trial-ref-", StringComparison.Ordinal) || scene.Name.StartsWith("last-ref-open", StringComparison.Ordinal)).ToList();
+    var bad = 0;
+    foreach (var (name, build) in scenes)
+        foreach (var language in Locales.All)
+        {
+            Art.LocalesFolder = localesFolder;
+            UiLanguage.Use(language);
+            var shell = new ShellView();
+            Art.Apply(shell.Resources);
+            string? reason;
+            try
+            {
+                build(shell);
+                LayOut(shell);
+                shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+                reason = SeedlessProblem(shell);
+            }
+            catch (Exception e)
+            {
+                reason = "threw " + e.GetType().Name + ": " + e.Message;
+            }
+            if (reason is null) Console.WriteLine("SEEDLESS-LAYOUT ok " + name + " " + language);
+            else
+            {
+                bad++;
+                Console.WriteLine("SEEDLESS-LAYOUT BAD " + name + " " + language + " " + reason);
+            }
+        }
+    return bad;
+}
+
+// The first problem of a laid-out seedless run, or null. Known: the stamp and Düzelt drawn, no source line and no vote row.
+// Entry: the input and Temizle drawn, Kaydet drawn exactly when the code is complete. Every drawn part lies inside the live page,
+// the interactive ones do not overlap; then the seed row (SeedRowProblem).
+static string? SeedlessProblem(ShellView shell)
+{
+    var live = shell.Live;
+    var parts = live.Code.Parts;
+    Rect Box(FrameworkElement element) => element.TransformToAncestor(live).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    bool Drawn(FrameworkElement element) => Shown(element, live) && element.ActualWidth > 0 && element.ActualHeight > 0;
+    var placed = new List<(string Role, FrameworkElement Part, bool Interactive)>();
+    if (live.Code.Input is { } entry)
+    {
+        if (entry is not FrameworkElement input || !Drawn(input)) return "the input is not shown";
+        placed.Add(("input", input, true));
+        if (!Drawn(parts.ClearButton)) return "Temizle is not shown";
+        placed.Add(("clear", parts.ClearButton, true));
+        // A REF number gave the run a seed: its entry is a seeded one, which always shows Kaydet (disabled until complete).
+        var complete = entry.Code is not null || parts.Subtitle.Text != WindowText.PosterNotes;
+        if (complete != Drawn(parts.SaveButton)) return complete ? "Kaydet is not drawn for a complete code" : "Kaydet is drawn for an incomplete code";
+        if (complete) placed.Add(("save", parts.SaveButton, true));
+        if (Shown(parts.Stamp, live) || Shown(parts.EditButton, live)) return "the stamp or Düzelt shows in an entry";
+    }
+    else
+    {
+        if (!Drawn(parts.Stamp)) return "the stamp is not shown";
+        if (!Drawn(parts.EditButton)) return "Düzelt is not shown";
+        placed.Add(("stamp", parts.Stamp, false));
+        placed.Add(("edit", parts.EditButton, true));
+        if (Shown(parts.Source, live) || Shown(parts.Votes, live)) return "a source line or vote row shows over a seedless code";
+        if (parts.Display is FrameworkElement display && Drawn(display)) placed.Add(("code", display, false));
+        else return "the saved code is not shown";
+    }
+    var whole = new Rect(0, 0, live.ActualWidth, live.ActualHeight);
+    foreach (var (role, part, _) in placed)
+    {
+        var box = Box(part);
+        // The stamp is tilted 14 degrees: its bounding box may overhang a little, its ink circle (CodeProblem's 0.46 side) must not.
+        if (role == "stamp")
+        {
+            var radius = 0.46 * box.Width / (Math.Cos(14 * Math.PI / 180) + Math.Sin(14 * Math.PI / 180));
+            box = new Rect(box.Left + box.Width / 2 - radius, box.Top + box.Height / 2 - radius, 2 * radius, 2 * radius);
+        }
+        if (box.Left < -0.5 || box.Top < -0.5 || box.Right > whole.Right + 0.5 || box.Bottom > whole.Bottom + 0.5)
+            return role + " at " + box + " lies outside the live page " + whole;
+    }
+    if (ClipProblem(live, placed.Select(p => (p.Role, p.Part))) is { } clippedPart) return clippedPart;
+    var hit = placed.Where(p => p.Interactive).ToList();
+    for (var i = 0; i < hit.Count; i++)
+        for (var j = i + 1; j < hit.Count; j++)
+        {
+            var (a, b) = (hit[i], hit[j]);
+            if (IsAncestor(a.Part, b.Part) || IsAncestor(b.Part, a.Part)) continue;
+            var cut = Rect.Intersect(Box(a.Part), Box(b.Part));
+            if (!cut.IsEmpty && cut.Width * cut.Height > 0.5) return a.Role + " " + Box(a.Part) + " overlaps " + b.Role + " " + Box(b.Part);
+        }
+    return SeedRowProblem(shell);
+}
+
+// What --seedless draws: the seedless run scenes (saved, complete; Murder and the vault Decoder; three designs), Veriler with
+// seedless rows, the seedless candidates and the notepad over a store with no archive code, each language as its scene names it.
+static IEnumerable<(string Name, string Language, Action<ShellView> Build)> SeedlessRenders()
+{
+    foreach (var (name, build) in Scenes())
+        if (name.StartsWith("trial-seedless-", StringComparison.Ordinal) || name.StartsWith("trial-ref-", StringComparison.Ordinal)
+            || name.StartsWith("last-ref-open", StringComparison.Ordinal) || name.StartsWith("last-seedless-code", StringComparison.Ordinal)) yield return (name, Locales.Turkish, build);
+    foreach (var (name, language, build) in LanguageScenes())
+        if (name.StartsWith("data-seedless", StringComparison.Ordinal) || name.StartsWith("trial-ref-", StringComparison.Ordinal)
+            || name.StartsWith("last-seedless-code", StringComparison.Ordinal)) yield return (name, language, build);
+    foreach (var (name, language, build) in CandidateRenders())
+        if (name.Contains("candidates-seedless-", StringComparison.Ordinal) || name.StartsWith("trial-noarchive-murder", StringComparison.Ordinal))
+            yield return (name, language, build);
+}
+
+// Piece candidates (spec 2026-12-18-piece-candidates): seedless notepads over the preview store's invented codes. Broadcast
+// with many (7), two, one, none and three left; Murder with three and two; Beguile with one, two and three; Decoder (Chimera
+// Juvenile) with two, one and three; the four-box Decoder (four players) and the vault Decoder with a digit typed in a box
+// without its symbol, one each, and three each over harness-only codes (a pick station's symbol beside its digits); a
+// three-digit count over a harness-only store, Murder and Chimera Juvenile. Each throws when the section does not hold the
+// expected number of candidates.
+static IEnumerable<(string Name, Action<ShellView> Build)> CandidateScenes()
+{
+    yield return ("trial-candidates-broadcast-many", s => BroadcastCandidates(s, 7, "02", "M"));
+    yield return ("trial-candidates-broadcast-two", s => BroadcastCandidates(s, 2, "02", "M", "23"));
+    yield return ("trial-candidates-broadcast-one", s => BroadcastCandidates(s, 1, "02", "M", "23", "G"));
+    yield return ("trial-candidates-broadcast-none", s => BroadcastCandidates(s, 0, "05", "K"));
+    yield return ("trial-candidates-murder", s =>
+    {
+        ShowTrial(s, PreviewData.Cycle(Clock.Started)[10]);
+        TypeKey(s, Key.D4, "trial-candidates-murder");
+        ExpectCandidates(s, 3, "trial-candidates-murder");
+    });
+    yield return ("trial-candidates-beguile", s =>
+    {
+        ShowTrial(s, Seedless(7));
+        var input = s.Live.Code.Input as BeguileInput ?? throw new InvalidOperationException("trial-candidates-beguile: no Beguile notepad.");
+        input.PickSymbol("moon");
+        input.PickSymbol("star");
+        ExpectCandidates(s, 1, "trial-candidates-beguile");
+    });
+    yield return ("trial-candidates-decoder", s =>
+    {
+        ShowTrial(s, Seedless(15));
+        var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("trial-candidates-decoder: no Decoder notepad.");
+        input.SelectBox(0);
+        DecoderDigits(s, "73648");
+        ExpectCandidates(s, 2, "trial-candidates-decoder");
+    });
+    yield return ("trial-candidates-murder-two", s =>
+    {
+        ShowTrial(s, PreviewData.Cycle(Clock.Started)[10]);
+        TypeKey(s, Key.D1, "trial-candidates-murder-two");
+        ExpectCandidates(s, 2, "trial-candidates-murder-two");
+    });
+    yield return ("trial-candidates-beguile-two", s =>
+    {
+        ShowTrial(s, Seedless(7));
+        var input = s.Live.Code.Input as BeguileInput ?? throw new InvalidOperationException("trial-candidates-beguile-two: no Beguile notepad.");
+        input.PickSymbol("moon");
+        input.SelectMonitor(2);
+        input.PickSymbol("fire");
+        ExpectCandidates(s, 2, "trial-candidates-beguile-two");
+    });
+    yield return ("trial-candidates-beguile-three", s =>
+    {
+        ShowTrial(s, Seedless(7));
+        var input = s.Live.Code.Input as BeguileInput ?? throw new InvalidOperationException("trial-candidates-beguile-three: no Beguile notepad.");
+        input.PickSymbol("moon");
+        ExpectCandidates(s, 3, "trial-candidates-beguile-three");
+    });
+    yield return ("trial-candidates-decoder-one", s => ChimeraCandidates(s, "736486", 1, "trial-candidates-decoder-one"));
+    yield return ("trial-candidates-decoder-three", s => ChimeraCandidates(s, "7", 3, "trial-candidates-decoder-three"));
+    yield return ("trial-candidates-decoder-mh", s =>
+    {
+        // Four players: the Eye box and three boxes to pick; 48 typed in the second before its symbol.
+        ShowTrial(s, Seedless(17) with { Players = 4 });
+        var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("trial-candidates-decoder-mh: no Decoder notepad.");
+        if (input.Boxes != 4) throw new InvalidOperationException("trial-candidates-decoder-mh: " + input.Boxes + " boxes, not 4.");
+        input.SelectBox(0);
+        DecoderDigits(s, "615");
+        input.SelectBox(1);
+        DecoderDigits(s, "48");
+        ExpectCandidates(s, 1, "trial-candidates-decoder-mh");
+    });
+    yield return ("trial-candidates-decoder-mhs", s =>
+    {
+        // The vault Decoder: 57 typed in the train depot box before its symbol.
+        ShowTrial(s, Seedless(13));
+        var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("trial-candidates-decoder-mhs: no Decoder notepad.");
+        input.SelectBox(2);
+        DecoderDigits(s, "57");
+        ExpectCandidates(s, 1, "trial-candidates-decoder-mhs");
+    });
+    yield return ("trial-candidates-murder-shared", s => SharedMurder(s, "trial-candidates-murder-shared", 371, 746));
+    yield return ("trial-candidates-murder-shared-many", s => SharedMurder(s, "trial-candidates-murder-shared-many", 12, 371, 402, 590, 746, 811));
+    yield return ("trial-candidates-shared-murder-two", s => SharedList(s, "trial-candidates-shared-murder-two", 2, PreviewData.Cycle(Clock.Started)[10],
+        "RES_MT01", new[] { ("625", 5), ("629", 1) }, sh => TypeKey(sh, Key.D6, "trial-candidates-shared-murder-two")));
+    yield return ("trial-candidates-shared-murder-three", s => SharedList(s, "trial-candidates-shared-murder-three", 3, PreviewData.Cycle(Clock.Started)[10],
+        "RES_MT01", new[] { ("625", 9), ("629", 1), ("684", 2) }, sh => TypeKey(sh, Key.D6, "trial-candidates-shared-murder-three")));
+    yield return ("trial-candidates-shared-broadcast-two", s => SharedList(s, "trial-candidates-shared-broadcast-two", 2, PreviewData.Cycle(Clock.Started)[19],
+        "TSR_MT01", new[] { ("A01 F11 K21", 6), ("A01 G12 L22", 1) }, sh => ClickKey((BroadcastInput)sh.Live.Code.Input!, "A")));
+    yield return ("trial-candidates-shared-broadcast-three", s => SharedList(s, "trial-candidates-shared-broadcast-three", 3, PreviewData.Cycle(Clock.Started)[19],
+        "TSR_MT01", new[] { ("A01 F11 K21", 4), ("A01 G12 L22", 3), ("A01 H13 M23", 1) }, sh => ClickKey((BroadcastInput)sh.Live.Code.Input!, "A")));
+    yield return ("trial-candidates-shared-decoder-three", s =>
+    {
+        // The vault Decoder's three codes (57 in the train depot box), the first stored under five seeds.
+        var table = DecoderCodesStore().Table;
+        for (var n = 500; n < 504; n++)
+            table = table.Put(new AnswerEntry("MHS_MT01", (n * 1001).ToString(System.Globalization.CultureInfo.InvariantCulture), "Triangle 451 · Skull 302 · Spiral 577", "Normal", new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero)));
+        ShowTrial(s, Seedless(13), new AnswerStore(table, _ => null));
+        var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("trial-candidates-shared-decoder-three: no Decoder notepad.");
+        input.SelectBox(2);
+        DecoderDigits(s, "57");
+        ExpectCandidates(s, 3, "trial-candidates-shared-decoder-three");
+        ExpectLongLabel(s, "trial-candidates-shared-decoder-three");
+    });
+    // Seedless codes among the candidates: a row says "seed yok", and a seedless-only single says it in place of its REF.
+    yield return ("trial-candidates-seedless-murder-two", s =>
+    {
+        ShowTrial(s, PreviewData.Cycle(Clock.Started)[10], SeedlessMixedStore());
+        TypeKey(s, Key.D6, "trial-candidates-seedless-murder-two");
+        TypeKey(s, Key.D2, "trial-candidates-seedless-murder-two");
+        ExpectCandidates(s, 2, "trial-candidates-seedless-murder-two");
+        var named = Descendants(s.Live.Code.Parts.Candidates).OfType<FrameworkElement>()
+            .Count(e => AutomationProperties.GetName(e).EndsWith(WindowText.NoSeed, StringComparison.Ordinal));
+        if (named != 1) throw new InvalidOperationException("trial-candidates-seedless-murder-two: " + named + " row(s) named '... " + WindowText.NoSeed + "', not 1.");
+    });
+    yield return ("trial-candidates-seedless-murder-single", s =>
+    {
+        ShowTrial(s, PreviewData.Cycle(Clock.Started)[10], SeedlessStore(("625", "")));
+        TypeKey(s, Key.D6, "trial-candidates-seedless-murder-single");
+        ExpectCandidates(s, 1, "trial-candidates-seedless-murder-single");
+        if (s.Live.Code.Candidates!.Single!.HasSeed) throw new InvalidOperationException("trial-candidates-seedless-murder-single: the candidate has a seed.");
+    });
+    // A complete code beside its candidates card (Kaydet, Temizle and the card together), one per candidate format.
+    yield return ("trial-candidates-complete-broadcast", s => CompleteWithCard(s, "trial-candidates-complete-broadcast", PreviewData.Cycle(Clock.Started)[19], null, "A02 G13 M23"));
+    yield return ("trial-candidates-complete-beguile", s => CompleteWithCard(s, "trial-candidates-complete-beguile", Seedless(7), null, "moon spades heart moon"));
+    yield return ("trial-candidates-complete-decoder", s => CompleteWithCard(s, "trial-candidates-complete-decoder", Seedless(13), DecoderCodesStore(), "Triangle 451 · Skull 302 · Spiral 577"));
+    yield return ("trial-candidates-many", s =>
+    {
+        ShowTrial(s, PreviewData.Cycle(Clock.Started)[10], ManyCodesStore("RES_MT01", n => (n * 7 % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture)));
+        ExpectCandidates(s, 900, "trial-candidates-many");
+    });
+    yield return ("trial-candidates-broadcast-three", s => BroadcastCandidates(s, 3, "A"));
+    yield return ("trial-candidates-decoder-mhs-three", s =>
+    {
+        // The vault Decoder: 57 typed in the train depot box fits a Sun, a Spiral and a Star code.
+        ShowTrial(s, Seedless(13), DecoderCodesStore());
+        var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("trial-candidates-decoder-mhs-three: no Decoder notepad.");
+        input.SelectBox(2);
+        DecoderDigits(s, "57");
+        ExpectCandidates(s, 3, "trial-candidates-decoder-mhs-three");
+    });
+    yield return ("trial-candidates-decoder-mh-three", s =>
+    {
+        // Four players: three four-part codes with the Eye's 615, each with three picked symbols.
+        ShowTrial(s, Seedless(17) with { Players = 4 }, DecoderCodesStore());
+        var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("trial-candidates-decoder-mh-three: no Decoder notepad.");
+        input.SelectBox(0);
+        DecoderDigits(s, "615");
+        ExpectCandidates(s, 3, "trial-candidates-decoder-mh-three");
+    });
+    yield return ("trial-candidates-decoder-many", s =>
+    {
+        // Design 7's compact header with a three-digit count: the wide Decoder puts the card under the code.
+        ShowTrial(s, Seedless(15), ManyCodesStore("CHJ_MT02", n => string.Join(" · ", new[] { "Skull", "Spiral", "Triangle", "Star", "Sun" }
+            .Select((symbol, i) => symbol + " " + (n * (2 * i + 1) % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture)))));
+        ExpectCandidates(s, 900, "trial-candidates-decoder-many");
+    });
+}
+
+// The preview store without its RES_MT01 codes, plus RES_MT01 entries saved at a fixed time: (code, seed) with seed "" for a seedless one.
+static AnswerStore SeedlessStore(params (string Code, string Seed)[] entries)
+{
+    var at = new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero);
+    var table = PreviewData.CreateStore().Table.Entries.Where(e => e.Trial != "RES_MT01").Aggregate(AnswerTable.Empty, (t, e) => t.Put(e));
+    foreach (var (code, seed) in entries) table = table.Put(new AnswerEntry("RES_MT01", seed, code, "Normal", at));
+    return new AnswerStore(table, _ => null);
+}
+
+// 625 under the seed 371371 and the seedless 629.
+static AnswerStore SeedlessMixedStore() => SeedlessStore(("625", "371371"), ("629", ""));
+
+// The text and the count line of the live page's seed row (the card's SeedText and SeedShort; design 7 writes the count line
+// in brackets, taken off here).
+static (string? Text, string? Short) SeedRow(ShellView shell)
+{
+    var page = Descendants(shell.Live).OfType<FrameworkElement>().FirstOrDefault(e => e is Design5Layout or Design6Layout or Design7Layout)
+        ?? throw new InvalidOperationException("SeedRow: no live layout.");
+    static string? TextOf(object? part) => part switch { TextBlock block => block.Text, System.Windows.Documents.Run run => run.Text, _ => null };
+    var count = TextOf(page.FindName("SeedShort"))?.Trim();
+    if (page is Design7Layout && count is ['(', .., ')']) count = count[1..^1];
+    // A run that takes a REF number shows the seed as the REF button's text (design 7 leaves its seed run empty then).
+    var text = FindButton(page, WindowText.RefPrompt) is { Content: TextBlock seed } ? seed.Text : TextOf(page.FindName("SeedText"));
+    return (text, count);
+}
+
+// The seedless Murder run over a store with no RES_MT01 code, <keys> typed ("2" a digit, "Enter").
+static void SeedlessCode(ShellView shell, params string[] keys)
+{
+    ShowTrial(shell, PreviewData.Cycle(Clock.Started)[10], SeedlessStore());
+    foreach (var key in keys) TypeKey(shell, key == "Enter" ? Key.Enter : Enum.Parse<Key>("D" + key), "SeedlessCode");
+}
+
+// The seedless vault Decoder run (Cycle 12) with its stored code loaded and saved through Kaydet.
+static void SeedlessSavedDecoder(ShellView shell)
+{
+    ShowTrial(shell, Seedless(12), SeedlessStore());
+    var code = shell.Live.Code;
+    code.Input!.Load("Triangle 438 · Skull 345 · Sun 574");
+    code.TrySave();
+    if (code.Input is not null || code.Parts.Stamp.Visibility != Visibility.Visible)
+        throw new InvalidOperationException("trial-seedless-saved-decoder-mhs: the seedless Decoder code was not saved.");
+}
+
+// A seedless notepad with the whole code <code> loaded: its candidates card shows with Kaydet and Temizle beside it.
+static void CompleteWithCard(ShellView shell, string scene, TrialState state, AnswerStore? store, string code)
+{
+    ShowTrial(shell, state, store);
+    var section = shell.Live.Code;
+    section.Input!.Load(code);
+    if (section.Input.Code is null) throw new InvalidOperationException(scene + ": " + code + " is not a complete code.");
+    if (section.Candidates is not { Count: >= 1 } || section.Parts.Candidates.Visibility != Visibility.Visible)
+        throw new InvalidOperationException(scene + ": no candidates card for " + code + ".");
+}
+
+// The seedless RES_MT01 notepad (trial-seedless-murder) over a store without any RES_MT01 code: no card and no seed row
+// count, the notepad exactly as before the piece candidates (compare with trial-seedless-murder of a base render).
+static IEnumerable<(string Name, Action<ShellView> Build)> NoArchiveScenes()
+{
+    static void Build(ShellView shell)
+    {
+        var all = PreviewData.CreateStore().Table;
+        var table = all.Entries.Where(e => e.Trial != "RES_MT01").Aggregate(AnswerTable.Empty, (t, e) => t.Put(e));
+        SeedlessMurderOver(shell, new AnswerStore(table, _ => null));
+        var code = shell.Live.Code;
+        if (code.Candidates is not null || code.Parts.Candidates.Visibility == Visibility.Visible)
+            throw new InvalidOperationException("trial-noarchive-murder: a trial the archive holds no code for shows the candidates card.");
+        // The seed row stays (R1): ??? and "seed yok", never a missing row.
+        var (text, label) = SeedRow(shell);
+        if (text != "???" || label != WindowText.NoSeed)
+            throw new InvalidOperationException("trial-noarchive-murder: the seed row reads '" + text + "' / '" + label + "', not ??? / " + WindowText.NoSeed + ".");
+    }
+    yield return ("trial-noarchive-murder", Build);
+    yield return ("trial-noarchive-murder-d6", s => { s.Live.SetDesign(DesignId.Design6); Build(s); });
+    yield return ("trial-noarchive-murder-d7", s => { s.Live.SetDesign(DesignId.Design7); Build(s); });
+}
+
+// The preview store plus invented Decoder codes for three candidates with picked symbols: the vault Decoder (MHS_MT01)
+// and the four-box one (MH_Trial). Harness-only, so the other scenes' data stays as it is.
+static AnswerStore DecoderCodesStore()
+{
+    var at = new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero);
+    var table = PreviewData.CreateStore().Table;
+    foreach (var (trial, seed, code) in new[]
+    {
+        ("MHS_MT01", "135135", "Triangle 451 · Skull 302 · Spiral 577"),
+        ("MHS_MT01", "246246", "Triangle 429 · Skull 318 · Star 571"),
+        ("MHS_MT01", "357357", "Triangle 467 · Skull 390 · Sun 815"),
+        ("MH_Trial", "152152", "Eye 615 · Triangle 734 · Spiral 482 · Star 109"),
+        ("MH_Trial", "263263", "Eye 615 · Skull 905 · Sun 248 · Star 316"),
+    })
+        table = table.Put(new AnswerEntry(trial, seed, code, "Normal", at));
+    return new AnswerStore(table, _ => null);
+}
+
+// The seedless RES_MT01 notepad over a harness-only store whose one invented code 625 sits under the short seeds <seeds>
+// (the archive stores a code under several seeds): the whole code typed, one candidate holding every seed.
+static void SharedMurder(ShellView shell, string scene, params int[] seeds)
+{
+    var at = new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero);
+    var table = PreviewData.CreateStore().Table.Entries.Where(e => e.Trial != "RES_MT01").Aggregate(AnswerTable.Empty, (t, e) => t.Put(e));
+    foreach (var n in seeds)
+        table = table.Put(new AnswerEntry("RES_MT01", (n * 1001).ToString(System.Globalization.CultureInfo.InvariantCulture), "625", "Normal", at));
+    ShowTrial(shell, PreviewData.Cycle(Clock.Started)[10], new AnswerStore(table, _ => null));
+    TypeKey(shell, Key.D6, scene);
+    TypeKey(shell, Key.D2, scene);
+    TypeKey(shell, Key.D5, scene);
+    ExpectCandidates(shell, 1, scene);
+    if (shell.Live.Code.Candidates!.Single!.Seeds.Count != seeds.Length)
+        throw new InvalidOperationException(scene + ": the candidate holds " + shell.Live.Code.Candidates.Single.Seeds.Count + " seeds, not " + seeds.Length + ".");
+}
+
+// A notepad whose archive holds, for <trial>, each (code, seed count) of <codes> (invented; the seed counts make "+N" labels): <type>
+// enters the piece the candidates share, <expected> distinct codes are left and one of them carries a "+N" label.
+static void SharedList(ShellView shell, string scene, int expected, TrialState state, string trial, (string Code, int Seeds)[] codes, Action<ShellView> type)
+{
+    var at = new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero);
+    var table = PreviewData.CreateStore().Table.Entries.Where(e => e.Trial != trial).Aggregate(AnswerTable.Empty, (t, e) => t.Put(e));
+    var n = 100;
+    foreach (var (code, count) in codes)
+        for (var i = 0; i < count; i++)
+            table = table.Put(new AnswerEntry(trial, (n++ * 1001).ToString(System.Globalization.CultureInfo.InvariantCulture), code, "Normal", at));
+    ShowTrial(shell, state, new AnswerStore(table, _ => null));
+    type(shell);
+    ExpectCandidates(shell, expected, scene);
+    ExpectLongLabel(shell, scene);
+}
+
+static void ExpectLongLabel(ShellView shell, string scene)
+{
+    if (!shell.Live.Code.Candidates!.Candidates.Any(c => c.SeedLabel.Contains('+')))
+        throw new InvalidOperationException(scene + ": no candidate carries a +N seed label.");
+}
+
+// The seedless Chimera Juvenile run (Decoder) with <digits> typed from the Skull box.
+static void ChimeraCandidates(ShellView shell, string digits, int expected, string scene)
+{
+    ShowTrial(shell, Seedless(15));
+    var input = shell.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException(scene + ": no Decoder notepad.");
+    input.SelectBox(0);
+    DecoderDigits(shell, digits);
+    ExpectCandidates(shell, expected, scene);
+}
+
+// A harness-only store for a three-digit count: 900 invented codes of <trial> (seeds n x 1001 for n = 100..999, the code
+// <code>(n)), so a seedless notepad opens on 900 candidates. Not in PreviewData, so the other scenes' data stays as it is.
+static AnswerStore ManyCodesStore(string trial, Func<int, string> code)
+{
+    var at = new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero);
+    var table = AnswerTable.Empty;
+    for (var n = 100; n <= 999; n++)
+        table = table.Put(new AnswerEntry(trial, (n * 1001).ToString(System.Globalization.CultureInfo.InvariantCulture), code(n), "Normal", at));
+    return new AnswerStore(table, _ => null);
+}
+
+// The candidate scenes in every design (-d6, -d7).
+static IEnumerable<(string Name, Action<ShellView> Build)> CandidateDesignScenes()
+{
+    foreach (var (name, build) in CandidateScenes())
+    {
+        yield return (name, build);
+        yield return (name + "-d6", s => { s.Live.SetDesign(DesignId.Design6); build(s); });
+        yield return (name + "-d7", s => { s.Live.SetDesign(DesignId.Design7); build(s); });
+    }
+}
+
+// What is drawn: every design in Turkish, then English, German (long words) and Arabic (right to left; codes and
+// seeds stay left to right).
+static IEnumerable<(string Name, string Language, Action<ShellView> Build)> CandidateRenders()
+{
+    foreach (var (name, build) in CandidateDesignScenes()) yield return (name, Locales.Turkish, build);
+    foreach (var (name, build) in NoArchiveScenes()) yield return (name, Locales.Turkish, build);
+    foreach (var (suffix, language) in new[] { ("en", Locales.English), ("de", "de-DE"), ("ar", "ar-SA") })
+        foreach (var (name, build) in CandidateDesignScenes()) yield return (name + "-" + suffix, language, build);
+}
+
+static IEnumerable<(string Name, Action<ShellView> Switched, string Language, Action<ShellView> Direct)> CandidateGates()
+{
+    // Two piece candidates of a Broadcast notepad: the card, its hint line and the seed row's count re-text in place.
+    yield return ("switch-candidates-ar", s =>
+    {
+        BroadcastCandidates(s, 2, "02", "M", "23");
+        Switch(s, "ar-SA");
+    }, "ar-SA", s => BroadcastCandidates(s, 2, "02", "M", "23"));
+    // Design 7's wide card under a Decoder code (the compact header): the card and the seed row re-text in place.
+    yield return ("switch-candidates-decoder-d7-ar", s =>
+    {
+        s.Live.SetDesign(DesignId.Design7);
+        ChimeraCandidates(s, "73648", 2, "switch-candidates-decoder-d7-ar");
+        Switch(s, "ar-SA");
+    }, "ar-SA", s =>
+    {
+        s.Live.SetDesign(DesignId.Design7);
+        ChimeraCandidates(s, "73648", 2, "switch-candidates-decoder-d7-ar");
+    });
+}
+
+// The Cycle state <index> with no seed in the log: its run's notepad.
+static TrialState Seedless(int index) => PreviewData.Cycle(Clock.Started)[index] with { Seed = null, RunStart = Clock.Started };
+
+// The seedless Broadcast run (the Cycle's last state) with the panel keys named <keys> clicked in order.
+static void BroadcastCandidates(ShellView shell, int expected, params string[] keys)
+{
+    ShowTrial(shell, PreviewData.Cycle(Clock.Started)[19]);
+    var input = shell.Live.Code.Input as BroadcastInput ?? throw new InvalidOperationException("BroadcastCandidates: no Broadcast notepad.");
+    foreach (var key in keys) ClickKey(input, key);
+    ExpectCandidates(shell, expected, "BroadcastCandidates " + string.Join(" ", keys));
+}
+
+static void ExpectCandidates(ShellView shell, int expected, string scene)
+{
+    var set = shell.Live.Code.Candidates;
+    if (set?.Count != expected)
+        throw new InvalidOperationException(scene + ": " + (set is null ? "no candidates" : set.Count + " candidate(s)") + ", not " + expected
+            + " (draft " + shell.Live.Code.Input?.Draft + ").");
+}
+
+// CANDIDATE-CHECK: the piece candidate scenes (CandidateDesignScenes) in every language, each on a fresh shell. Prints one line per scene and
+// language and returns the number of BAD lines (the caller throws after the whole run). Writes no PNG.
+static int CandidateChecks(string localesFolder)
+{
+    var bad = 0;
+    foreach (var (name, build) in CandidateDesignScenes())
+        foreach (var language in Locales.All)
+        {
+            Art.LocalesFolder = localesFolder;
+            UiLanguage.Use(language);
+            var shell = new ShellView();
+            Art.Apply(shell.Resources);
+            string? reason;
+            try
+            {
+                build(shell);
+                LayOut(shell);
+                shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+                reason = CandidateProblem(shell);
+            }
+            catch (Exception e)
+            {
+                reason = "threw " + e.GetType().Name + ": " + e.Message;
+            }
+            if (reason is null) Console.WriteLine("CANDIDATE-CHECK ok " + name + " " + language);
+            else
+            {
+                bad++;
+                Console.WriteLine("CANDIDATE-CHECK BAD " + name + " " + language + " " + reason);
+            }
+        }
+    return bad;
+}
+
+// The first problem of a laid-out candidates notepad, or null: the card, Temizle and the input (its key panel when the card
+// sits inside the input) shown, inside the live page and apart, and design 6's bottom panel clear of the code above it;
+// Kaydet hidden; a fixed-height card (design 5) holding its codes, so Temizle never moves; the input's keys and slots at
+// least 24 x 24 (CODE-CHECK's rule); everything drawn in the card inside the card, no card text shrunk under 0.65 by its
+// fit nor drawn under 11 px, and the card as tall as its content needs (a MaxHeight under it would cut it); no Broadcast
+// slot shown beside the card; the seed row's count on the trial card (design 7: inside its row and clear of its label) and
+// the seed row's texts inside their row from top to bottom (design 5: the info grid's row).
+static string? CandidateProblem(ShellView shell)
+{
+    var live = shell.Live;
+    var parts = live.Code.Parts;
+    var card = parts.Candidates;
+    Rect Box(FrameworkElement element) => element.TransformToAncestor(live).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    bool Drawn(FrameworkElement element) => Shown(element, live) && element.ActualWidth > 0 && element.ActualHeight > 0;
+    if (!Drawn(card)) return "the candidates card is not shown";
+    if (!Drawn(parts.ClearButton)) return "Temizle is not shown";
+    if (live.Code.Input is not FrameworkElement input || !Drawn(input)) return "the input is not shown";
+    var complete = live.Code.Input!.Code is not null;
+    if (complete && parts.SaveButton.Visibility != Visibility.Visible) return "Kaydet is hidden for a complete code";
+    if (!complete && parts.SaveButton.Visibility == Visibility.Visible) return "Kaydet is shown for an incomplete code";
+    var keys = IsAncestor(input, card) ? VisualDescendants(input).OfType<BroadcastPanel>().FirstOrDefault() ?? input : input;
+    var whole = new Rect(0, 0, live.ActualWidth, live.ActualHeight);
+    var placed = new List<(string Role, FrameworkElement Part)> { ("card", card), ("clear", parts.ClearButton), ("input", keys) };
+    if (complete) placed.Add(("save", parts.SaveButton));
+    if (VisualDescendants(live).OfType<CodeLayout6>().FirstOrDefault()?.FindName("BottomCard") is FrameworkElement bottom && Drawn(bottom))
+    {
+        placed.Add(("bottom panel", bottom));
+        var (inner, panel) = (Box(card), Box(bottom));
+        if (inner.Top < panel.Top - 0.5 || inner.Bottom > panel.Bottom + 0.5) return "the card at " + inner + " leaves the bottom panel " + panel;
+    }
+    foreach (var (role, part) in placed)
+    {
+        var box = Box(part);
+        if (box.Left < -0.5 || box.Top < -0.5 || box.Right > whole.Right + 0.5 || box.Bottom > whole.Bottom + 0.5)
+            return role + " at " + box + " lies outside the live page " + whole;
+    }
+    for (var i = 0; i < placed.Count; i++)
+        for (var j = i + 1; j < placed.Count; j++)
+        {
+            var (a, b) = (placed[i], placed[j]);
+            if (IsAncestor(a.Part, b.Part) || IsAncestor(b.Part, a.Part)) continue;
+            var cut = Rect.Intersect(Box(a.Part), Box(b.Part));
+            if (!cut.IsEmpty && cut.Width * cut.Height > 0.5) return a.Role + " " + Box(a.Part) + " overlaps " + b.Role + " " + Box(b.Part);
+        }
+    if (ClipProblem(live, placed) is { } clipped) return clipped;
+    if (card.MinHeight > 0 && card.ActualHeight > card.MinHeight + 0.5)
+        return "the card is " + card.ActualHeight.ToString("0.#") + " tall, over its fixed " + card.MinHeight.ToString("0.#") + " (Temizle would move)";
+    foreach (var element in VisualDescendants(live).OfType<FrameworkElement>())
+    {
+        if (CodeRole.Of(element) is not { } role || (role != CodeRole.Key && role != CodeRole.Slot) || !Drawn(element)) continue;
+        var box = Box(element);
+        if (box.Width < 24 - 0.01 || box.Height < 24 - 0.01)
+            return role + " " + AutomationProperties.GetName(element) + " is drawn " + box.Width.ToString("0.#") + " x " + box.Height.ToString("0.#") + ", under 24 x 24";
+    }
+    var cardBox = Box(card);
+    foreach (var element in VisualDescendants(card).OfType<FrameworkElement>())
+    {
+        if (!Drawn(element)) continue;
+        var box = Box(element);
+        if (box.Left < cardBox.Left - 0.5 || box.Top < cardBox.Top - 0.5 || box.Right > cardBox.Right + 0.5 || box.Bottom > cardBox.Bottom + 0.5)
+            return element.GetType().Name + " " + (element is TextBlock leaving ? "'" + leaving.Text + "' " : "") + "at " + box + " leaves the card " + cardBox;
+        if (element is TextBlock text)
+        {
+            var map = text.TransformToAncestor(card);
+            var scale = (map.Transform(new Point(1, 0)) - map.Transform(new Point(0, 0))).Length;
+            if (scale < 0.65) return "the card's text '" + text.Text + "' is shrunk to " + scale.ToString("0.00");
+            var onPage = text.TransformToAncestor(live);
+            var drawn = text.FontSize * (onPage.Transform(new Point(1, 0)) - onPage.Transform(new Point(0, 0))).Length;
+            if (drawn < 11 - 0.01) return "the card's text '" + text.Text + "' is drawn at " + drawn.ToString("0.#") + " px, under 11";
+        }
+    }
+    // The card's body (the one StackPanel in its root) at the card's width with no height limit: what it needs.
+    if (card.Content is Panel cardRoot && cardRoot.Children.OfType<StackPanel>().SingleOrDefault() is { } cardBody)
+    {
+        cardBody.Measure(new Size(card.ActualWidth, double.PositiveInfinity));
+        if (cardBody.DesiredSize.Height > card.ActualHeight + 0.5)
+            return "the card's content needs " + cardBody.DesiredSize.Height.ToString("0.#") + " px, the card is " + card.ActualHeight.ToString("0.#")
+                + " (MaxHeight " + card.MaxHeight.ToString("0.#") + ")";
+    }
+    if (input is BroadcastInput broadcast && broadcast.FindName("SlotsPanel") is Panel slots
+        && slots.Children.OfType<Border>().Any(slot => Shown(slot, live)))
+        return "a Broadcast slot is shown beside the card";
+    return SeedRowProblem(shell);
+}
+
+// The first placed part whose box is cut by the layout clip of itself or of an ancestor up to <live> (an element larger than
+// the room its parent gave it is clipped to that room: LayoutInformation.GetLayoutClip), or null. A box inside the page is not
+// enough: a centred row wider than its column keeps its box and loses its ends.
+static string? ClipProblem(FrameworkElement live, IEnumerable<(string Role, FrameworkElement Part)> placed)
+{
+    foreach (var (role, part) in placed)
+    {
+        var box = part.TransformToAncestor(live).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight));
+        for (DependencyObject? at = part; at is not null && !ReferenceEquals(at, live); at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is not FrameworkElement node) continue;
+            var clips = new List<Rect>();
+            if (LayoutInformation.GetLayoutClip(node) is { } layoutClip) clips.Add(layoutClip.Bounds);
+            if (node.ClipToBounds) clips.Add(new Rect(0, 0, node.ActualWidth, node.ActualHeight));
+            foreach (var clip in clips)
+            {
+                var room = node.TransformToAncestor(live).TransformBounds(clip);
+                if (box.Left < room.Left - 0.5 || box.Top < room.Top - 0.5 || box.Right > room.Right + 0.5 || box.Bottom > room.Bottom + 0.5)
+                    return role + " at " + box + " is cut by the clip " + room + " of " + node.GetType().Name + (node.Name.Length > 0 ? " " + node.Name : "");
+            }
+        }
+        // A button's label (its text) must fit the button's box: a label wider than its button keeps the button's box inside the
+        // page and every clip above, and loses its ends (design 6's 108 px Kaydet / Temizle).
+        foreach (var button in new[] { part }.Concat(VisualDescendants(part).OfType<FrameworkElement>()).OfType<Button>())
+            if (LabelProblem(live, button) is { } wide) return role + " " + wide;
+    }
+    return null;
+}
+
+// The text of a button whose content is a TextBlock needs more room than the button's box gives it (padding included), or null.
+// The label is measured as a detached copy with no width limit, so what it needs is known whatever the real label was given.
+static string? LabelProblem(FrameworkElement live, Button button)
+{
+    if (button.Content is not TextBlock label || label.Text.Length == 0 || button.ActualWidth <= 0 || !Shown(label, live)) return null;
+    var copy = new TextBlock
+    {
+        Text = label.Text, FontFamily = label.FontFamily, FontSize = label.FontSize, FontWeight = label.FontWeight,
+        FontStyle = label.FontStyle, FontStretch = label.FontStretch, FlowDirection = label.FlowDirection,
+    };
+    // The text options are inherited from the window in the real tree: the copy takes the label's own, so both measure alike.
+    TextOptions.SetTextFormattingMode(copy, TextOptions.GetTextFormattingMode(label));
+    TextOptions.SetTextRenderingMode(copy, TextOptions.GetTextRenderingMode(label));
+    TextOptions.SetTextHintingMode(copy, TextOptions.GetTextHintingMode(label));
+    copy.UseLayoutRounding = label.UseLayoutRounding;
+    copy.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+    // The room is what the template's root leaves inside its own padding and border (a template may ignore Button.Padding).
+    var room = button.ActualWidth;
+    if (VisualTreeHelper.GetChildrenCount(button) > 0 && VisualTreeHelper.GetChild(button, 0) is FrameworkElement root)
+    {
+        room = root.ActualWidth;
+        if (root is Border frame) room -= frame.Padding.Left + frame.Padding.Right + frame.BorderThickness.Left + frame.BorderThickness.Right;
+    }
+    if (copy.DesiredSize.Width > room + 0.5)
+        return "label '" + label.Text + "' needs " + copy.DesiredSize.Width.ToString("0.#") + " px, its " + AutomationProperties.GetName(button) + " button gives " + room.ToString("0.#");
+    return null;
+}
+
+// The seed row of a laid-out live page (design 7's header and seed row, design 5's info row), or null: the header never shows
+// seed labels while candidates are shown (???), the row's value inside its row and clear of its label, the count or "seed yok"
+// inside the trial card, and every text of the row inside it from top to bottom.
+static string? SeedRowProblem(ShellView shell)
+{
+    var live = shell.Live;
+    Rect Box(FrameworkElement element) => element.TransformToAncestor(live).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    bool Drawn(FrameworkElement element) => Shown(element, live) && element.ActualWidth > 0 && element.ActualHeight > 0;
+    var page = VisualDescendants(live).OfType<UserControl>().FirstOrDefault(c => c is Design5Layout or Design6Layout or Design7Layout);
+    if (page is Design7Layout && page.FindName("SeedNo") is TextBlock header && live.Code.Candidates?.Candidates.Count > 0
+        && header.Text.Contains('/') | header.Text.Contains('#') | header.Text.Contains('+'))
+        return "the file header '" + header.Text + "' shows seed labels instead of ???";
+    if (page is Design7Layout && page.FindName("SeedValue") is TextBlock value && Drawn(value)
+        && page.FindName("SeedRow") is FrameworkElement seedRow && page.FindName("SeedLabel") is FrameworkElement seedLabel)
+    {
+        var (valueBox, seedRowBox, labelBox) = (Box(value), Box(seedRow), Box(seedLabel));
+        if (valueBox.Left < seedRowBox.Left - 0.5 || valueBox.Right > seedRowBox.Right + 0.5)
+            return "the seed row's '" + value.Text + "' at " + valueBox + " leaves its row " + seedRowBox;
+        var cut = Rect.Intersect(valueBox, labelBox);
+        if (!cut.IsEmpty && cut.Width * cut.Height > 0.5) return "the seed row's '" + value.Text + "' at " + valueBox + " overlaps its label " + labelBox;
+    }
+    if (page?.FindName("SeedShort") is TextBlock count && Drawn(count)
+        && page.FindName(page is Design5Layout ? "InfoPanel" : "SeedRow") is FrameworkElement row)
+    {
+        var (countBox, rowBox) = (Box(count), Box(row));
+        if (countBox.Left < rowBox.Left - 0.5 || countBox.Right > rowBox.Right + 0.5)
+            return "the seed row's '" + count.Text + "' at " + countBox + " leaves the trial card " + rowBox;
+    }
+    if (page?.FindName("SeedRow") is FrameworkElement seedLine && Drawn(seedLine))
+    {
+        // The row's own box; in design 5 its cell is the info grid's row (the stack in it is centred and may outgrow it).
+        var span = Box(seedLine);
+        if (page is Design5Layout && VisualTreeHelper.GetParent(seedLine) is Grid info)
+        {
+            var cell = info.RowDefinitions[Grid.GetRow(seedLine)];
+            span = info.TransformToAncestor(live).TransformBounds(new Rect(0, cell.Offset, info.ActualWidth, cell.ActualHeight));
+        }
+        foreach (var name in new[] { "SeedLabel", "SeedText", "SeedShort", "SeedValue" })
+            if (page.FindName(name) is FrameworkElement seedPart && Drawn(seedPart))
+            {
+                var partBox = Box(seedPart);
+                if (partBox.Top < span.Top - 0.5 || partBox.Bottom > span.Bottom + 0.5)
+                    return "the seed row's " + name + (seedPart is TextBlock seedText ? " '" + seedText.Text + "'" : "") + " at " + partBox + " leaves its row " + span;
+            }
+        // The REF entry's button, field and red line: each drawn one inside the row's span and the live page, not cut by a clip,
+        // clear of the seed label.
+        if (live.Ref.View is Panel refView && Shown(refView, live) && page.FindName("SeedLabel") is FrameworkElement refLabel)
+            foreach (var part in refView.Children.OfType<FrameworkElement>().Where(Drawn))
+            {
+                var role = part is Button ? "REF button" : part is TextBlock ? "REF red line" : "REF field";
+                var partBox = Box(part);
+                if (partBox.Top < span.Top - 0.5 || partBox.Bottom > span.Bottom + 0.5)
+                    return "the " + role + " at " + partBox + " leaves the seed row " + span;
+                if (partBox.Left < -0.5 || partBox.Right > live.ActualWidth + 0.5)
+                    return "the " + role + " at " + partBox + " leaves the live page";
+                var onLabel = Rect.Intersect(partBox, Box(refLabel));
+                if (!onLabel.IsEmpty && onLabel.Width * onLabel.Height > 0.5) return "the " + role + " at " + partBox + " is over the seed label " + Box(refLabel);
+                if (ClipProblem(live, new[] { (role, part) }) is { } cut) return cut;
+            }
+    }
+    return null;
 }
 
 // Each check on a fresh Turkish shell; prints "<label> ok <name>".
@@ -2099,7 +3354,7 @@ static void SourceChecks(string localesFolder)
             Expect(parts.Votes.Visibility == Visibility.Collapsed && parts.Badge.Visibility == Visibility.Collapsed
                 && parts.OwnLine.Text.StartsWith("Senin kaydın", StringComparison.Ordinal),
                 "own-save-follows-without-a-tick: after the own save the line is " + parts.OwnLine.Text);
-            Expect(store.Remove("RES_MT01", "978978") is null, "own-save-follows-without-a-tick: the delete failed.");
+            Expect(store.Remove(new AnswerEntry("RES_MT01", "978978", "123", "Easy", DateTimeOffset.UnixEpoch)) is null, "own-save-follows-without-a-tick: the delete failed.");
             Expect(parts.OwnLine.Text == "Ekleyen: Kadrxy 620km/h" && parts.Badge.Visibility == Visibility.Visible,
                 "own-save-follows-without-a-tick: after the delete the line is " + parts.OwnLine.Text);
             ExpectVotes(s, Sources.ByUp, "own-save-follows-without-a-tick");
@@ -2306,10 +3561,410 @@ static Button? FindButton(DependencyObject node, string name)
 // reads the real keyboard: wait for a held modifier to be released, and fail rather than draw a wrong scene.
 static void TypeKey(ShellView shell, Key key, string scene)
 {
-    var deadline = DateTime.Now.AddSeconds(10);
-    while (Keyboard.Modifiers != ModifierKeys.None && DateTime.Now < deadline) Thread.Sleep(50);
-    if (!shell.Live.Code.HandleKey(key))
+    // A person typing in another window can press a modifier between the wait and the key: a refused key is tried again.
+    var deadline = DateTime.Now.AddSeconds(60);
+    var taken = false;
+    while (!taken && DateTime.Now < deadline)
+    {
+        // The thread's key state only moves when it takes messages, so every wait turn lets the dispatcher run.
+        while (Keyboard.Modifiers != ModifierKeys.None && DateTime.Now < deadline)
+        {
+            Thread.Sleep(50);
+            shell.Dispatcher.Invoke(DispatcherPriority.Background, () => { });
+        }
+        taken = shell.Live.HandleKey(key);
+        if (!taken)
+        {
+            Thread.Sleep(50);
+            shell.Dispatcher.Invoke(DispatcherPriority.Background, () => { });
+        }
+    }
+    if (!taken)
         throw new InvalidOperationException(scene + ": the code section did not take " + key + " (a modifier key is held?).");
+}
+
+// The seedless Murder run (Cycle 10): the REF field opened from the seed row's button, then <keys> typed through the window's key path.
+static void RefOpen(ShellView shell, string scene, params Key[] keys) => RefOpenRun(shell, scene, Seedless(10), null, keys);
+
+static void RefOpenRun(ShellView shell, string scene, TrialState run, AnswerStore? store, params Key[] keys)
+{
+    ShowTrial(shell, run, store);
+    Click(shell, WindowText.RefPrompt);
+    foreach (var key in keys) TypeKey(shell, key, scene);
+}
+
+// The REF scenes of the three designs: <name>, <name>-d6, <name>-d7.
+static IEnumerable<(string Name, Action<ShellView> Build)> RefScenes()
+{
+    foreach (var (name, keys) in new (string, Key[])[]
+    {
+        ("trial-ref-open", new[] { Key.D1, Key.D2 }),
+        ("trial-ref-invalid", new[] { Key.D0, Key.Enter }),
+        ("trial-ref-accepted", new[] { Key.D1, Key.D2, Key.Enter }),
+    })
+    {
+        yield return (name, s => RefOpen(s, name, keys));
+        yield return (name + "-d6", s => { s.Live.SetDesign(DesignId.Design6); RefOpen(s, name + "-d6", keys); });
+        yield return (name + "-d7", s => { s.Live.SetDesign(DesignId.Design7); RefOpen(s, name + "-d7", keys); });
+    }
+    foreach (var (suffix, design) in new[] { ("", DesignId.Design5), ("-d6", DesignId.Design6), ("-d7", DesignId.Design7) })
+        yield return ("last-seedless-code" + suffix, s =>
+        {
+            s.Live.SetDesign(design);
+            LastSeedlessCode(s, Seedless(10));
+        });
+    foreach (var (suffix, design) in new[] { ("", DesignId.Design5), ("-d6", DesignId.Design6), ("-d7", DesignId.Design7) })
+        yield return ("last-ref-open" + suffix, s =>
+        {
+            s.Live.SetDesign(design);
+            Lobby(s, PreviewData.Last(null));
+            Click(s, WindowText.ShowLastTrial);
+            Click(s, WindowText.RefPrompt);
+        });
+}
+
+// Final review M5: the seedless Murder <run> played with the code 266 saved, then ended: the lobby with its strip. Returns the
+// store and the last trial.
+static (AnswerStore Store, LastTrial Last) LastSeedlessCode(ShellView shell, TrialState run)
+{
+    var store = SeedlessStore();
+    ShowTrial(shell, run, store);
+    foreach (var key in new[] { Key.D2, Key.D6, Key.D6, Key.Enter }) TypeKey(shell, key, "last-seedless-code");
+    SeedlessExpect(shell.Live.Code.Runs.SavedFor(shell.Live.Code.RunKey) is { IsSeedless: true }, "last-seedless-code: the seedless 266 was not saved.");
+    var last = new LastTrial(run with { EndedAt = run.StartedAt + TimeSpan.FromSeconds(245) }, PreviewData.Network);
+    Lobby(shell, last, store);
+    return (store, last);
+}
+
+// The REF gates: a live language switch with the red line showing gives the pixels of the same steps started in that language,
+// in design 5 (Arabic) and design 7 (German).
+static IEnumerable<(string Name, Action<ShellView> Switched, string Language, Action<ShellView> Direct)> RefGates()
+{
+    yield return ("switch-ref-open-ar", s =>
+    {
+        RefOpen(s, "switch-ref-open-ar", Key.D0, Key.Enter);
+        Switch(s, "ar-SA");
+    }, "ar-SA", s => RefOpen(s, "switch-ref-open-ar", Key.D0, Key.Enter));
+    yield return ("switch-ref-open-d7-de", s =>
+    {
+        s.Live.SetDesign(DesignId.Design7);
+        RefOpen(s, "switch-ref-open-d7-de", Key.D0, Key.Enter);
+        Switch(s, "de-DE");
+    }, "de-DE", s =>
+    {
+        s.Live.SetDesign(DesignId.Design7);
+        RefOpen(s, "switch-ref-open-d7-de", Key.D0, Key.Enter);
+    });
+}
+
+// The seedless Murder run number <index> of a shell: its own run key, so a new store and a new section start.
+static TrialState RefRun(int index) => Seedless(10) with { RunStart = Clock.Started.AddMinutes(index) };
+
+// The REF-CHECK lines: the optional REF number, each check on a fresh Turkish shell (the designs inside a check are walked on
+// that shell, one run each).
+static void RefChecks(string localesFolder)
+{
+    static void Expect(bool ok, string message) => SeedlessExpect(ok, message);
+    static IEnumerable<DesignId> Designs3() => new[] { DesignId.Design5, DesignId.Design6, DesignId.Design7 };
+    static string Own(AnswerStore store) => string.Join(", ", store.Own.Entries.Where(e => e.Trial == "RES_MT01").OrderBy(e => e.Seed, StringComparer.Ordinal).Select(e => (e.Seed.Length == 0 ? "seedless" : e.Seed) + "=" + e.Code));
+    // The run saved seedless as 266, wired to a store whose events the caller reads.
+    static (AnswerStore Store, List<AnswerEntry> Removed, List<AnswerEntry> Saved) SavedRun(ShellView s, TrialState run, AnswerTable? community = null, AnswerStore? own = null, CommunityCodes? codes = null)
+    {
+        var store = own ?? SeedlessStore();
+        if (community is not null) store.SetCommunity(community);
+        if (codes is not null) store.SetCommunity(codes);
+        ShowTrial(s, run, store);
+        foreach (var key in new[] { Key.D2, Key.D6, Key.D6, Key.Enter }) TypeKey(s, key, "REF-CHECK");
+        Expect(s.Live.Code.Runs.SavedFor(s.Live.Code.RunKey) is { IsSeedless: true }, "the seedless 266 was not saved.");
+        var removed = new List<AnswerEntry>();
+        var saved = new List<AnswerEntry>();
+        store.Removed += removed.Add;
+        store.Saved += saved.Add;
+        return (store, removed, saved);
+    }
+    static void TypeRef(ShellView s, string digits)
+    {
+        Click(s, WindowText.RefPrompt);
+        foreach (var digit in digits) TypeKey(s, Enum.Parse<Key>("D" + digit), "REF-CHECK");
+        TypeKey(s, Key.Enter, "REF-CHECK");
+    }
+    var checks = new (string Name, Action<ShellView> Check)[]
+    {
+        // The button shows in a seedless run of a code trial in every design, and in no seeded run or no-code trial.
+        ("ref-button-in-seedless-run", s =>
+        {
+            foreach (var design in Designs3())
+            {
+                s.Live.SetDesign(design);
+                ShowTrial(s, RefRun(0));
+                Expect(FindButton(s, WindowText.RefPrompt) is not null, "ref-button-in-seedless-run: no REF button in the seedless run (" + design + ").");
+                ShowTrial(s, PreviewData.Cycle(Clock.Started)[3]);
+                Expect(FindButton(s, WindowText.RefPrompt) is null, "ref-button-in-seedless-run: a REF button in the seeded run (" + design + ").");
+                ShowTrial(s, RefRun(1) with { TrialId = "RES_MT02" });
+                Expect(FindButton(s, WindowText.RefPrompt) is null, "ref-button-in-seedless-run: a REF button in a no-code trial (" + design + ").");
+                // Final review M3: the game never shows an escalation run a REF.
+                ShowTrial(s, RefRun(2) with { Modifiers = RefRun(2).Modifiers.Add("Escalation") });
+                Expect(FindButton(s, WindowText.RefPrompt) is null, "ref-button-in-seedless-run: a REF button in an escalation run (" + design + ").");
+            }
+        }),
+        // 0 and Enter: the field stays open with the red line, nothing was saved.
+        ("ref-invalid-shows-line", s =>
+        {
+            foreach (var design in Designs3())
+            {
+                s.Live.SetDesign(design);
+                var store = SeedlessStore();
+                ShowTrial(s, RefRun(0), store);
+                var table = store.Table; // the bound store: RefOpen shows the same run over it again
+                RefOpenRun(s, "ref-invalid-shows-line", RefRun(0), store, Key.D0, Key.Enter);
+                Expect(s.Live.Ref.IsOpen && s.Live.Ref.ShowsInvalid && ReferenceEquals(table, store.Table),
+                    "ref-invalid-shows-line: open " + s.Live.Ref.IsOpen + ", red line " + s.Live.Ref.ShowsInvalid + ", the store changed (" + design + ").");
+                TypeKey(s, Key.Back, "ref-invalid-shows-line");
+                Expect(!s.Live.Ref.ShowsInvalid, "ref-invalid-shows-line: the red line stays after Backspace.");
+                s.Live.Ref.Close();
+                ShowTrial(s, PreviewData.Cycle(Clock.Started)[3]);
+            }
+        }),
+        // 1, 2, Enter: the field is closed and the run is a seeded entry of the seed 12012 (Kaydet shown, disabled).
+        ("ref-accept-switches-to-seeded", s =>
+        {
+            var index = 0;
+            foreach (var design in Designs3())
+            {
+                s.Live.SetDesign(design);
+                RefOpenRun(s, "ref-accept-switches-to-seeded", RefRun(++index), null, Key.D1, Key.D2, Key.Enter);
+                var code = s.Live.Code;
+                var step = "ref-accept-switches-to-seeded (" + design + "): ";
+                Expect(!s.Live.Ref.IsOpen, step + "the field is still open.");
+                Expect(code.Input is not null && code.Parts.SaveButton.Visibility == Visibility.Visible && !code.Parts.SaveButton.IsEnabled,
+                    step + "the section is not a seeded entry with Kaydet disabled.");
+                Expect(code.Parts.Subtitle.Text == WindowText.PosterEntry("#12"), step + "the subtitle is '" + code.Parts.Subtitle.Text + "'.");
+                var (text, label) = SeedRow(s);
+                Expect(text == "12012" && label == "#12", step + "the seed row reads '" + text + "' / '" + label + "'.");
+                if (design == DesignId.Design7 && Descendants(s.Live).OfType<FrameworkElement>().First(e => e is Design7Layout).FindName("SeedNo") is TextBlock no)
+                    Expect(no.Text == WindowText.FileSeedNo("12"), step + "SEED No. reads '" + no.Text + "'.");
+            }
+        }),
+        // A seedless 266 saved, then REF 12: the entry moves under 12012 (the seedless one is withdrawn, the new one contributed).
+        ("ref-moves-saved-seedless", s =>
+        {
+            var (store, removed, saved) = SavedRun(s, RefRun(0));
+            TypeRef(s, "12");
+            Expect(Own(store) == "12012=266", "ref-moves-saved-seedless: Own holds '" + Own(store) + "'.");
+            Expect(removed.Count == 1 && removed[0].IsSeedless && removed[0].Code == "266" && saved.Count == 1 && saved[0].Seed == "12012",
+                "ref-moves-saved-seedless: Removed " + removed.Count + ", Saved " + saved.Count + ".");
+            Expect(s.Live.Code.Input is null && store.Table.Find("RES_MT01", "12012")?.Code == "266" && s.Live.Code.Parts.Stamp.Visibility == Visibility.Visible,
+                "ref-moves-saved-seedless: Known does not show 266 under 12012.");
+        }),
+        // The community already shows 266 under 12012: the run's seedless entry is dropped, not kept as an own copy.
+        ("ref-same-community-code-drops", s =>
+        {
+            var community = AnswerTable.Empty.Put(new AnswerEntry("RES_MT01", "12012", "266", "Normal", Clock.Now));
+            var (store, removed, saved) = SavedRun(s, RefRun(0), community);
+            TypeRef(s, "12");
+            Expect(!store.Own.Entries.Any(e => e.Trial == "RES_MT01"), "ref-same-community-code-drops: Own holds '" + Own(store) + "'.");
+            Expect(removed.Count == 1 && saved.Count == 0, "ref-same-community-code-drops: Removed " + removed.Count + ", Saved " + saved.Count + ".");
+            Expect(s.Live.Code.Input is null && store.Table.Find("RES_MT01", "12012")?.Code == "266" && !store.Own.Entries.Any(e => e.Trial == "RES_MT01"),
+                "ref-same-community-code-drops: Known does not show the community 266.");
+        }),
+        // Review Focus 4: a typo (12) corrected (21): nothing stays under the typo's seed, locally or in the withdrawals.
+        ("ref-change-moves-entry", s =>
+        {
+            var (store, removed, saved) = SavedRun(s, RefRun(0));
+            TypeRef(s, "12");
+            TypeRef(s, "21");
+            Expect(Own(store) == "21021=266", "ref-change-moves-entry: Own holds '" + Own(store) + "'.");
+            Expect(removed.Select(e => e.Seed).SequenceEqual(new[] { "", "12012" }) && saved.Select(e => e.Seed).SequenceEqual(new[] { "12012", "21021" }),
+                "ref-change-moves-entry: Removed " + string.Join("/", removed.Select(e => e.Seed.Length == 0 ? "seedless" : e.Seed)) + ", Saved " + string.Join("/", saved.Select(e => e.Seed)) + ".");
+            Expect(s.Live.Code.Parts.Subtitle.Text.Length > 0 && s.Live.Code.Runs.SeedFor(s.Live.Code.RunKey) == "21021", "ref-change-moves-entry: the run's seed is not 21021.");
+        }),
+        // Final review I1: a REF typo onto a seed that holds the player's own different code must not move the run's code over
+        // it, and correcting the REF must not withdraw that own code.
+        ("ref-typo-onto-own-code-keeps-it", s =>
+        {
+            var (store, removed, saved) = SavedRun(s, RefRun(0), own: SeedlessStore(("714", "12012")));
+            TypeRef(s, "12");
+            Expect(removed.Count == 0 && saved.Count == 0, "ref-typo-onto-own-code-keeps-it: the 12012 step raised Removed " + removed.Count + ", Saved " + saved.Count + ".");
+            Expect(Own(store) == "seedless=266, 12012=714", "ref-typo-onto-own-code-keeps-it: after REF 12 Own holds '" + Own(store) + "'.");
+            Expect(s.Live.Code.Input is null && store.Table.Find("RES_MT01", "12012")?.Code == "714" && s.Live.Code.Parts.Stamp.Visibility == Visibility.Visible, "ref-typo-onto-own-code-keeps-it: the section does not show the own 714 as Known.");
+            TypeRef(s, "21");
+            Expect(Own(store) == "12012=714, 21021=266", "ref-typo-onto-own-code-keeps-it: Own holds '" + Own(store) + "'.");
+            Expect(!removed.Any(e => e.Seed == "12012") && !saved.Any(e => e.Seed == "12012"), "ref-typo-onto-own-code-keeps-it: a 12012 entry was removed or contributed.");
+        }),
+        ("ref-typo-onto-own-community-code-keeps-it", s =>
+        {
+            var codes = CommunityCodes.Create("v", new[] { (new AnswerEntry("RES_MT01", "12012", "714", "Normal", Clock.Now), (CodeMeta?)new CodeMeta(null, 0, 0, CodeVote.None, true)) });
+            var (store, removed, saved) = SavedRun(s, RefRun(0), codes: codes);
+            TypeRef(s, "12");
+            Expect(removed.Count == 0 && saved.Count == 0, "ref-typo-onto-own-community-code-keeps-it: the 12012 step raised Removed " + removed.Count + ", Saved " + saved.Count + ".");
+            Expect(Own(store) == "seedless=266", "ref-typo-onto-own-community-code-keeps-it: after REF 12 Own holds '" + Own(store) + "'.");
+            TypeRef(s, "21");
+            Expect(Own(store) == "21021=266" && !removed.Any(e => e.Seed == "12012") && !saved.Any(e => e.Seed == "12012"),
+                "ref-typo-onto-own-community-code-keeps-it: Own holds '" + Own(store) + "', a 12012 entry was removed or contributed.");
+        }),
+        // Wave minor 6: a REF only picks the run's seed; it never deletes the run's typed draft. A typo REF onto a seed that has a
+        // code shows that code (Known); the right REF, onto a seed with none, shows the entry with the same draft again.
+        ("ref-typo-keeps-draft", s =>
+        {
+            ShowTrial(s, RefRun(0), SeedlessStore(("714", "219219")));
+            var code = s.Live.Code;
+            foreach (var key in new[] { Key.D6, Key.D2 }) TypeKey(s, key, "REF-CHECK");
+            Expect(code.Input?.Draft == "62_" && code.Drafts.Find(code.RunKey) == "62_", "ref-typo-keeps-draft: the typed draft is '" + code.Input?.Draft + "'.");
+            TypeRef(s, "219");
+            Expect(code.Input is null && code.Parts.Stamp.Visibility == Visibility.Visible, "ref-typo-keeps-draft: REF 219 does not show 219219's 714 as Known.");
+            Expect(code.Drafts.Find(code.RunKey) == "62_", "ref-typo-keeps-draft: after REF 219 the run's draft is '" + code.Drafts.Find(code.RunKey) + "'.");
+            TypeRef(s, "291");
+            Expect(code.Input?.Draft == "62_", "ref-typo-keeps-draft: after REF 291 the entry shows '" + code.Input?.Draft + "', not the typed 62_.");
+            Expect(code.Drafts.Find(code.RunKey) == "62_", "ref-typo-keeps-draft: after REF 291 the run's draft is '" + code.Drafts.Find(code.RunKey) + "'.");
+        }),
+        // REF 21, then 12 (own 714 there: no move), then 21 again: the run's code is still under 21021, never removed.
+        ("ref-back-to-its-own-seed-keeps-it", s =>
+        {
+            var (store, removed, saved) = SavedRun(s, RefRun(0), own: SeedlessStore(("714", "12012")));
+            TypeRef(s, "21");
+            TypeRef(s, "12");
+            TypeRef(s, "21");
+            Expect(Own(store) == "12012=714, 21021=266", "ref-back-to-its-own-seed-keeps-it: Own holds '" + Own(store) + "'.");
+            Expect(!removed.Any(e => e.Seed == "21021"), "ref-back-to-its-own-seed-keeps-it: the 21021 entry was removed.");
+        }),
+        // Final review M1: the card of a running seedless trial is drawn again every second; the REF button must stay the same
+        // instance in the same parent, never detached and re-attached, its look never rebuilt.
+        ("ref-entry-kept-across-ticks", s =>
+        {
+            foreach (var design in Designs3())
+            {
+                s.Live.SetDesign(design);
+                var run = RefRun(0);
+                ShowTrial(s, run);
+                var button = FindButton(s, WindowText.RefPrompt) ?? throw new InvalidOperationException("ref-entry-kept-across-ticks: no REF button (" + design + ").");
+                var parent = button.Parent;
+                var (lends, builds) = (s.Live.Ref.Lends, s.Live.Ref.LookBuilds);
+                for (var second = 1; second <= 3; second++)
+                    s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, run), run, PreviewData.Network, Clock.Now.AddSeconds(second));
+                Expect(ReferenceEquals(FindButton(s, WindowText.RefPrompt), button) && ReferenceEquals(button.Parent, parent),
+                    "ref-entry-kept-across-ticks: the REF button is another instance or sits in another parent (" + design + ").");
+                Expect(s.Live.Ref.Lends == lends && s.Live.Ref.LookBuilds == builds,
+                    "ref-entry-kept-across-ticks: the entry was lent " + (s.Live.Ref.Lends - lends) + " and rebuilt " + (s.Live.Ref.LookBuilds - builds) + " times by three ticks (" + design + ").");
+            }
+        }),
+        // Final review M5: the strip of a seedless last trial that saved a code names that code.
+        ("ref-last-seedless-strip-names-code", s =>
+        {
+            foreach (var design in Designs3())
+            {
+                s.Live.SetDesign(design);
+                var (_, last) = LastSeedlessCode(s, RefRun(0));
+                var expected = WindowText.LastTrialCode("266");
+                Expect(Descendants(s.Live).OfType<TextBlock>().Any(t => t.Text == expected),
+                    "ref-last-seedless-strip-names-code: the strip does not read '" + expected + "' (" + design + ").");
+                Expect(last.State.Seed is null, "ref-last-seedless-strip-names-code: the last trial has a seed.");
+            }
+        }),
+        // Re-review N1: the lobby strip of a seedless Beguile run with a saved code (symbols parsed anew every tick) is not rebuilt.
+        ("ref-last-seedless-beguile-strip-kept-across-ticks", s =>
+        {
+            foreach (var design in Designs3())
+            {
+                s.Live.SetDesign(design);
+                var run = Seedless(7);
+                var store = SeedlessStore();
+                ShowTrial(s, run, store);
+                var saved = new AnswerEntry(run.TrialId!, "", "moon spades heart moon", "Normal", Clock.Now);
+                Expect(store.Put(saved) is null, "ref-last-seedless-beguile-strip-kept-across-ticks: the Beguile code was not saved.");
+                s.Live.Code.Runs.SetSaved(s.Live.Code.RunKey, store.Own.Find(saved));
+                var last = new LastTrial(run with { EndedAt = run.StartedAt + TimeSpan.FromSeconds(245) }, PreviewData.Network);
+                Lobby(s, last, store);
+                var button = FindButton(s, WindowText.ShowLastTrial) ?? throw new InvalidOperationException("ref-last-seedless-beguile-strip-kept-across-ticks: no strip button (" + design + ").");
+                var parent = button.Parent;
+                var icons = Descendants(s.Live).OfType<Image>().ToList();
+                Expect(icons.Count >= 4, "ref-last-seedless-beguile-strip-kept-across-ticks: the strip shows " + icons.Count + " images, not the code's symbols (" + design + ").");
+                for (var second = 1; second <= 3; second++)
+                    s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive), null, null, Clock.Now.AddSeconds(second), last);
+                var after = Descendants(s.Live).OfType<Image>().ToList();
+                Expect(ReferenceEquals(FindButton(s, WindowText.ShowLastTrial), button) && ReferenceEquals(button.Parent, parent) && after.SequenceEqual(icons),
+                    "ref-last-seedless-beguile-strip-kept-across-ticks: the strip was rebuilt by a tick (" + design + ").");
+            }
+        }),
+        // Re-review N3: the run turns escalation (the variator line follows the stage info) while the REF field is open: the field
+        // closes with the card's button, and the next digit reaches the code section.
+        ("ref-closes-when-run-turns-escalation", s =>
+        {
+            var store = SeedlessStore();
+            var run = RefRun(0);
+            ShowTrial(s, run, store);
+            Click(s, WindowText.RefPrompt);
+            Expect(s.Live.Ref.IsOpen, "ref-closes-when-run-turns-escalation: the field did not open.");
+            var escalation = run with { Modifiers = run.Modifiers.Add("Escalation") };
+            s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, escalation), escalation, PreviewData.Network, Clock.Now.AddSeconds(1));
+            Expect(!s.Live.Ref.IsOpen, "ref-closes-when-run-turns-escalation: the field stays open with no button.");
+            TypeKey(s, Key.D2, "ref-closes-when-run-turns-escalation");
+            Expect(s.Live.Ref.Text == "" && s.Live.Code.Input?.Draft?.StartsWith("2") == true,
+                "ref-closes-when-run-turns-escalation: the digit did not reach the code section (field '" + s.Live.Ref.Text + "', draft '" + s.Live.Code.Input?.Draft + "').");
+        }),
+        // Review Focus 2: with the field open no key reaches the code section (a digit into the notepad, Enter saving, Esc clearing).
+        ("ref-keys-stay-in-box", s =>
+        {
+            var store = SeedlessStore();
+            ShowTrial(s, RefRun(0), store);
+            var code = s.Live.Code;
+            TypeKey(s, Key.D1, "ref-keys-stay-in-box");
+            Click(s, WindowText.RefPrompt);
+            TypeKey(s, Key.D2, "ref-keys-stay-in-box");
+            TypeKey(s, Key.D5, "ref-keys-stay-in-box");
+            Expect(s.Live.Ref.Text == "25" && code.Input?.Draft == "1__", "ref-keys-stay-in-box: field '" + s.Live.Ref.Text + "', draft '" + code.Input?.Draft + "'.");
+            TypeKey(s, Key.Escape, "ref-keys-stay-in-box");
+            Expect(!s.Live.Ref.IsOpen && code.Input?.Draft == "1__", "ref-keys-stay-in-box: Esc left the field open or cleared the notepad.");
+            var table = store.Table;
+            Click(s, WindowText.RefPrompt);
+            TypeKey(s, Key.D0, "ref-keys-stay-in-box");
+            TypeKey(s, Key.Enter, "ref-keys-stay-in-box");
+            Expect(s.Live.Ref.IsOpen && s.Live.Ref.ShowsInvalid && ReferenceEquals(table, store.Table) && code.Input?.Draft == "1__",
+                "ref-keys-stay-in-box: Enter with 0 did not keep the field open with the red line, or saved.");
+        }),
+        // The seedless last trial view: REF 7 binds it to 7007, and the strip after Geri names that seed.
+        ("ref-last-trial-view", s =>
+        {
+            var last = PreviewData.Last(null);
+            Lobby(s, last);
+            Click(s, WindowText.ShowLastTrial);
+            TypeRef(s, "7");
+            var code = s.Live.Code;
+            Expect(code.Runs.SeedFor(code.RunKey) == "7007" && code.Parts.Subtitle.Text == WindowText.PosterEntry("#7") && code.Input is not null,
+                "ref-last-trial-view: the section is not the seeded entry of 7007 ('" + code.Parts.Subtitle.Text + "').");
+            Click(s, WindowText.Back);
+            var expected = LastTrialLine.For(last with { State = last.State with { Seed = "7007" } }, PreviewData.CreateStore().Table, Clock.Now).Summary;
+            Expect(Descendants(s.Live).OfType<TextBlock>().Any(t => t.Text == expected), "ref-last-trial-view: the strip does not read '" + expected + "'.");
+        }),
+        // A design switch keeps the open field and its digits; a new run closes it.
+        // The owner's live test (2026-12-19): Open used to clear the keyboard focus, so the window got no key event at all. It
+        // moves the focus to the window now. The offscreen harness holds no keyboard focus (an unshown window reports none, even
+        // logically), so this reads where Open sends it through the FocusTo seam; only the owner's smoke test proves the real keys.
+        ("ref-open-keeps-a-key-target", s =>
+        {
+            var window = new Window { Content = s };
+            ShowTrial(s, RefRun(0));
+            LayOut(s);
+            var sent = new List<IInputElement>();
+            s.Live.Ref.FocusTo = sent.Add;
+            Click(s, WindowText.RefPrompt);
+            Expect(s.Live.Ref.IsOpen && sent.Count == 1 && ReferenceEquals(sent[0], window),
+                "ref-open-keeps-a-key-target: Open sent the focus to " + (sent.Count == 0 ? "nothing (it cleared it)" : sent[0].GetType().Name) + ", not the window.");
+            // Alt combinations (Alt+F4) are not taken and leave the field open; the code section sees no key either way.
+            Expect(!s.Live.Ref.HandleKey(Key.System, Keyboard.Modifiers) && s.Live.Ref.IsOpen, "ref-open-keeps-a-key-target: Key.System was taken or closed the field.");
+            Expect(s.Live.HandleKey(Key.System) == false && s.Live.Ref.IsOpen, "ref-open-keeps-a-key-target: the live view took Key.System.");
+        }),
+        ("ref-field-survives-design-switch", s =>
+        {
+            ShowTrial(s, RefRun(0));
+            RefOpen(s, "ref-field-survives-design-switch", Key.D4);
+            s.Live.SetDesign(DesignId.Design7);
+            LayOut(s);
+            Expect(s.Live.Ref.IsOpen && s.Live.Ref.Text == "4" && Shown(s.Live.Ref.View, s.Live), "ref-field-survives-design-switch: the field did not survive in design 7.");
+            ShowTrial(s, PreviewData.Cycle(Clock.Started)[3]);
+            Expect(!s.Live.Ref.IsOpen && s.Live.Ref.Text == "", "ref-field-survives-design-switch: a new run left the field open.");
+        }),
+    };
+    RunChecks("REF-CHECK", checks, localesFolder);
 }
 
 // A complete murder code, so Kaydet is enabled, then the button in the given state.
@@ -2454,18 +4109,19 @@ static void SwitchMidEntry(ShellView shell, DesignId design)
     ShowTrial(shell, PreviewData.Cycle(Clock.Started)[3]);
     var deadline = DateTime.Now.AddSeconds(10);
     while (Keyboard.Modifiers != ModifierKeys.None && DateTime.Now < deadline) Thread.Sleep(50);
-    if (!shell.Live.Code.HandleKey(Key.D4))
+    if (!shell.Live.Code.HandleKey(Key.D4, Keyboard.Modifiers))
         throw new InvalidOperationException("switch-mid-entry: the code section did not take the key (a modifier key is held).");
     shell.Live.SetDesign(design);
 }
 
 // In-memory store only: the save delegate returns null, nothing touches disk, no dialog is ever opened.
 static void SettingsScene(ShellView shell, AnswerTable table, string? brokenName, bool locked, DesignId design = DesignId.Design5,
-    SettingsPage page = SettingsPage.Design, Func<string, string?>? pickLanguage = null, AnswerTable? community = null)
+    SettingsPage page = SettingsPage.Design, Func<string, string?>? pickLanguage = null, AnswerTable? community = null, AnswerStore? use = null,
+    bool island = false, Func<bool, string?>? pickIsland = null)
 {
     shell.Settings.BindDesign(design, _ => null);
-    shell.Settings.BindGeneral(Strings.Current.Language, CursorChoice.Game, pickLanguage ?? (_ => null), _ => null);
-    var store = new AnswerStore(table, _ => null);
+    shell.Settings.BindGeneral(Strings.Current.Language, CursorChoice.Game, island, pickLanguage ?? (_ => null), _ => null, pickIsland ?? (_ => null));
+    var store = use ?? new AnswerStore(table, _ => null);
     shell.Settings.Bind(store, brokenName, locked, new Window());
     // After the bind, as a sync does: the page follows the store's Changed event.
     if (community != null) store.SetCommunity(community);
@@ -2520,12 +4176,11 @@ static AnswerTable Sample()
     return t;
 }
 
-// Emeği geçenler with <count> fake contributors and the owner's card (0: none and no owner, the offline page), on a
-// shell <width> wide (wider than 1120: maximized), scrolled to the top, the Katkı verenler block ("list") or the end.
-static void CreditsScene(ShellView shell, int count, string scroll = "top", double width = ShellFrame.DesignWidth)
+// Emeği geçenler with <count> fake contributors and the owner's card (0: none and no owner, the offline page), at 1120
+// or <wide>: maximized on the 1920 x 1032 work area, scrolled to the top, the Katkı verenler block ("list") or the end.
+static void CreditsScene(ShellView shell, int count, string scroll = "top", bool wide = false)
 {
-    if (width > ShellFrame.DesignWidth) shell.ShowMaximized(true);
-    shell.Width = width;
+    if (wide) UseFrame(shell, WideAreaWidth, WideAreaHeight);
     shell.Credits.SetContributors(PreviewData.Contributors(count), count > 0 ? PreviewData.Owner : null);
     shell.ShowTab(ShellTab.Credits);
     LayOut(shell);
@@ -2533,16 +4188,39 @@ static void CreditsScene(ShellView shell, int count, string scroll = "top", doub
     else if (scroll == "end") shell.Credits.ScrollToEnd();
 }
 
-// The shell as a maximized window draws it: the restore glyph and the wide design width, then the scene.
-static void Maximized(ShellView shell, Action build, double width = WideWidth)
+// The shell as a maximized window on a work area of <areaWidth> x <areaHeight> draws it (UseFrame), then the scene.
+static void Maximized(ShellView shell, Action build, double areaWidth = WideAreaWidth, double areaHeight = WideAreaHeight)
 {
-    shell.ShowMaximized(true);
-    shell.Width = ShellFrame.WideWidth(width, ShellFrame.DesignHeight);
+    UseFrame(shell, areaWidth, areaHeight);
     build();
 }
 
-// The shell's own width (1120, or wider when a scene makes it maximized) by the 720 design height.
-static Size ShellSize(ShellView shell) => new(double.IsNaN(shell.Width) ? ShellFrame.DesignWidth : shell.Width, ShellFrame.DesignHeight);
+// What MainWindow.ApplyFrame does for a maximized window on that work area (no inset): the restore glyph, the shell's
+// design size from ShellFrame.Maximized and the chrome drawn at its factor.
+static MaximizedFrame UseFrame(ShellView shell, double areaWidth, double areaHeight)
+{
+    var frame = ShellFrame.Maximized(new Edges(0, 0, 0, 0), areaWidth, areaHeight);
+    shell.ShowMaximized(true);
+    shell.Width = frame.DesignWidth;
+    shell.Height = frame.DesignHeight;
+    shell.UseChrome(frame.ChromeFactor);
+    return frame;
+}
+
+// What MainWindow.ApplyFrame does when the window is restored: the maximize glyph, the 1120 x 720 design size and the
+// chrome at its design size.
+static void Restore(ShellView shell)
+{
+    shell.ShowMaximized(false);
+    shell.Width = ShellFrame.DesignWidth;
+    shell.Height = ShellFrame.DesignHeight;
+    shell.UseChrome(1);
+}
+
+// The shell's own design size: 1120 x 720, or the maximized frame's (UseFrame).
+static Size ShellSize(ShellView shell) => new(
+    double.IsNaN(shell.Width) ? ShellFrame.DesignWidth : shell.Width,
+    double.IsNaN(shell.Height) ? ShellFrame.DesignHeight : shell.Height);
 
 static void LayOut(ShellView shell)
 {
@@ -2578,7 +4256,7 @@ static byte[] PngBytes(ShellView shell)
     shell.UpdateLayout();
     // Let pending dynamic-resource and layout work finish before drawing.
     shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
-    var bmp = new RenderTargetBitmap((int)Math.Round(size.Width * 2), 1440, 192, 192, PixelFormats.Pbgra32);
+    var bmp = new RenderTargetBitmap((int)Math.Round(size.Width * 2), (int)Math.Round(size.Height * 2), 192, 192, PixelFormats.Pbgra32);
     bmp.Render(shell);
     var encoder = new PngBitmapEncoder();
     encoder.Frames.Add(BitmapFrame.Create(bmp));
@@ -2722,6 +4400,1526 @@ static void SavePixels(string path, int width, int height, byte[] bgra)
     encoder.Save(stream);
 }
 
+// ---- The floating island (dynamic island plan, task 2) ----
+// RenderPreview --island <outDir> [assetsDir] draws the island's states in all ten languages on three screens and runs
+// ISLAND-CHECK, ISLAND-SETTING and the island SWITCH-GATEs; any BAD is a non-zero exit. The full run does the same.
+
+static (string Name, int Width, int Height, double Scale)[] IslandScreens() => new[]
+{
+    ("1440p150", 2560, 1440, 1.5), ("720p100", 1280, 720, 1.0), ("4k150", 3840, 2160, 1.5),
+};
+
+static DateTime IslandNow() => new(2026, 12, 19, 20, 0, 0);
+
+static TrialState IslandRun(string trial, string? seed, string difficulty = "Hard") =>
+    new(true, trial, difficulty, seed, IslandNow().AddMinutes(-2), null, System.Collections.Immutable.ImmutableList<string>.Empty,
+        RunStart: IslandNow().AddMinutes(-3));
+
+static AnswerEntry IslandEntry(string trial, string seed, string code) =>
+    new(trial, seed, code, null, new DateTimeOffset(2026, 12, 19, 19, 0, 0, TimeSpan.Zero));
+
+// Five distinct Murder codes (625 under two seeds): the compact island's five candidates, 6_5 -> 625, 62_ -> 629 and 625.
+static AnswerTable IslandMurder() => AnswerTable.Empty
+    .Put(IslandEntry("RES_MT01", "371371", "625")).Put(IslandEntry("RES_MT01", "746746", "625")).Put(IslandEntry("RES_MT01", "104104", "629"))
+    .Put(IslandEntry("RES_MT01", "296296", "714")).Put(IslandEntry("RES_MT01", "812812", "266")).Put(IslandEntry("RES_MT01", "450450", "183"));
+
+// Five distinct Decoder codes of CHJ_MT02 (five fixed boxes, the entry starts in Triangle): Triangle 812 fits only the first, the
+// code of the owner's live test (2026-12-19, REF 291); nothing typed fits all five.
+static AnswerTable IslandDecoder() => AnswerTable.Empty
+    .Put(IslandEntry("CHJ_MT02", "291291", "Skull 058 · Spiral 946 · Triangle 812 · Star 295 · Sun 294"))
+    .Put(IslandEntry("CHJ_MT02", "104104", "Skull 781 · Spiral 870 · Triangle 826 · Star 249 · Sun 623"))
+    .Put(IslandEntry("CHJ_MT02", "202202", "Skull 111 · Spiral 222 · Triangle 333 · Star 444 · Sun 555"))
+    .Put(IslandEntry("CHJ_MT02", "303303", "Skull 123 · Spiral 456 · Triangle 789 · Star 012 · Sun 345"))
+    .Put(IslandEntry("CHJ_MT02", "404404", "Skull 900 · Spiral 801 · Triangle 702 · Star 603 · Sun 504"));
+
+static AnswerTable IslandBroadcast() => AnswerTable.Empty
+    .Put(IslandEntry("TSR_MT01", "101101", "A01 F11 K21")).Put(IslandEntry("TSR_MT01", "202202", "A01 G12 L22"))
+    .Put(IslandEntry("TSR_MT01", "303303", "A01 H13 M23"));
+
+static CodeSnapshot IslandSnap(TrialState s, string? draft, AnswerTable table, string? known = null) =>
+    new(s.RunKey, s.TrialId!, s.Seed, known is null, draft, known, known is null ? CodeCandidates.ForNotepad(s.TrialId!, draft, table) : null);
+
+static IslandInput IslandInputOf(TrialState s, CodeSnapshot? snap, AnswerTable table, LastTrial? last = null) =>
+    new(s, PreviewData.Network, last, IslandNow(), snap, table);
+
+// One known code of a seeded trial of the preview store: the Found state in each format.
+static IslandInput IslandKnown(string trial, string seed, string code)
+{
+    var s = PreviewData.Trial(trial, "Normal", seed, IslandNow().AddMinutes(-2));
+    var table = PreviewData.CreateStore().Table;
+    return IslandInputOf(s, IslandSnap(s, null, table, code), table);
+}
+
+static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
+{
+    yield return ("compact", () =>
+    {
+        var s = IslandRun("RES_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, null, IslandMurder()), IslandMurder());
+    });
+    // The start card shows only before the clock starts (IslandTimers.ShowsStart): no time. `start` has a seed, `start-prestart`
+    // is seedless (`???`).
+    yield return ("start", () =>
+    {
+        var s = PreviewData.Trial("SMC_MT01", "Easy", "396396", IslandNow().AddSeconds(-1)) with { StartedAt = null };
+        return IslandInputOf(s, null, PreviewData.CreateStore().Table) with { ShowsStart = true };
+    });
+    yield return ("start-prestart", () =>
+    {
+        var s = PreviewData.Trial("SMC_MT01", "Easy", null, IslandNow().AddSeconds(-1)) with { StartedAt = null };
+        return IslandInputOf(s, null, PreviewData.CreateStore().Table) with { ShowsStart = true };
+    });
+    yield return ("found", () =>
+    {
+        var s = IslandRun("RES_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, "6_5", IslandMurder()), IslandMurder());
+    });
+    yield return ("candidates", () =>
+    {
+        var s = IslandRun("TSR_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, "A01", IslandBroadcast()), IslandBroadcast());
+    });
+    yield return ("saved", () =>
+    {
+        var s = IslandRun("RES_MT01", null);
+        return IslandInputOf(s, null, IslandMurder()) with { Saved = IslandEntry("RES_MT01", "", "266") };
+    });
+    // Wave minor 4: a saved own free-text code of the longest length; past the cap its line ends in an ellipsis.
+    yield return ("saved-freetext-long", () =>
+    {
+        var s = IslandRun("NEW_MT01", null);
+        return IslandInputOf(s, null, AnswerTable.Empty) with { Saved = IslandEntry("NEW_MT01", "", IslandLongFreeText()) };
+    });
+    yield return ("lobby", () => IslandInputOf(TrialState.Inactive, null, PreviewData.CreateStore().Table, PreviewData.Last("978978")));
+    yield return ("found-decoder", () => IslandKnown("MHS_MT01", "282282", "Triangle 438 · Skull 345 · Sun 574"));
+    yield return ("found-beguile", () => IslandKnown("FPI_MT01", "77077", "moon spades heart moon"));
+    yield return ("found-freetext", () => IslandKnown("NEW_MT01", "396396", "Taç 1, Kupa 5"));
+    yield return ("found-truth", () => IslandKnown("FPI_MT02", "807807",
+        "4|IllusionCube.sharing.4 Library.water.7 RabbitBedroom.book.2 QueenThrone.apple.9|Showroom.brushteeth.3 KitchenStorage.water.6 UpsideChurch.sharing.5 ChildDorm.book.1|WallOfEyes.dumbbells.8 CarrotStorage.sleep.2 SpaceStation.washhands.7 Storm.cleaning.4"));
+    yield return ("candidates-murder", () =>
+    {
+        var s = IslandRun("RES_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, "62_", IslandMurder()), IslandMurder());
+    });
+    // Live fix 2: the folded Found and Candidates cards (the Compact pill with the code on one line / the count chip).
+    yield return ("folded-found-decoder", () => IslandKnown("CHJ_MT02", "713713", "Skull 781 \u00B7 Spiral 870 \u00B7 Triangle 826 \u00B7 Star 249 \u00B7 Sun 623") with { Folded = true });
+    yield return ("folded-found-murder", () => IslandKnown("RES_MT01", "978978", "266") with { Folded = true });
+    yield return ("folded-found-broadcast", () => IslandKnown("TSR_MT01", "215215", "C01 I14 L25") with { Folded = true });
+    yield return ("folded-found-freetext", () => IslandKnown("NEW_MT01", "396396", "Ta\u00E7 1, Kupa 5") with { Folded = true });
+    yield return ("folded-found-long-title", () =>
+    {
+        var s = IslandRun(IslandLongest(), "512512");
+        var snap = new CodeSnapshot(s.RunKey, s.TrialId!, s.Seed, false, null, "Taç 1, Kupa 5", null);
+        return IslandInputOf(s, snap, AnswerTable.Empty) with { Folded = true };
+    });
+    // Wave minor 4: the one fold that draws symbol icons, and the longest own free-text code (its line ends in an ellipsis past the cap).
+    yield return ("folded-found-beguile", () => IslandKnown("FPI_MT01", "77077", "moon spades heart moon") with { Folded = true });
+    yield return ("folded-found-freetext-long", () => IslandKnown("NEW_MT01", "396396", IslandLongFreeText()) with { Folded = true });
+    yield return ("folded-candidates", () =>
+    {
+        var s = IslandRun("RES_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, "62_", IslandMurder()), IslandMurder()) with { Folded = true };
+    });
+    // Quick entry (task 4): the open mode's states and the F1 keycap.
+    yield return ("entry-murder", () =>
+    {
+        var s = IslandRun("RES_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, "62_", IslandMurder()), IslandMurder()) with { Quick = new QuickView(QuickKind.Code, false, "", false) };
+    });
+    yield return ("entry-broadcast", () =>
+    {
+        var s = IslandRun("TSR_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, "A01 _14", IslandBroadcast()), IslandBroadcast()) with { Quick = new QuickView(QuickKind.Code, false, "", false) };
+    });
+    yield return ("entry-decoder", () =>
+    {
+        // CHJ_MT02 (every symbol fixed) is the one Decoder that still has quick entry; its five boxes are the widest Entry.
+        var s = IslandRun("CHJ_MT02", null);
+        return IslandInputOf(s, IslandSnap(s, "Skull 4__ · Spiral 38_ · Triangle ___ · Star ___ · Sun ___", AnswerTable.Empty), AnswerTable.Empty)
+            with { Quick = new QuickView(QuickKind.Code, false, "", false) };
+    });
+    yield return ("entry-freetext", () =>
+    {
+        var s = IslandRun("NEW_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, "AB", AnswerTable.Empty), AnswerTable.Empty) with { Quick = new QuickView(QuickKind.Code, false, "", false) };
+    });
+    yield return ("entry-freetext-long", () =>
+    {
+        var s = IslandRun("NEW_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, string.Concat(Enumerable.Repeat("WM7 ", 15)), AnswerTable.Empty), AnswerTable.Empty)
+            with { Quick = new QuickView(QuickKind.Code, false, "", false) };
+    });
+    // Width, not characters: 22 full-width characters, and full-width characters with emoji (surrogate pairs) all through the draft.
+    yield return ("entry-freetext-cjk", () =>
+    {
+        var s = IslandRun("NEW_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, "你好世界你好世界你好世界你好世界你好世界你好", AnswerTable.Empty), AnswerTable.Empty)
+            with { Quick = new QuickView(QuickKind.Code, false, "", false) };
+    });
+    yield return ("entry-freetext-emoji", () =>
+    {
+        var s = IslandRun("NEW_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, string.Concat(Enumerable.Repeat("字😀", 14)), AnswerTable.Empty), AnswerTable.Empty)
+            with { Quick = new QuickView(QuickKind.Code, false, "", false) };
+    });
+    yield return ("entry-taken", () =>
+    {
+        var s = IslandRun("RES_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, "62_", IslandMurder()), IslandMurder()) with { Quick = new QuickView(QuickKind.Code, true, "", false) };
+    });
+    yield return ("ref-entry", () =>
+        IslandInputOf(TrialState.Inactive, null, PreviewData.CreateStore().Table, PreviewData.Last(null)) with { Quick = new QuickView(QuickKind.Ref, false, "12", false) });
+    yield return ("ref-invalid", () =>
+        IslandInputOf(TrialState.Inactive, null, PreviewData.CreateStore().Table, PreviewData.Last(null)) with { Quick = new QuickView(QuickKind.Ref, false, "0", true) });
+    // The end screen of the owner's seedless Decoder run (2026-12-19): the run itself takes the REF; its typed draft does not show.
+    yield return ("ref-entry-end", () =>
+    {
+        var s = IslandRun("CHJ_MT02", null) with { EndedAt = IslandNow().AddSeconds(-20) };
+        return IslandInputOf(s, IslandSnap(s, "Skull ___ · Spiral ___ · Triangle 812 · Star ___ · Sun ___", IslandDecoder()), IslandDecoder())
+            with { Quick = new QuickView(QuickKind.Ref, false, "29", false) };
+    });
+    yield return ("compact-f1", () =>
+    {
+        var s = IslandRun("RES_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, null, IslandMurder()), IslandMurder()) with { OpenKey = IslandKeys.OpenKeyName };
+    });
+    // The longest trial name of the scene's language with the count chip of five candidates (the chip is set on the model:
+    // the longest name is not always the name of a trial that has candidates), and the same name on the start card, where
+    // the 28 px title is the one that reaches the cap on a small screen.
+    yield return ("long-title", () => IslandInputOf(IslandRun(IslandLongest(), "512512"), null, AnswerTable.Empty));
+    yield return ("long-title-start", () => IslandInputOf(IslandRun(IslandLongest(), "512512") with { StartedAt = null }, null, AnswerTable.Empty) with { ShowsStart = true });
+}
+
+// An own free-text code of FreeTextCode.MaxLength characters.
+static string IslandLongFreeText()
+{
+    const string code = "Ta\u00E7 1, Kupa 5, K\u0131l\u0131\u00E7 7, De\u011Fnek 3, Y\u0131ld\u0131z 9, Ay 2, G\u00FCne\u015F 4 ve";
+    return code.Length == FreeTextCode.MaxLength ? code : throw new InvalidOperationException("the long free-text code has " + code.Length + " characters.");
+}
+
+static string IslandLongest() =>
+    TrialCatalog.Ids.OrderByDescending(i => TrialCatalog.TrialName(i).Length).ThenBy(i => i, StringComparer.Ordinal).First();
+
+static IslandModel IslandModelOf(string scene, IslandInput input)
+{
+    var model = IslandView.For(input) ?? throw new InvalidOperationException("island " + scene + ": no model.");
+    return scene == "long-title" ? model with { Chip = WindowText.Candidates(5) } : model;
+}
+
+static string IslandPng(string scene, string screen, string language) => scene switch
+{
+    "long-title" or "long-title-start" when screen == "720p100" => "island-" + scene + "-" + language[..2] + ".png",
+    "long-title" or "long-title-start" => "island-" + scene + "-" + screen + "-" + language[..2] + ".png",
+    _ => "island-" + scene + "-" + language[..2] + ".png",
+};
+
+// The host the island is drawn on: the screen's DIP width, the pill's room under it, a flat backdrop. The pill follows its
+// own extent as the overlay window will (IslandFit.Place on the screen's area).
+static (Grid Host, IslandPill Pill, double WidthDip, double Cap) BuildIsland(IslandModel model, (string Name, int Width, int Height, double Scale) screen)
+{
+    var widthDip = screen.Width / screen.Scale;
+    var cap = IslandFit.MaxWidth(widthDip);
+    var host = new Grid { Width = widthDip, Height = IslandFit.Top + 300, Background = SpacedTextHex("#1C1F24") };
+    Art.Apply(host.Resources);
+    var pill = new IslandPill { Cap = cap, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    var area = new ScreenRect(0, 0, screen.Width, screen.Height);
+    pill.ExtentChanged += extent =>
+    {
+        var (left, top) = IslandFit.Place(area, screen.Scale, extent.Width);
+        pill.Margin = new Thickness(left, top, 0, 0);
+    };
+    host.Children.Add(pill);
+    pill.ApplyLanguage();
+    pill.Show(model, animate: false);
+    IslandLayOut(host);
+    return (host, pill, widthDip, cap);
+}
+
+static Brush SpacedTextHex(string color) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+
+static void IslandLayOut(Grid host)
+{
+    host.Measure(new Size(host.Width, host.Height));
+    host.Arrange(new Rect(0, 0, host.Width, host.Height));
+    host.UpdateLayout();
+    host.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+}
+
+static byte[] IslandBytes(Grid host, double scale)
+{
+    IslandLayOut(host);
+    var bmp = new RenderTargetBitmap((int)Math.Round(host.Width * scale), (int)Math.Round(host.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+    bmp.Render(host);
+    var encoder = new PngBitmapEncoder();
+    encoder.Frames.Add(BitmapFrame.Create(bmp));
+    using var stream = new MemoryStream();
+    encoder.Save(stream);
+    return stream.ToArray();
+}
+
+static IEnumerable<DependencyObject> IslandVisuals(DependencyObject node)
+{
+    for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+    {
+        var child = VisualTreeHelper.GetChild(node, i);
+        yield return child;
+        foreach (var inner in IslandVisuals(child)) yield return inner;
+    }
+}
+
+// The width a text needs on one line, in the font the block uses (digits as the block aligns them); a part that holds
+// another element (the right to left REF line) adds that element's width.
+static double IslandNeeds(TextBlock block)
+{
+    var clone = new TextBlock
+    {
+        FontFamily = block.FontFamily, FontSize = block.FontSize, FontWeight = block.FontWeight, FontStyle = block.FontStyle,
+        FontStretch = block.FontStretch, FlowDirection = block.FlowDirection, TextWrapping = TextWrapping.NoWrap,
+    };
+    System.Windows.Documents.Typography.SetNumeralAlignment(clone, System.Windows.Documents.Typography.GetNumeralAlignment(block));
+    var extra = 0.0;
+    foreach (var inline in block.Inlines)
+    {
+        if (inline is System.Windows.Documents.Run run) clone.Inlines.Add(new System.Windows.Documents.Run(run.Text));
+        else if (inline is System.Windows.Documents.InlineUIContainer { Child: FrameworkElement child })
+        {
+            child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            extra += child.DesiredSize.Width;
+        }
+    }
+    clone.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+    return clone.DesiredSize.Width + extra;
+}
+
+// The first thing wrong with one drawn island, or null; trimmed says whether the title ends in an ellipsis.
+static string? IslandProblem(IslandModel model, Grid host, IslandPill pill, double widthDip, double cap, out bool trimmed)
+{
+    trimmed = false;
+    var body = pill.Body;
+    var box = body.TransformToAncestor(host).TransformBounds(new Rect(0, 0, body.ActualWidth, body.ActualHeight));
+    if (box.Width <= 0 || box.Height <= 0) return "the body has no size " + box;
+    if (box.Left < -0.01 || box.Right > widthDip + 0.01) return "the body " + box + " leaves the screen (" + widthDip + " DIP wide)";
+    if (Math.Abs(box.Top - IslandFit.Top) > 0.5) return "the body's top is " + box.Top + ", not " + IslandFit.Top;
+    if (Math.Abs((box.Left + box.Right) / 2 - widthDip / 2) > 0.5) return "the body " + box + " is not centred on " + widthDip / 2;
+    if (box.Width > cap + 0.5) return "the body is " + box.Width + " wide, over the cap " + cap;
+    if (box.Height > 300) return "the body is " + box.Height + " high, over 300";
+
+    foreach (var block in IslandVisuals(body).OfType<TextBlock>())
+    {
+        var at = block.TransformToAncestor(host).TransformBounds(new Rect(0, 0, block.ActualWidth, block.ActualHeight));
+        if (at.Left < box.Left - 0.5 || at.Right > box.Right + 0.5 || at.Top < box.Top - 0.5 || at.Bottom > box.Bottom + 0.5)
+            return "the text '" + block.Text + "' at " + at + " leaves the body " + box;
+        if (ReferenceEquals(block, pill.TitleBlock) || ReferenceEquals(block, pill.CodeLineBlock) || block.TextWrapping != TextWrapping.NoWrap) continue;
+        var needs = IslandNeeds(block);
+        if (needs > block.ActualWidth + 0.5) return "the text '" + block.Text + "' needs " + needs + " but has " + block.ActualWidth;
+    }
+
+    // Before the clock starts the start card shows no time (a "0:00" reads as a broken clock).
+    if (model.Time is null && IslandVisuals(body).OfType<TextBlock>().Any(b => System.Text.RegularExpressions.Regex.IsMatch(b.Text, @"^\d+:\d\d(:\d\d)?$")))
+        return "the island draws a time that the model does not have";
+
+    // The island shows no ping in any state (the game logs its pings once, at launch).
+    if (IslandVisuals(body).OfType<TextBlock>().Any(b => b.Text.EndsWith(" ms", StringComparison.Ordinal)))
+        return "the island draws a ping";
+
+    // Data reads left to right in every language and is its own text (a time, the seed label).
+    var data = model.Kind switch
+    {
+        IslandKind.Compact => new[] { model.Time, model.CodeText },
+        IslandKind.Start => new[] { model.Time, model.SeedLabel },
+        IslandKind.Lobby or IslandKind.RefEntry => new[] { model.Time },
+        _ => Array.Empty<string?>(),
+    };
+    foreach (var value in data.OfType<string>())
+    {
+        var own = IslandVisuals(body).OfType<TextBlock>().FirstOrDefault(b => b.Text == value);
+        if (own is null) return "'" + value + "' is not drawn as a text of its own (it shares a run with language text)";
+        if (own.FlowDirection != FlowDirection.LeftToRight) return "'" + value + "' is not left to right";
+    }
+
+    if (pill.TitleBlock is { } title)
+    {
+        trimmed = IslandNeeds(title) > title.ActualWidth + 0.5;
+        // An ellipsis cuts at a character, so the body may end up to one glyph (the title's font size) short of the cap.
+        if (trimmed && box.Width < cap - title.FontSize) return "the title '" + title.Text + "' is trimmed while the body (" + box.Width + ") is under the cap " + cap;
+        if (trimmed && title.TextTrimming != TextTrimming.CharacterEllipsis) return "the title '" + title.Text + "' is cut without an ellipsis";
+        if (title.ActualWidth < 30) return "the title '" + title.Text + "' has only " + title.ActualWidth + " DIP";
+    }
+
+    // The one-line code of the folded Compact and the Saved card may end in an ellipsis once the title is down to its least, the
+    // body then at the cap; a code is cut nowhere else (any other code text falls under "needs ... but has" above).
+    if (pill.CodeLineBlock is { } line)
+    {
+        var cut = IslandNeeds(line) > line.ActualWidth + 0.5;
+        if (cut && model.Kind is not (IslandKind.Compact or IslandKind.Saved)) return "the code '" + line.Text + "' is trimmed in a " + model.Kind + " card";
+        if (cut && line.TextTrimming != TextTrimming.CharacterEllipsis) return "the code '" + line.Text + "' is cut without an ellipsis";
+        if (cut && box.Width < cap - line.FontSize) return "the code '" + line.Text + "' is trimmed while the body (" + box.Width + ") is under the cap " + cap;
+        if (cut && pill.TitleBlock is { } first && IslandNeeds(first) <= first.ActualWidth + 0.5 && first.ActualWidth > 60)
+            return "the code '" + line.Text + "' is trimmed while the title '" + first.Text + "' keeps " + first.ActualWidth + " DIP";
+        trimmed |= cut;
+    }
+
+    // A field cut from the start (a long typed draft) is at the cap's room, not at its content's width, like a trimmed title.
+    trimmed |= pill.FieldTrimmed;
+    // Sized to content: the same island with no cap is the width it needs; under the cap the body is exactly that.
+    var wide = new IslandPill { Cap = double.PositiveInfinity };
+    wide.ApplyLanguage();
+    wide.Show(model, animate: false);
+    wide.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+    var expected = Math.Min(wide.DesiredSize.Width, cap);
+    if (trimmed ? box.Width > cap + 0.5 : Math.Abs(box.Width - expected) > 0.5) return "the body is " + box.Width + " wide, its content needs " + wide.DesiredSize.Width + " (cap " + cap + ")";
+    return null;
+}
+
+// Every scene in all ten languages on the three screens: the PNGs (1440p150, long-title also at 720p100), ISLAND-CHECK, the
+// settings card and the switch gates. Returns the number of BAD lines.
+static int IslandAll(string outDir, string localesFolder)
+{
+    var bad = 0;
+    var longTrimmed = 0;
+    var compactHeights = new Dictionary<string, double>();
+    Art.LocalesFolder = localesFolder;
+    foreach (var language in Locales.All)
+    {
+        UiLanguage.Use(language);
+        foreach (var (name, build) in IslandScenes())
+        {
+            var model = IslandModelOf(name, build());
+            foreach (var screen in IslandScreens())
+            {
+                var (host, pill, widthDip, cap) = BuildIsland(model, screen);
+                // A folded card is the Compact pill: the same height, in every language on every screen.
+                var heightKey = language + screen.Name;
+                if (name == "compact") compactHeights[heightKey] = pill.Body.ActualHeight;
+                else if (name.StartsWith("folded-", StringComparison.Ordinal) && compactHeights.TryGetValue(heightKey, out var compactHeight) && Math.Abs(pill.Body.ActualHeight - compactHeight) > 0.5)
+                {
+                    bad++;
+                    Console.WriteLine("ISLAND-CHECK BAD " + name + " " + language[..2] + " " + screen.Name + " the folded pill is " + pill.Body.ActualHeight + " high, the Compact " + compactHeight);
+                }
+                var picture = screen.Name == "1440p150" || (name.StartsWith("long-title", StringComparison.Ordinal) && screen.Name == "720p100");
+                if (picture)
+                {
+                    var file = IslandPng(name, screen.Name, language);
+                    File.WriteAllBytes(Path.Combine(outDir, file), IslandBytes(host, screen.Scale));
+                    Console.WriteLine(file);
+                }
+                var problem = IslandProblem(model, host, pill, widthDip, cap, out var trimmed);
+                if (name == "long-title-start" && screen.Name == "720p100" && trimmed) longTrimmed++;
+                if (problem is not null) bad++;
+                Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " " + name + " " + language[..2] + " " + screen.Name + (problem is null ? "" : " " + problem));
+            }
+        }
+    }
+    // The trim path is the one Review Focus 3 is about: at least one language must really reach it at 720p100.
+    if (longTrimmed == 0)
+    {
+        bad++;
+        Console.WriteLine("ISLAND-CHECK BAD long-title-start all 720p100 no language trims the title, so the trim is never drawn");
+    }
+    else Console.WriteLine("ISLAND-CHECK ok long-title-start-trims " + longTrimmed + "-of-10 720p100");
+
+    var morph = IslandMorphProblems();
+    foreach (var (name, problem, skipped) in morph)
+    {
+        if (skipped)
+        {
+            Console.WriteLine("ISLAND-MORPH skip " + name + " (animations off)");
+            continue;
+        }
+        if (problem is not null) bad++;
+        Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " " + name + (problem is null ? "" : " " + problem));
+    }
+    IslandSettingChecks(outDir, localesFolder);
+    bad += IslandFeedChecks(localesFolder);
+    bad += QuickChecks(localesFolder);
+    bad += CaretChecks(localesFolder);
+    SwitchGatesIsland(outDir, localesFolder);
+    return bad;
+}
+
+// Lets the dispatcher run (the animation clock ticks on it) for about <ms> milliseconds.
+static void IslandPump(Grid host, int ms)
+{
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    while (clock.ElapsedMilliseconds < ms)
+    {
+        host.Dispatcher.Invoke(DispatcherPriority.Render, () => { });
+        Thread.Sleep(8);
+    }
+}
+
+// The morph, driven for real on the WPF clock but never by wall time: every state is read right after the call that makes it
+// (a running morph is body.Width set, an ended one NaN), and the only wait is for the morph to end, with a long limit. With the
+// system's animations off there is no morph to drive: the checks are skipped, not failed.
+static (string Name, string? Problem, bool Skipped)[] IslandMorphProblems()
+{
+    const string same = "morph-same-kind-update-keeps-running", cap = "cap-change-after-morph-follows", cover = "retarget-extent-covers-body";
+    if (!Motion.Animates) return new[] { (same, (string?)null, true), (cap, null, true), (cover, null, true) };
+    UiLanguage.Use(Locales.Turkish);
+    var screen = IslandScreens()[0];
+    var scenes = IslandScenes().ToDictionary(s => s.Name, s => s.Input);
+    var found = IslandModelOf("found", scenes["found"]());
+    var compact = IslandModelOf("compact", scenes["compact"]());
+
+    string? Same(out (Grid Host, IslandPill Pill, List<Size> Extents) shown)
+    {
+        var (host, pill, _, _) = BuildIsland(compact, screen);
+        var extents = new List<Size>();
+        pill.ExtentChanged += extents.Add;
+        shown = (host, pill, extents);
+        pill.Show(found, animate: true);
+        if (double.IsNaN(pill.Body.Width)) return "no morph started on a kind change";
+        // Right away, before the clock has moved: the update must not end the morph.
+        var updated = found with { Chip = WindowText.Candidates(2) };
+        pill.Show(updated, animate: true);
+        if (double.IsNaN(pill.Body.Width)) return "a same-kind update ended the running morph";
+        if (!Equals(pill.Model, updated) || pill.TitleBlock is null) return "the update was not drawn";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!double.IsNaN(pill.Body.Width) && clock.ElapsedMilliseconds < 10000) IslandPump(host, 30);
+        IslandLayOut(host);
+        if (!double.IsNaN(pill.Body.Width)) return "the morph never ended";
+        var (_, reference, _, _) = BuildIsland(updated, screen);
+        var want = reference.Body;
+        if (Math.Abs(pill.Body.ActualWidth - want.ActualWidth) > 0.5 || Math.Abs(pill.Body.ActualHeight - want.ActualHeight) > 0.5)
+            return "the morph ended at " + pill.Body.ActualWidth + " x " + pill.Body.ActualHeight + ", not the updated content's " + want.ActualWidth + " x " + want.ActualHeight;
+        if (extents.Count == 0 || Math.Abs(extents[^1].Width - want.ActualWidth) > 0.5 || Math.Abs(extents[^1].Height - want.ActualHeight) > 0.5)
+            return "the last extent " + (extents.Count == 0 ? "(none)" : extents[^1].ToString()) + " is not the end size";
+        return null;
+    }
+    var sameProblem = Same(out var after);
+    string? capProblem = null;
+    if (sameProblem is null)
+    {
+        after.Extents.Clear();
+        after.Pill.Cap = 300;
+        IslandLayOut(after.Host);
+        if (after.Extents.Count == 0) capProblem = "a Cap change after a morph raised no ExtentChanged";
+        else if (after.Extents[^1].Width > 300.5 || Math.Abs(after.Extents[^1].Width - after.Pill.Body.ActualWidth) > 0.5)
+            capProblem = "after the Cap change the extent is " + after.Extents[^1] + " but the body is " + after.Pill.Body.ActualWidth + " wide (cap 300)";
+    }
+    else capProblem = "not run: " + sameProblem;
+
+    // The body is larger than both the morph's start and the new target (put there by hand, the clock is not needed): a smaller
+    // same-kind update must not take the host window below the body that is still drawn.
+    string? coverProblem;
+    {
+        var (_, pill, _, _) = BuildIsland(compact, screen);
+        var extents = new List<Size>();
+        pill.ExtentChanged += extents.Add;
+        pill.Show(found, animate: true);
+        pill.Body.BeginAnimation(FrameworkElement.WidthProperty, null);
+        pill.Body.BeginAnimation(FrameworkElement.HeightProperty, null);
+        pill.Body.Width = 900;
+        pill.Body.Height = 400;
+        pill.Show(found with { Chip = null, RefLine = null }, animate: true);
+        coverProblem = extents.Count == 0 ? "a same-kind update during a morph raised no ExtentChanged"
+            : extents[^1].Width < 899.5 || extents[^1].Height < 399.5 ? "the extent " + extents[^1] + " is smaller than the body (900 x 400) still drawn"
+            : null;
+    }
+    return new[] { (same, sameProblem, false), (cap, capProblem, false), (cover, coverProblem, false) };
+}
+// The Genel page's Yüzen ada card (spec "Setting"): both texts whole in all ten languages, the switch's wiring and its error line.
+static void IslandSettingChecks(string outDir, string localesFolder)
+{
+    static ToggleSwitch Island(ShellView s) => s.Settings.General.IslandSwitch;
+    static TextBlock Part(ShellView s, string name) =>
+        s.Settings.General.FindName(name) as TextBlock ?? throw new InvalidOperationException("the Genel page has no " + name + ".");
+    // What a mouse click does: the button's own click handling toggles it and raises Click.
+    static void ClickSwitch(ToggleSwitch toggle) =>
+        typeof(System.Windows.Controls.Primitives.ButtonBase).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(toggle, null);
+    var checks = new (string Name, Action<ShellView> Check)[]
+    {
+        ("card-in-ten-languages", s =>
+        {
+            foreach (var language in Locales.All)
+                foreach (var account in new[] { false, true })
+                {
+                    UiLanguage.Use(language);
+                    s.ApplyLanguage();
+                    SettingsScene(s, Sample(), null, false, page: SettingsPage.General, island: true);
+                    if (account) s.Settings.SetAccount("Kadrxy");
+                    LayOut(s);
+                    var card = s.Settings.General.IslandCard;
+                    var where = language + (account ? " with the account row" : "");
+                    if (card.Visibility != Visibility.Visible || s.Settings.General.Visibility != Visibility.Visible || card.ActualWidth <= 0) throw new InvalidOperationException("the island card is not shown in " + where);
+                    var label = Part(s, "IslandLabel");
+                    var hint = Part(s, "IslandHint");
+                    if (label.Text != WindowText.IslandSetting || hint.Text != WindowText.IslandHint)
+                        throw new InvalidOperationException("the island card's texts are not IslandSetting and IslandHint in " + where);
+                    var inside = card.TransformToAncestor(s).TransformBounds(new Rect(0, 0, card.ActualWidth, card.ActualHeight));
+                    // The page ends 20 DIP above the window's bottom (the settings view's margin): the card and the account row are drawn whole.
+                    var size = ShellSize(s);
+                    var visible = size.Height - 20;
+                    if (inside.Bottom > visible + 0.5 || inside.Right > size.Width) throw new InvalidOperationException("the island card " + inside + " leaves the window " + size + " in " + where);
+                    if (account && s.Settings.General.FindName("AccountRow") is FrameworkElement row
+                        && row.TransformToAncestor(s).TransformBounds(new Rect(0, 0, row.ActualWidth, row.ActualHeight)) is var rowBox && rowBox.Bottom > visible + 0.5)
+                        throw new InvalidOperationException("the account row " + rowBox + " leaves the page (ends at " + visible + ") in " + where);
+                    foreach (var part in new FrameworkElement[] { label, hint, Island(s) })
+                    {
+                        var box = part.TransformToAncestor(card).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight));
+                        if (box.Left < -0.5 || box.Top < -0.5 || box.Right > card.ActualWidth + 0.5 || box.Bottom > card.ActualHeight + 0.5)
+                            throw new InvalidOperationException("a part of the island card " + box + " leaves the card in " + where);
+                    }
+                    // Wrapped text is whole when it needs no more lines than it shows: it needs no more width than the column gives it.
+                    foreach (var text in new[] { label, hint })
+                        if (IslandNeeds(text) > 0 && text.ActualHeight < text.FontSize)
+                            throw new InvalidOperationException("the island card's text '" + text.Text + "' is cut in " + where);
+                    var switchBox = Island(s).TransformToAncestor(card).TransformBounds(new Rect(0, 0, Island(s).ActualWidth, Island(s).ActualHeight));
+                    var column = label.TransformToAncestor(card).TransformBounds(new Rect(0, 0, label.ActualWidth, label.ActualHeight));
+                    if (column.Right > switchBox.Left + 0.5) throw new InvalidOperationException("the island card's text runs under the switch in " + where);
+                }
+        }),
+        ("switch-calls-pick", s =>
+        {
+            var calls = new List<bool>();
+            SettingsScene(s, Sample(), null, false, page: SettingsPage.General, pickIsland: on =>
+            {
+                calls.Add(on);
+                return null;
+            });
+            LayOut(s);
+            if (Island(s).IsChecked == true) throw new InvalidOperationException("the switch starts on.");
+            ClickSwitch(Island(s));
+            if (!calls.SequenceEqual(new[] { true }) || Island(s).IsChecked != true) throw new InvalidOperationException("a click did not call pickIsland(true) once: " + string.Join(",", calls));
+            ClickSwitch(Island(s));
+            if (!calls.SequenceEqual(new[] { true, false }) || Island(s).IsChecked != false) throw new InvalidOperationException("a second click did not call pickIsland(false): " + string.Join(",", calls));
+        }),
+        ("switch-save-error", s =>
+        {
+            SettingsScene(s, Sample(), null, false, page: SettingsPage.General, pickIsland: _ => "disk dolu");
+            LayOut(s);
+            ClickSwitch(Island(s));
+            var line = Part(s, "IslandError");
+            if (line.Visibility != Visibility.Visible || !line.Text.Contains("disk dolu", StringComparison.Ordinal) || Island(s).IsChecked != true)
+                throw new InvalidOperationException("the failed save is not shown under the island card (" + line.Visibility + ", '" + line.Text + "').");
+            // The app's wiring: a save that works (another field's) calls ClearSaveErrors.
+            s.Settings.ClearSaveErrors();
+            if (Part(s, "IslandError").Visibility == Visibility.Visible) throw new InvalidOperationException("a later successful save left the island error up.");
+        }),
+        ("switch-bound-on", s =>
+        {
+            SettingsScene(s, Sample(), null, false, page: SettingsPage.General, island: true);
+            if (Island(s).IsChecked != true) throw new InvalidOperationException("Bind(island: true) left the switch off.");
+        }),
+    };
+    RunChecks("ISLAND-SETTING", checks, localesFolder);
+    foreach (var language in new[] { Locales.Turkish, "de-DE", "ar-SA" })
+        Render(outDir, "settings-general-island-" + language[..2], s => SettingsScene(s, Sample(), null, false, page: SettingsPage.General, island: true), localesFolder, language);
+}
+
+// What the code section hands the island (dynamic island plan, task 3): the read-only snapshot, its change event, the save event and the
+// last trial's REF facts. Each check runs on a fresh Turkish shell and prints "ISLAND-FEED ok|BAD <name>"; returns the number of BAD lines.
+static int IslandFeedChecks(string localesFolder)
+{
+    static void Need(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+    static IslandModel Model(TrialState state, CodeSnapshot? snap, AnswerTable table, LastTrial? last = null, AnswerEntry? saved = null,
+        string? refSeed = null, AnswerEntry? runEntry = null) =>
+        IslandView.For(new IslandInput(state, PreviewData.Network, last, Clock.Now, snap, table) { Saved = saved, LastRefSeed = refSeed, LastRunEntry = runEntry })
+            ?? throw new InvalidOperationException("the island has no model.");
+    var checks = new (string Name, Action<ShellView> Check)[]
+    {
+        ("feed-snapshot-matches-section", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run);
+            Need(s.Live.Snapshot is { Entry: true, Draft: null }, "a fresh notepad has no snapshot of an empty entry: " + s.Live.Snapshot);
+            TypeKey(s, Key.D6, "feed-snapshot-matches-section");
+            TypeKey(s, Key.D2, "feed-snapshot-matches-section");
+            var snap = s.Live.Snapshot ?? throw new InvalidOperationException("no snapshot while a live trial is shown.");
+            var want = new CodeSnapshot(run.RunKey, "RES_MT01", null, true, "62_", null, s.Live.Code.Candidates);
+            Need(snap == want && ReferenceEquals(snap.Candidates, s.Live.Code.Candidates) && snap.Candidates is not null,
+                "the snapshot " + snap + " is not " + want + " with the section's own candidate set.");
+        }),
+        ("feed-raised-on-change", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run);
+            var raised = 0;
+            s.Live.SnapshotChanged += () => raised++;
+            TypeKey(s, Key.D6, "feed-raised-on-change");
+            Need(raised == 1, "the first key raised " + raised + " times.");
+            TypeKey(s, Key.D2, "feed-raised-on-change");
+            Need(raised == 2, "the second key raised " + (raised - 1) + " times.");
+            s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, run), run, PreviewData.Network, Clock.Now);
+            s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, run), run, PreviewData.Network, Clock.Now.AddSeconds(1));
+            Need(raised == 2, "a Render that changes nothing raised " + (raised - 2) + " more times.");
+        }),
+        ("feed-saved-once", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run);
+            var saved = new List<AnswerEntry>();
+            s.Live.CodeSaved += saved.Add;
+            foreach (var key in new[] { Key.D6, Key.D2, Key.D5, Key.Enter }) TypeKey(s, key, "feed-saved-once");
+            Need(saved.Count == 1 && saved[0].IsSeedless && saved[0].Code == "625" && saved[0].Trial == "RES_MT01",
+                "CodeSaved raised " + saved.Count + " times (" + string.Join(", ", saved.Select(e => e.Trial + " " + e.Code)) + ").");
+            var timers = new IslandTimers();
+            timers.NoteSaved(saved[0], Clock.Now);
+            var model = Model(run, s.Live.Snapshot, PreviewData.CreateStore().Table, saved: timers.SavedShown(Clock.Now));
+            Need(model.Kind == IslandKind.Saved && model.NoSeedChip == WindowText.NoSeed && model.CodeText is not null,
+                "the saved card is " + model.Kind + " with chip '" + model.NoSeedChip + "'.");
+        }),
+        // Review Focus 4: the last trial view's section is not the live run's.
+        ("feed-last-view-ignored", s =>
+        {
+            Lobby(s, PreviewData.Last(null));
+            Need(s.Live.Snapshot is null, "the lobby scene has a snapshot.");
+            Click(s, WindowText.ShowLastTrial);
+            Need(s.Live.Code.Input is not null && s.Live.Snapshot is null, "the last trial view has a snapshot " + s.Live.Snapshot + ".");
+        }),
+        // Review Focus 4: a new run before the section re-shows must not draw the old run's candidates.
+        ("feed-new-run-drops-old", s =>
+        {
+            var a = Seedless(10);
+            var b = a with { RunStart = Clock.Started.AddMinutes(5), StartedAt = Clock.Started.AddMinutes(5) };
+            Need(a.RunKey != b.RunKey, "the two runs share a key.");
+            ShowTrial(s, a);
+            TypeKey(s, Key.D6, "feed-new-run-drops-old");
+            var old = s.Live.Snapshot ?? throw new InvalidOperationException("run A has no snapshot.");
+            Need(old.RunKey == a.RunKey, "run A's snapshot names " + old.RunKey + ".");
+            ShowTrial(s, b);
+            Need(s.Live.Snapshot is { } fresh && fresh.RunKey == b.RunKey, "after run B the snapshot names " + s.Live.Snapshot?.RunKey + ".");
+            var model = Model(b, old, PreviewData.CreateStore().Table);
+            Need(model.Kind == IslandKind.Compact && model.Chip is null && model.Rows is null, "run B with A's snapshot is " + model.Kind + " with chip '" + model.Chip + "'.");
+        }),
+        ("feed-lobby-chip-follows-ref", s =>
+        {
+            var last = PreviewData.Last(null);
+            var store = PreviewData.CreateStore();
+            Lobby(s, last, store);
+            Click(s, WindowText.ShowLastTrial);
+            Click(s, WindowText.RefPrompt);
+            TypeKey(s, Key.D7, "feed-lobby-chip-follows-ref");
+            TypeKey(s, Key.Enter, "feed-lobby-chip-follows-ref");
+            var facts = s.Live.RunFacts(last.State.RunKey);
+            Need(facts.RefSeed == "7007" && facts.Saved is null, "the run's facts are REF '" + facts.RefSeed + "'.");
+            var before = Model(TrialState.Inactive, null, store.Table, last, refSeed: facts.RefSeed, runEntry: facts.Saved);
+            var held = store.Table.Find("RES_MT01", "7007") is not null;
+            Need(before.SavedChip == (held ? WindowText.IslandSavedChip : null), "the chip is '" + before.SavedChip + "' while the table " + (held ? "holds" : "has no") + " a code under 7007.");
+            Need(store.Put(IslandEntry("RES_MT01", "7007", "625")) is null, "the preview store refused a code.");
+            var after = Model(TrialState.Inactive, null, store.Table, last, refSeed: facts.RefSeed, runEntry: facts.Saved);
+            Need(after.SavedChip == WindowText.IslandSavedChip, "the chip is '" + after.SavedChip + "' with a code under 7007.");
+        }),
+    };
+    var bad = 0;
+    foreach (var (name, check) in checks)
+    {
+        Art.LocalesFolder = localesFolder;
+        UiLanguage.Use(Locales.Turkish);
+        var shell = new ShellView();
+        Art.Apply(shell.Resources);
+        try
+        {
+            check(shell);
+            Console.WriteLine("ISLAND-FEED ok " + name);
+        }
+        catch (Exception e)
+        {
+            bad++;
+            Console.WriteLine("ISLAND-FEED BAD " + name + " " + e.Message);
+        }
+    }
+    return bad;
+}
+
+// Quick entry (dynamic island plan, task 4), proven only through the fake hotkey seam: the app never registers a real key here.
+// Each check runs on a fresh Turkish shell and prints "QUICK-CHECK ok|BAD <name>"; returns the number of BAD lines.
+static int QuickChecks(string localesFolder)
+{
+    static void Need(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+    var t0 = Clock.Now;
+    uint F(Key key) => (uint)KeyInterop.VirtualKeyFromKey(key);
+    static int Id(uint vk) => IslandKeys.IdOf(vk);
+    static string Held(FakeHotkeys fake) => string.Join(",", fake.Held.Keys.OrderBy(k => k).Select(k => k.ToString("X")));
+    static bool NoModeKeys(FakeHotkeys fake) => fake.Held.Keys.All(k => k < 0x100);
+    static void WantHeld(FakeHotkeys fake, IEnumerable<int> ids, string where)
+    {
+        var want = string.Join(",", ids.OrderBy(k => k).Select(k => k.ToString("X")));
+        Need(Held(fake) == want, where + ": held [" + Held(fake) + "], expected [" + want + "].");
+    }
+    static IEnumerable<int> ModeIds(QuickKind kind, string trial) =>
+        new[] { IslandKeys.OpenId }.Concat(IslandKeys.ModeKeys(kind, trial).Select(Id));
+    AnswerStore Murder() => new(IslandMurder(), _ => null);
+    TrialState Free() => Seedless(10) with { TrialId = "NEW_MT01" };
+    // A model of the island for the shell's facts and the quick mode (what the host draws).
+    IslandModel ModelOf(ShellView s, AnswerStore store, QuickEntry q, TrialState state, LastTrial? last = null) =>
+        IslandModels.Build(s.Live, store, new IslandTimers(), q, state, PreviewData.Network, last, t0, false)
+            ?? throw new InvalidOperationException("the island has no model.");
+    (QuickEntry Quick, FakeHotkeys Fake) Start(ShellView s, TrialState run, AnswerStore? store = null, params uint[] taken)
+    {
+        ShowTrial(s, run, store ?? Murder());
+        var fake = new FakeHotkeys();
+        foreach (var key in taken) fake.Taken.Add(key);
+        var q = new QuickEntry(fake, s.Live);
+        q.Update(true, run, null, t0);
+        return (q, fake);
+    }
+    (IslandPresence Presence, FakeHotkeys Fake) PresenceOf(ShellView s)
+    {
+        var fake = new FakeHotkeys();
+        return (new IslandPresence(fake, new QuickEntry(fake, s.Live), false), fake);
+    }
+    (QuickEntry Quick, FakeHotkeys Fake, LastTrial Last) StartRef(ShellView s)
+    {
+        var last = PreviewData.Last(null);
+        Lobby(s, last);
+        var fake = new FakeHotkeys();
+        var q = new QuickEntry(fake, s.Live);
+        q.Update(true, TrialState.Inactive, last, t0);
+        return (q, fake, last);
+    }
+
+    // The island redraws of one trial end, wired as the host wires them (gated) or straight to the draw (the old wiring).
+    List<IslandModel?> TrialEndDraws(ShellView s, bool gated)
+    {
+        var store = Murder();
+        var run = Seedless(10);
+        ShowTrial(s, run, store);
+        var last = new LastTrial(run with { EndedAt = Clock.Now }, PreviewData.Network);
+        (TrialState State, LastTrial? Last) facts = (run, null);
+        var models = new List<IslandModel?>();
+        var posted = new List<Action>();
+        var timers = new IslandTimers();
+        void Draw() => models.Add(IslandModels.Build(s.Live, store, timers, null, facts.State, PreviewData.Network, facts.Last, t0, false));
+        var gate = new RedrawGate(posted.Add, Draw);
+        if (gated) s.Live.SnapshotChanged += gate.Request;
+        else s.Live.SnapshotChanged += Draw;
+        void Flush()
+        {
+            while (posted.Count > 0)
+            {
+                var next = posted[0];
+                posted.RemoveAt(0);
+                next();
+            }
+        }
+        // Two keys narrow the notepad to two candidates; the island shows them.
+        s.Live.HandleQuickKey(Key.D6);
+        s.Live.HandleQuickKey(Key.D2);
+        gate.Draw();
+        Flush();
+        Need(models[^1] is { Kind: IslandKind.Candidates }, "before the end the island is " + models[^1]?.Kind + ", not Candidates.");
+        models.Clear();
+        // The trial ends: the window renders the lobby (raising the snapshot change), then the tick brings the new state.
+        s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive), null, null, Clock.Now, last);
+        facts = (TrialState.Inactive, last);
+        gate.Draw();
+        Flush();
+        return models;
+    }
+
+    // The owner's live run (2026-12-19, OPP.log): CHJ_MT02 with no seed, from the trial map to the end screen, fed as the app's tick
+    // feeds it: each line through the parser into the last trial, the trial state, the network and the scene (TrialMonitor's order),
+    // then the window's Render, quick entry's Update and the island's model. <type> runs once right after StageStarted; what the
+    // island and the snapshot show after each phase line is returned by phase. <after> (if any) runs after each phase is recorded,
+    // and after the closing lobby LoadMap as "Lobby", with quick entry, the time and the island's model of that moment.
+    Dictionary<string, (IslandModel? Model, CodeSnapshot? Snap)> OwnerRun(ShellView s, AnswerStore store, Action<QuickEntry, DateTime> type,
+        Action<string, QuickEntry, DateTime, Func<IslandModel?>>? after = null)
+    {
+        string[] lines =
+        {
+            "[2026.12.19-15.36.46:038][927]LogLoad: LoadMap: 10.0.0.1:7779/Game/Maps/Global/OPP_Persistent?Source=Lobby",
+            "[2026.12.19-15.36.47:331][963]RB:  Variator Active: EasyMode",
+            "[2026.12.19-15.36.47:331][963]RB:  GamePhase changed to WaitingForPlayers from None.",
+            "[2026.12.19-15.36.47:334][963]RB:  GameStageInfo changed. Program ID: programCoreCH, Trial ID: CHJ_MT02, Program difficulty: Easy, Stage: CourthouseJudicial, Mission: CHJ_MT02, Seed: 0, EffectiveNumberOfPlayers: 1",
+            "[2026.12.19-15.36.47:741][976]RB:  Variator Active: LargeGiftsSecondaryObj",
+            "[2026.12.19-15.36.58:577][558]RB:  GamePhase changed to WaitingForPlayersSitting from WaitingForPlayers.",
+            "[2026.12.19-15.37.08:725][771]RB:  GamePhase changed to LoadingStage from WaitingForPlayersSitting.",
+            "[2026.12.19-15.37.19:809][ 63]RB:  GamePhase changed to Populating from LoadingStage.",
+            "[2026.12.19-15.38.00:665][873]RB:  GamePhase changed to WaitingForClientsPopulate from Populating.",
+            "[2026.12.19-15.38.12:748][316]RB:  GamePhase changed to StageReady from WaitingForClientsPopulate.",
+            "[2026.12.19-15.38.12:748][316]RB:  StageReady. Trial ID: CHJ_MT02, Stage: CourthouseJudicial, Mission: CHJ_MT02, Seed: 0, ENbPlayer: 1",
+            "[2026.12.19-15.38.20:083][187]RB:  GamePhase changed to StageStarted from StageReady.",
+            "[2026.12.19-15.40.03:709][ 73]RB:  GamePhase changed to StageEnding from StageStarted.",
+            "[2026.12.19-15.40.12:518][119]RB:  GamePhase changed to StageSuccess from StageEnding.",
+            // The owner's lobby line, its session and token parameters left out.
+            "[2026.12.19-15.41.01:152][207]LogLoad: LoadMap: 10.0.0.1:7781/Game/Maps/Lobby/Lobby_Persistent?Source=Experiment?ProgramId=programCoreCH?Stage=CourthouseJudicial?Trial=CHJ_MT02",
+        };
+        var state = TrialState.Inactive;
+        var network = NetworkInfo.Unknown;
+        var scene = GameScene.Starting;
+        LastTrial? last = null;
+        var now = DateTime.MinValue;
+        var q = new QuickEntry(new FakeHotkeys(), s.Live);
+        var timers = new IslandTimers();
+        var seen = new Dictionary<string, (IslandModel?, CodeSnapshot?)>();
+        foreach (var line in lines)
+        {
+            var e = LogParser.Parse(line) ?? throw new InvalidOperationException("the parser took nothing from: " + line);
+            last = LastTrialRules.Capture(last, state, e, network);
+            state = state.Apply(e);
+            network = network.Apply(e);
+            scene = scene.Apply(e);
+            now = e.Time ?? now;
+            s.Live.Render(LiveScreen.For(true, true, scene, state), state, network, now, last);
+            q.Update(true, state, last, now);
+            if (e is MapLoadEvent { Kind: MapKind.Lobby }) after?.Invoke("Lobby", q, now, () => IslandModels.Build(s.Live, store, timers, q, state, network, last, now, false));
+            if (e is not PhaseChangedEvent { Phase: var phase }) continue;
+            if (phase == "StageStarted") type(q, now);
+            seen[phase] = (IslandModels.Build(s.Live, store, timers, q, state, network, last, now, false), s.Live.Snapshot);
+            after?.Invoke(phase, q, now, () => IslandModels.Build(s.Live, store, timers, q, state, network, last, now, false));
+        }
+        return seen;
+    }
+
+    // The owner's found code: the folded pill (IslandTimers.ExpandFor after it first showed) is the Compact with its line and <chip>.
+    const string OwnerCode = "Skull 058 · Spiral 946 · Triangle 812 · Star 295 · Sun 294";
+    bool FoldedFound(IslandModel? m, string? chip)
+    {
+        var line = IslandTiles.Line("CHJ_MT02", OwnerCode);
+        return m is { Kind: IslandKind.Compact } && m.Tiles is null && m.CodeText == line.Text
+            && (m.Symbols is null ? line.Symbols is null : line.Symbols is not null && m.Symbols.SequenceEqual(line.Symbols)) && m.Chip == chip;
+    }
+    string Shown(IslandModel? m) => m?.Kind + " '" + m?.CodeText + "' chip '" + m?.Chip + "'";
+
+    // What the owner's run shows from StageStarted (after the typing) to the end screen: the island's found card with `1 aday` right
+    // after the typing, folded (with the code's line and the chip) at the end phases; the snapshot's draft and its one candidate,
+    // at every phase; and the draft kept for the run.
+    void KeptToTheEnd(Dictionary<string, (IslandModel? Model, CodeSnapshot? Snap)> seen, DraftStore drafts)
+    {
+        const string Typed = "Skull ___ · Spiral ___ · Triangle 812 · Star ___ · Sun ___";
+        foreach (var phase in new[] { "StageStarted", "StageEnding", "StageSuccess" })
+        {
+            var (model, snap) = seen[phase];
+            Need(snap is { Entry: true, Draft: Typed, Candidates.Count: 1 },
+                phase + ": the snapshot holds draft '" + snap?.Draft + "' with " + snap?.Candidates?.Count + " candidates, not 812's one.");
+            if (phase == "StageStarted")
+                Need(model is { Kind: IslandKind.Found } && model.Chip == WindowText.Candidates(1) && model.Tiles?.Count == 5,
+                    phase + ": the island is " + Shown(model) + ", not the found card with " + WindowText.Candidates(1) + ".");
+            else
+                Need(FoldedFound(model, WindowText.Candidates(1)), phase + ": the island is " + Shown(model) + ", not the folded found code with " + WindowText.Candidates(1) + ".");
+            Need(snap!.RunKey is { } key && drafts.Find(key) == Typed, phase + ": the run's stored draft is '" + drafts.Find(snap.RunKey) + "'.");
+        }
+    }
+
+    var checks = new (string Name, Action<ShellView> Check)[]
+    {
+        // Live fix round, item 4: the owner typed the found code's piece and the end screen showed every candidate again.
+        ("decoder-draft-kept-to-stage-success-quick", s =>
+        {
+            var store = new AnswerStore(IslandDecoder(), _ => null);
+            var drafts = new DraftStore(DraftTable.Empty, _ => null);
+            s.Live.Bind(store, drafts);
+            var seen = OwnerRun(s, store, (q, now) =>
+            {
+                Need(q.Press(IslandKeys.OpenId, now, true), "F1 was not taken in the run.");
+                foreach (var key in new[] { Key.D8, Key.D1, Key.D2 }) Need(q.Press(Id(F(key)), now, true), key + " was not taken.");
+                Need(q.Press(IslandKeys.OpenId, now, true) && q.View is null, "F1 did not close the mode.");
+            });
+            KeptToTheEnd(seen, drafts);
+        }),
+        ("decoder-draft-kept-to-stage-success-window", s =>
+        {
+            var store = new AnswerStore(IslandDecoder(), _ => null);
+            var drafts = new DraftStore(DraftTable.Empty, _ => null);
+            s.Live.Bind(store, drafts);
+            var seen = OwnerRun(s, store, (_, _) =>
+            {
+                foreach (var key in new[] { Key.D8, Key.D1, Key.D2 }) TypeKey(s, key, "decoder-draft-kept-to-stage-success-window");
+            });
+            KeptToTheEnd(seen, drafts);
+        }),
+        // Fix round, item 4: on the end screen of a seedless run F1 gives the REF (the game shows it there), as the lobby does. The
+        // REF digits go to the REF field, never to the typed draft; an accepted REF finds the run's code.
+        ("ref-at-end-screen", s =>
+        {
+            const string Typed = "Skull ___ · Spiral ___ · Triangle 812 · Star ___ · Sun ___";
+            var store = new AnswerStore(IslandDecoder(), _ => null);
+            var drafts = new DraftStore(DraftTable.Empty, _ => null);
+            s.Live.Bind(store, drafts);
+            string? runKey = null;
+            var lobby = false;
+            void DraftStays(string at)
+            {
+                Need(s.Live.Snapshot is { Entry: true, Draft: Typed, Candidates.Count: 1 } snap && drafts.Find(snap.RunKey) == Typed,
+                    at + ": the draft is '" + s.Live.Snapshot?.Draft + "' with " + s.Live.Snapshot?.Candidates?.Count + " candidates, not 812's one.");
+            }
+            var seen = OwnerRun(s, store, (q, now) =>
+            {
+                Need(q.Press(IslandKeys.OpenId, now, true) && q.View is { Kind: QuickKind.Code }, "StageStarted: F1 opened " + q.View?.Kind + ", not the code.");
+                foreach (var key in new[] { Key.D8, Key.D1, Key.D2 }) Need(q.Press(Id(F(key)), now, true), key + " was not taken.");
+                Need(q.Press(IslandKeys.OpenId, now, true) && q.View is null, "F1 did not close the mode.");
+            }, (phase, q, now, model) =>
+            {
+                if (phase == "StageEnding")
+                {
+                    Need(q.OpenKeyHeld, "StageEnding: F1 is not held.");
+                    Need(q.Press(IslandKeys.OpenId, now, true) && q.View is { Kind: QuickKind.Ref } && s.Live.Ref.IsOpen,
+                        "StageEnding: F1 opened " + (q.View?.Kind.ToString() ?? "nothing") + " (REF field open: " + s.Live.Ref.IsOpen + "), not the REF.");
+                    foreach (var key in new[] { Key.D2, Key.D9, Key.D1 }) Need(q.Press(Id(F(key)), now, true), "StageEnding: REF " + key + " was not taken.");
+                    Need(s.Live.Ref.Text == "291" && q.View is { RefText: "291" }, "StageEnding: the REF field holds '" + s.Live.Ref.Text + "'.");
+                    DraftStays("StageEnding, REF typed");
+                    Need(model() is { Kind: IslandKind.RefEntry, RefText: "291" } m && m.Title == TrialCatalog.TrialName("CHJ_MT02"),
+                        "StageEnding: the island is " + model()?.Kind + " with '" + model()?.RefText + "', not the REF entry of CHJ_MT02.");
+                    Need(q.Press(Id(IslandKeys.Escape), now, true) && q.View is null && !s.Live.Ref.IsOpen, "StageEnding: Esc did not close the REF.");
+                    DraftStays("StageEnding, after Esc");
+                    // The REF entry in between neither re-arms nor resets the fold: Esc gives the folded pill back.
+                    Need(FoldedFound(model(), WindowText.Candidates(1)), "StageEnding: after Esc the island is " + Shown(model()) + ", not the folded found code.");
+                }
+                else if (phase == "StageSuccess")
+                {
+                    runKey = s.Live.Snapshot?.RunKey;
+                    Need(q.Press(IslandKeys.OpenId, now, true) && q.View is { Kind: QuickKind.Ref }, "StageSuccess: F1 opened " + q.View?.Kind + ", not the REF.");
+                    foreach (var key in new[] { Key.D2, Key.D9, Key.D1 }) q.Press(Id(F(key)), now, true);
+                    DraftStays("StageSuccess, REF typed");
+                    Need(q.Press(Id(IslandKeys.Enter), now, true) && q.View is null && !s.Live.Ref.IsOpen, "StageSuccess: Enter did not accept the REF and close.");
+                    Need(s.Live.RunFacts(runKey).RefSeed == "291291", "StageSuccess: the run's REF seed is " + s.Live.RunFacts(runKey).RefSeed + ".");
+                    Need(s.Live.Snapshot is { Entry: false, KnownCode: OwnerCode }, "StageSuccess: the REF did not find 291291's code: " + s.Live.Snapshot?.KnownCode + ".");
+                    Need(drafts.Find(runKey) == Typed, "StageSuccess: the accepted REF deleted the run's draft ('" + drafts.Find(runKey) + "').");
+                    // The REF's code is the folded one: it stays folded (no chip for a known code).
+                    Need(FoldedFound(model(), null), "StageSuccess: after the REF the island is " + Shown(model()) + ", not the folded known code.");
+                    // F1 again, 45 s later on the end screen (the lobby loads 3.6 s after it, inside QuickRules.Idle): the REF field
+                    // opens once more and is still open when the lobby loads, so only the field's closing can end the mode.
+                    Need(q.Press(IslandKeys.OpenId, now.AddSeconds(45), true) && q.View is { Kind: QuickKind.Ref } && s.Live.Ref.IsOpen, "StageSuccess: F1 did not open the REF again.");
+                }
+                else if (phase == "Lobby")
+                {
+                    // The window closed the field with the end screen: the mode is over, F1 stays for the last trial's REF.
+                    Need(!s.Live.Ref.IsOpen, "Lobby: the window kept the REF field open.");
+                    Need(q.View is null, "Lobby: the REF mode is still open (" + q.View?.Kind + ") with its field closed.");
+                    Need(q.OpenKeyHeld, "Lobby: F1 is not held for the last trial's REF.");
+                    Need(q.Press(IslandKeys.OpenId, now, true) && q.View is { Kind: QuickKind.Ref } && s.Live.Ref.IsOpen && s.Live.Code.RunKey == runKey,
+                        "Lobby: F1 again did not open the last trial's REF (mode " + q.View?.Kind + ", field open " + s.Live.Ref.IsOpen + ", run " + s.Live.Code.RunKey + ").");
+                    lobby = true;
+                }
+            });
+            Need(lobby, "the lobby line was not fed.");
+            // Until F1 each end phase showed the found code, folded, with the draft.
+            foreach (var phase in new[] { "StageEnding", "StageSuccess" })
+                Need(FoldedFound(seen[phase].Model, WindowText.Candidates(1)) && seen[phase].Snap is { Draft: Typed, Candidates.Count: 1 },
+                    phase + ": before F1 the island is " + Shown(seen[phase].Model) + ".");
+        }),
+        ("open-key-only-when-eligible", s =>
+        {
+            var cycle = PreviewData.Cycle(Clock.Started);
+            bool Holds(TrialState run, bool shown, out FakeHotkeys fake)
+            {
+                ShowTrial(s, run, PreviewData.CreateStore());
+                fake = new FakeHotkeys();
+                var q = new QuickEntry(fake, s.Live);
+                q.Update(shown, run, null, t0);
+                var held = fake.Held.ContainsKey(IslandKeys.OpenId);
+                if (held) Need(fake.Calls.Count == 1 && fake.Calls[0] == (IslandKeys.OpenId, 0x4000u, IslandKeys.OpenKey, true), "F1 was registered as " + string.Join(";", fake.Calls) + ".");
+                q.ReleaseAll();
+                Need(fake.Held.Count == 0, "ReleaseAll left " + Held(fake) + ".");
+                return held;
+            }
+            Need(Holds(Seedless(10), true, out _), "a seedless Murder entry did not hold F1.");
+            Need(!Holds(cycle[2], true, out _), "a known Murder code (978978) held F1.");
+            Need(!Holds(cycle[6], true, out _), "a Beguile run held F1.");
+            Need(!Holds(cycle[8], true, out _), "a Win the Truth run held F1.");
+            Need(!Holds(Seedless(10), false, out _), "F1 was held while the island was not shown.");
+            Need(!Holds(TrialState.Inactive, true, out _), "F1 was held with no run and no last trial.");
+        }),
+        ("mode-keys-per-format", s =>
+        {
+            foreach (var (name, run) in new[] { ("RES_MT01", Seedless(10)), ("CHJ_MT02", Seedless(14)), ("TSR_MT01", Seedless(19)), ("NEW_MT01", Free()) })
+            {
+                var (q, fake) = Start(s, run);
+                Need(q.Press(IslandKeys.OpenId, t0, true), name + ": F1 was not taken.");
+                WantHeld(fake, ModeIds(QuickKind.Code, name), name);
+                Need(q.Press(IslandKeys.OpenId, t0, true), name + ": the second F1 was not taken.");
+                WantHeld(fake, new[] { IslandKeys.OpenId }, name + " closed");
+            }
+            var (rq, rfake, _) = StartRef(s);
+            Need(rq.Press(IslandKeys.OpenId, t0, true), "REF: F1 was not taken.");
+            WantHeld(rfake, ModeIds(QuickKind.Ref, "RES_MT01"), "REF");
+            rq.Press(IslandKeys.OpenId, t0, true);
+            WantHeld(rfake, new[] { IslandKeys.OpenId }, "REF closed");
+        }),
+        ("keys-reach-section", s =>
+        {
+            var store = Murder();
+            var (q, fake) = Start(s, Seedless(10), store);
+            q.Press(IslandKeys.OpenId, t0, true);
+            Need(q.Press(Id(F(Key.D6)), t0, true) && q.Press(Id(F(Key.D2)), t0, true), "a mode key was not taken.");
+            Need(s.Live.Code.Input?.Draft == "62_", "the section's draft is " + s.Live.Code.Input?.Draft + ".");
+            var snap = s.Live.Snapshot ?? throw new InvalidOperationException("no snapshot.");
+            Need(snap.Draft == "62_" && ReferenceEquals(snap.Candidates, s.Live.Code.Candidates) && snap.Candidates is { Count: 2 }, "the snapshot " + snap + " is not the section's 62_ with two candidates.");
+            var model = ModelOf(s, store, q, Seedless(10));
+            Need(model.Kind == IslandKind.Entry && model.Tiles!.Select(x => x.Text).SequenceEqual(new[] { "6", "2", "·" }) && model.Rows!.Count == 2 && model.Chip == WindowText.Candidates(2),
+                "the island is " + model.Kind + " with tiles " + string.Join("", model.Tiles?.Select(x => x.Text) ?? Array.Empty<string>()) + " and " + model.Rows?.Count + " rows.");
+        }),
+        ("enter-saves-and-closes", s =>
+        {
+            var store = Murder();
+            var (q, fake) = Start(s, Seedless(10), store);
+            var saved = new List<AnswerEntry>();
+            s.Live.CodeSaved += saved.Add;
+            q.Press(IslandKeys.OpenId, t0, true);
+            foreach (var key in new[] { Key.D6, Key.D2, Key.D5, Key.Enter }) q.Press(Id(F(key)), t0, true);
+            Need(saved.Count == 1 && saved[0].IsSeedless && saved[0].Code == "625", "CodeSaved raised " + saved.Count + " times.");
+            Need(store.Own.Find(saved[0]) is { Code: "625" }, "the seedless 625 is not in Own.");
+            Need(q.View is null && NoModeKeys(fake), "the mode is still open or holds keys: " + Held(fake) + ".");
+            q.Update(true, Seedless(10), null, t0);
+            Need(fake.Held.Count == 0, "F1 is still held with the code saved: " + Held(fake) + ".");
+        }),
+        ("enter-incomplete-stays-open", s =>
+        {
+            var store = Murder();
+            var (q, fake) = Start(s, Seedless(10), store);
+            var saved = new List<AnswerEntry>();
+            var before = store.Own.Count;
+            s.Live.CodeSaved += saved.Add;
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.Press(Id(F(Key.D6)), t0, true);
+            q.Press(Id(IslandKeys.Enter), t0, true);
+            Need(q.View is not null && saved.Count == 0 && store.Own.Count == before, "the mode closed or something was saved.");
+        }),
+        ("esc-closes-keeps-draft", s =>
+        {
+            var (q, fake) = Start(s, Seedless(10));
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.Press(Id(F(Key.D6)), t0, true);
+            q.Press(Id(F(Key.D2)), t0, true);
+            q.Press(Id(IslandKeys.Escape), t0, true);
+            Need(q.View is null && NoModeKeys(fake) && s.Live.Code.Input?.Draft == "62_", "after Esc the mode is " + (q.View is null ? "closed" : "open") + ", the draft " + s.Live.Code.Input?.Draft + ", held " + Held(fake) + ".");
+        }),
+        // Review Focus 1.
+        ("idle-closes-after-8s", s =>
+        {
+            var run = Seedless(10);
+            var (q, fake) = Start(s, run);
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.Press(Id(F(Key.D6)), t0.AddSeconds(5), true);
+            q.Update(true, run, null, t0.AddSeconds(12.9));
+            Need(q.View is not null, "the mode closed 7.9 s after the last key.");
+            q.Update(true, run, null, t0.AddSeconds(13));
+            Need(q.View is null && NoModeKeys(fake), "the mode is still open 8 s after the last key: held " + Held(fake) + ".");
+        }),
+        ("leave-game-releases-all", s =>
+        {
+            var run = Seedless(10);
+            var (q, fake) = Start(s, run);
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.Update(false, run, null, t0);
+            Need(fake.Held.Count == 0 && q.View is null && !q.OpenKeyHeld, "keys are still held after the game left the front: " + Held(fake) + ".");
+        }),
+        ("island-off-releases-all", s =>
+        {
+            var (q, fake) = Start(s, Seedless(10));
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.ReleaseAll();
+            Need(fake.Held.Count == 0 && q.View is null, "keys are still held after ReleaseAll: " + Held(fake) + ".");
+        }),
+        ("run-change-closes", s =>
+        {
+            var a = Seedless(10);
+            var b = a with { RunStart = Clock.Started.AddMinutes(5), StartedAt = Clock.Started.AddMinutes(5) };
+            var (q, fake) = Start(s, a);
+            q.Press(IslandKeys.OpenId, t0, true);
+            ShowTrial(s, b, Murder());
+            q.Update(true, b, null, t0);
+            Need(q.View is null && NoModeKeys(fake), "run B left the mode open: held " + Held(fake) + ".");
+            Need(fake.Held.ContainsKey(IslandKeys.OpenId) && fake.Calls.Count(c => c.Id == IslandKeys.OpenId && c.Ok) == 2, "F1 was not held again for run B.");
+        }),
+        // Review Focus 5.
+        ("taken-keys-open-with-rest", s =>
+        {
+            var store = Murder();
+            var (q, fake) = Start(s, Seedless(10), store, 0x36);
+            q.Press(IslandKeys.OpenId, t0, true);
+            Need(q.View is { KeysTaken: true }, "the view does not say keys are taken.");
+            WantHeld(fake, ModeIds(QuickKind.Code, "RES_MT01").Where(i => i != Id(0x36)), "taken 6");
+            var model = ModelOf(s, store, q, Seedless(10));
+            Need(model.Notice == WindowText.QuickKeysTaken && !model.NoticeIsError, "the notice is '" + model.Notice + "'.");
+            Need(q.Press(Id(F(Key.D2)), t0, true) && s.Live.Code.Input?.Draft == "2__", "2 did not reach the section: " + s.Live.Code.Input?.Draft + ".");
+        }),
+        ("taken-open-key-tried-once", s =>
+        {
+            var a = Seedless(10);
+            var (q, fake) = Start(s, a, null, 0x70);
+            q.Update(true, a, null, t0);
+            q.Update(true, a, null, t0);
+            Need(fake.Calls.Count(c => c.Key == 0x70) == 1 && !q.OpenKeyHeld, "F1 was tried " + fake.Calls.Count(c => c.Key == 0x70) + " times in one context.");
+            var b = a with { RunStart = Clock.Started.AddMinutes(5), StartedAt = Clock.Started.AddMinutes(5) };
+            ShowTrial(s, b, Murder());
+            q.Update(true, b, null, t0);
+            q.Update(true, b, null, t0);
+            Need(fake.Calls.Count(c => c.Key == 0x70) == 2, "F1 was tried " + fake.Calls.Count(c => c.Key == 0x70) + " times over two contexts, not 2.");
+        }),
+        // Review Focus 2.
+        ("ref-from-lobby", s =>
+        {
+            var (q, fake, last) = StartRef(s);
+            s.Live.Ref.FocusTo = _ => throw new InvalidOperationException("the REF field moved the focus.");
+            q.Press(IslandKeys.OpenId, t0, true);
+            Need(s.Live.Ref.IsOpen && s.Live.Code.Input is not null, "the last trial view or its field did not open.");
+            WantHeld(fake, ModeIds(QuickKind.Ref, "RES_MT01"), "REF keys");
+            q.Press(Id(F(Key.D7)), t0, true);
+            q.Press(Id(IslandKeys.Enter), t0, true);
+            Need(s.Live.RunFacts(last.State.RunKey).RefSeed == "7007" && s.Live.Code.Snapshot?.Seed == "7007", "the seed is '" + s.Live.Code.Snapshot?.Seed + "', not 7007.");
+            Need(q.View is null && NoModeKeys(fake), "the mode is still open or holds keys: " + Held(fake) + ".");
+        }),
+        ("ref-invalid-stays-open", s =>
+        {
+            var (q, fake, last) = StartRef(s);
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.Press(Id(F(Key.D0)), t0, true);
+            q.Press(Id(IslandKeys.Enter), t0, true);
+            Need(s.Live.Ref.IsOpen && s.Live.Ref.ShowsInvalid && q.View is { RefInvalid: true, RefText: "0" }, "the field is not open with the red line.");
+            var model = ModelOf(s, Murder(), q, TrialState.Inactive, last);
+            Need(model.Kind == IslandKind.RefEntry && model.Notice == WindowText.RefInvalid && model.NoticeIsError, "the island is " + model.Kind + " with notice '" + model.Notice + "'.");
+            q.Press(Id(IslandKeys.Escape), t0, true);
+            Need(q.View is null && !s.Live.Ref.IsOpen && s.Live.Code.Input is not null && NoModeKeys(fake), "Esc left the mode or the field open, or closed the last trial view.");
+        }),
+        ("quick-never-focuses", s =>
+        {
+            var run = Free();
+            var (q, fake) = Start(s, run);
+            s.Live.Code.FocusTo = _ => throw new InvalidOperationException("the code section moved the focus.");
+            s.Live.Ref.FocusTo = _ => throw new InvalidOperationException("the REF field moved the focus.");
+            var saved = new List<AnswerEntry>();
+            s.Live.CodeSaved += saved.Add;
+            q.Press(IslandKeys.OpenId, t0, true);
+            foreach (var key in new[] { Key.A, Key.B, Key.Space, Key.D1, Key.Back }) Need(q.Press(Id(F(key)), t0, true), key + " was not taken.");
+            Need(s.Live.Code.Input?.Draft == "AB ", "the box holds '" + s.Live.Code.Input?.Draft + "', not 'AB '.");
+            q.Press(Id(IslandKeys.Enter), t0, true);
+            Need(saved.Count == 1 && saved[0].Code == FreeTextCode.Normalize("AB "), "Enter saved " + string.Join(",", saved.Select(e => e.Code)) + ".");
+        }),
+        ("quick-takes-no-modifiers", s =>
+        {
+            var (q, fake) = Start(s, Seedless(10));
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.Press(IslandKeys.OpenId, t0, true);
+            var (rq, rfake, _) = StartRef(s);
+            rq.Press(IslandKeys.OpenId, t0, true);
+            foreach (var call in fake.Calls.Concat(rfake.Calls))
+                Need(call.Modifiers == 0x4000, "key " + call.Key.ToString("X") + " was registered with modifiers " + call.Modifiers.ToString("X") + ".");
+            Need(fake.Calls.Count > 3 && rfake.Calls.Count > 3, "no mode keys were registered.");
+        }),
+        // Final fix wave: a REF field can be opened by F1 again and again, with the last trial view already open (Task 4 review I1).
+        ("ref-reopens-after-esc", s =>
+        {
+            var (q, fake, _) = StartRef(s);
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.Press(Id(IslandKeys.Escape), t0, true);
+            Need(q.View is null && !s.Live.Ref.IsOpen, "Esc left the mode or the field open.");
+            Need(q.Press(IslandKeys.OpenId, t0, true) && s.Live.Ref.IsOpen && q.View is not null, "the second F1 did not reopen the REF field.");
+            WantHeld(fake, ModeIds(QuickKind.Ref, "RES_MT01"), "second F1");
+        }),
+        ("ref-reopens-after-accept", s =>
+        {
+            var (q, fake, last) = StartRef(s);
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.Press(Id(F(Key.D7)), t0, true);
+            q.Press(Id(IslandKeys.Enter), t0, true);
+            Need(s.Live.RunFacts(last.State.RunKey).RefSeed == "7007" && q.View is null, "the first REF was not accepted.");
+            Need(q.Press(IslandKeys.OpenId, t0, true) && s.Live.Ref.IsOpen, "F1 did not reopen the REF field after an accepted REF.");
+            q.Press(Id(F(Key.D8)), t0, true);
+            q.Press(Id(IslandKeys.Enter), t0, true);
+            Need(s.Live.RunFacts(last.State.RunKey).RefSeed == "8008", "the second REF gave " + s.Live.RunFacts(last.State.RunKey).RefSeed + ".");
+        }),
+        ("ref-with-view-open", s =>
+        {
+            var (q, fake, _) = StartRef(s);
+            Click(s, WindowText.ShowLastTrial);
+            Need(s.Live.Code.Input is not null, "the last trial view did not open.");
+            Need(q.Press(IslandKeys.OpenId, t0, true) && s.Live.Ref.IsOpen && q.View is not null, "F1 did nothing with the last trial view open.");
+            WantHeld(fake, ModeIds(QuickKind.Ref, "RES_MT01"), "view open");
+        }),
+        // Final review I1, driven through the host's own rules (IslandPresence, no window): the log says the game is closed and an
+        // Unreal window is in front: no key (Ctrl+Shift+H included) is held, nothing is shown.
+        ("closed-scene-holds-nothing", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            foreach (var (scene, want) in new[] { (GameScene.Closed, false), (GameScene.Lobby, true) })
+            {
+                var (presence, fake) = PresenceOf(s);
+                var (front, present, shown) = presence.Update(OverlayVisibility.GameWindowClass, scene, run, null, t0);
+                Need((front, present, shown) == (want, want, want), scene + ": the presence says " + (front, present, shown) + ".");
+                Need(fake.Held.ContainsKey(IslandKeys.HideId) == want && fake.Held.ContainsKey(IslandKeys.OpenId) == want && fake.Held.Count == (want ? 2 : 0), scene + ": held [" + Held(fake) + "].");
+                presence.ReleaseAll();
+            }
+        }),
+        // Until the log is found and read to its end the game counts as closed.
+        ("log-not-read-is-closed", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            foreach (var (found, caughtUp, want) in new[] { (false, true, false), (true, false, false), (true, true, true) })
+            {
+                var (presence, fake) = PresenceOf(s);
+                presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby.ForIsland(found, caughtUp), run, null, t0);
+                Need(fake.Held.ContainsKey(IslandKeys.HideId) == want, "found " + found + ", caught up " + caughtUp + ": held [" + Held(fake) + "].");
+                presence.ReleaseAll();
+            }
+        }),
+        // Final re-review m2: every key, the hide key too, is dropped in the gap after the game lost the front.
+        ("hotkey-gap-drops-hide-key-too", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var (presence, fake) = PresenceOf(s);
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            Need(presence.Press(IslandKeys.HideId, t0, "Notepad", GameScene.Lobby) == PressResult.Dropped && !presence.UserHidden && fake.Held.Count == 0,
+                "Ctrl+Shift+H in the gap was " + presence.UserHidden + ", held [" + Held(fake) + "].");
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            Need(presence.Press(IslandKeys.HideId, t0, OverlayVisibility.GameWindowClass, GameScene.Lobby) == PressResult.Handled && presence.UserHidden, "Ctrl+Shift+H with the game in front did not hide.");
+            Need(presence.Press(IslandKeys.HideId, t0, OverlayVisibility.GameWindowClass, GameScene.Closed) == PressResult.Dropped && presence.UserHidden, "a hide key with the scene closed was taken.");
+        }),
+        ("decoder-with-pick-has-no-quick-entry", s =>
+        {
+            foreach (var (run, want) in new[] { (Seedless(14), true), (Seedless(13), false), (Seedless(16), false) })
+            {
+                ShowTrial(s, run, Murder());
+                var fake = new FakeHotkeys();
+                var q = new QuickEntry(fake, s.Live);
+                q.Update(true, run, null, t0);
+                Need(fake.Held.ContainsKey(IslandKeys.OpenId) == want, run.TrialId + ": F1 held " + !want + ", expected " + want + ".");
+            }
+        }),
+        // Task 4 review m1: a press that arrives after the game left the front is dropped, not typed into the draft.
+        ("hotkey-after-game-left-is-dropped", s =>
+        {
+            var (q, fake) = Start(s, Seedless(10));
+            q.Press(IslandKeys.OpenId, t0, true);
+            q.Press(Id(F(Key.D6)), t0, true);
+            Need(!q.Press(Id(F(Key.D2)), t0, gameInFront: false), "a key after the game left the front was taken.");
+            Need(s.Live.Code.Input?.Draft == "6__" && fake.Held.Count == 0 && q.View is null, "the draft is " + s.Live.Code.Input?.Draft + ", held [" + Held(fake) + "].");
+        }),
+        // Task 4 review m2: a Code mode closes an open REF field of the window first, so the keys reach the code.
+        ("code-mode-closes-open-ref-field", s =>
+        {
+            var (q, fake) = Start(s, Seedless(10));
+            Click(s, WindowText.RefPrompt);
+            Need(s.Live.Ref.IsOpen, "the REF field did not open.");
+            q.Press(IslandKeys.OpenId, t0, true);
+            Need(!s.Live.Ref.IsOpen, "opening Code mode left the REF field open.");
+            q.Press(Id(F(Key.D6)), t0, true);
+            Need(s.Live.Code.Input?.Draft == "6__", "the key did not reach the code: " + s.Live.Code.Input?.Draft + ".");
+        }),
+        // Live fix 4: the found code is lost at the run end. A complete Decoder code typed through quick entry stays in the run's
+        // draft and keeps narrowing the candidates through the end phases, until the run is left.
+        ("draft-survives-the-run-end", s =>
+        {
+            // The owner's run of 2026-12-19 (OPP.log, CHJ_MT02, seedless, one player), line by line through the parser and the state.
+            string[] lines =
+            {
+                "[2026.12.19-15.36.47:331][963]RB:  Variator Active: EasyMode",
+                "[2026.12.19-15.36.47:334][963]RB:  GameStageInfo changed. Program ID: programCoreCH, Trial ID: CHJ_MT02, Program difficulty: Easy, Stage: CourthouseJudicial, Mission: CHJ_MT02, Seed: 0, EffectiveNumberOfPlayers: 1",
+                "[2026.12.19-15.36.47:741][976]RB:  Variator Active: LargeGiftsSecondaryObj",
+                "[2026.12.19-15.38.00:665][873]RB:  GamePhase changed to WaitingForClientsPopulate from Populating.",
+                "[2026.12.19-15.38.12:748][316]RB:  GamePhase changed to StageReady from WaitingForClientsPopulate.",
+                "[2026.12.19-15.38.12:748][316]RB:  StageReady. Trial ID: CHJ_MT02, Stage: CourthouseJudicial, Mission: CHJ_MT02, Seed: 0, ENbPlayer: 1",
+                "[2026.12.19-15.38.20:083][187]RB:  GamePhase changed to StageStarted from StageReady.",
+            };
+            string[] end =
+            {
+                "[2026.12.19-15.40.03:709][ 73]RB:  GamePhase changed to StageEnding from StageStarted.",
+                "[2026.12.19-15.40.12:518][119]RB:  GamePhase changed to StageSuccess from StageEnding.",
+                "[2026.12.19-15.40.38:086][696]RB:  GamePhase changed to ReturnToLobby from StageSuccess.",
+            };
+            var state = TrialState.Inactive.Apply(new MapLoadEvent(null, MapKind.Trial));
+            var store = PreviewData.CreateStore();
+            DateTime At(string line) => LogParser.Parse(line)!.Time!.Value;
+            void Tick(DateTime now)
+            {
+                s.Live.Render(LiveScreen.For(true, true, GameScene.TrialLoading, state), state, PreviewData.Network, now);
+            }
+            foreach (var line in lines)
+            {
+                state = state.Apply(LogParser.Parse(line)!);
+                if (state.Active) { s.Live.Bind(store); Tick(At(line)); }
+            }
+            Need(state.Active && state.RunKey is not null, "the run did not start: " + state);
+            var fake = new FakeHotkeys();
+            var q = new QuickEntry(fake, s.Live);
+            var play = At(lines[^1]).AddSeconds(5);
+            Tick(play);
+            q.Update(true, state, null, play);
+            q.Press(IslandKeys.OpenId, play, true);
+            foreach (var digit in "058946812295294") q.Press(Id(F(Key.D0 + (digit - '0'))), play, true);
+            var before = s.Live.Snapshot ?? throw new InvalidOperationException("no snapshot while typing.");
+            Need(before.Draft is not null && before.Candidates is { Count: < 50 }, "typing narrowed nothing: '" + before.Draft + "', " + before.Candidates?.Count + ".");
+            // The window leaves the trial view and comes back (a scene between: the log blinked, a map line), same run.
+            s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive), null, null, play.AddSeconds(1));
+            Tick(play.AddSeconds(2));
+            var back = s.Live.Snapshot;
+            Need(back is not null && back.Draft == before.Draft && back.Candidates?.Count == before.Candidates?.Count,
+                "after leaving and re-showing the run the draft is '" + back?.Draft + "' with " + back?.Candidates?.Count + " candidates, was '" + before.Draft + "' with " + before.Candidates?.Count + ".");
+            foreach (var line in end)
+            {
+                state = state.Apply(LogParser.Parse(line)!);
+                for (var tick = 0; tick < 4; tick++)
+                {
+                    var now = At(line).AddSeconds(tick * 0.25);
+                    Tick(now);
+                    q.Update(true, state, null, now);
+                }
+                var after = s.Live.Snapshot;
+                Need(after is not null && after.Draft == before.Draft && after.Candidates?.Count == before.Candidates?.Count,
+                    "after '" + line[^40..] + "' the draft is '" + after?.Draft + "' with " + after?.Candidates?.Count + " candidates, was '" + before.Draft + "' with " + before.Candidates?.Count + ".");
+            }
+        }),
+        // Live fix 4, variant: the code was saved from quick entry (Enter), then the table changes under the Known run (a codes sync).
+        ("saved-run-survives-a-table-change", s =>
+        {
+            var run = Seedless(14) with { Players = 1 };
+            var store = PreviewData.CreateStore();
+            ShowTrial(s, run, store);
+            var fake = new FakeHotkeys();
+            var q = new QuickEntry(fake, s.Live);
+            q.Update(true, run, null, t0);
+            q.Press(IslandKeys.OpenId, t0, true);
+            foreach (var digit in "058946812295294") q.Press(Id(F(Key.D0 + (digit - '0'))), t0, true);
+            q.Press(Id(IslandKeys.Enter), t0, true);
+            Need(s.Live.Snapshot is { Entry: false, KnownCode: not null }, "the code was not saved: " + s.Live.Snapshot + ".");
+            store.SetCommunity(PreviewData.Community());
+            for (var tick = 0; tick < 3; tick++)
+            {
+                s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, run), run, PreviewData.Network, t0.AddSeconds(tick));
+                q.Update(true, run, null, t0.AddSeconds(tick));
+            }
+            Need(s.Live.Snapshot is { Entry: false, KnownCode: not null }, "after a table change the saved run is " + s.Live.Snapshot + ".");
+        }),
+        // Live fix 2: the Found card folds after ExpandFor, stays folded for the same code (saving it too), and the fold carries the code.
+        ("found-card-folds-after-8s", s =>
+        {
+            var store = Murder();
+            var run = Seedless(10);
+            ShowTrial(s, run, store);
+            var timers = new IslandTimers();
+            IslandModel At(double seconds) => IslandModels.Build(s.Live, store, timers, null, run, PreviewData.Network, null, t0.AddSeconds(seconds), false)!;
+            foreach (var key in new[] { Key.D6, Key.D2, Key.D5 }) s.Live.HandleQuickKey(key);
+            Need(At(0).Kind == IslandKind.Found && At(7.9).Kind == IslandKind.Found, "the found card did not show for 8 s.");
+            var folded = At(8);
+            Need(folded.Kind == IslandKind.Compact && folded.CodeText == IslandTiles.Line("RES_MT01", "625").Text && folded.Chip == WindowText.Candidates(1), "at 8 s the island is " + folded.Kind + " '" + folded.CodeText + "' chip '" + folded.Chip + "'.");
+            s.Live.HandleQuickKey(Key.Enter);
+            Need(s.Live.Snapshot is { Entry: false, KnownCode: "625" }, "the code was not saved.");
+            var saved = At(9);
+            Need(saved.Kind == IslandKind.Compact && saved.CodeText == folded.CodeText && saved.Chip is null, "saving the same code expanded again or lost the line: " + saved.Kind + " chip '" + saved.Chip + "'.");
+        }),
+        // Wave minor 1: the expand clock of a content starts when the island first draws it. Found while the island is hidden (the
+        // game behind the window, Ctrl+Shift+H), the card still shows expanded for the full ExpandFor once the island is back.
+        ("fold-clock-waits-while-hidden", s =>
+        {
+            var store = Murder();
+            var run = Seedless(10);
+            ShowTrial(s, run, store);
+            var timers = new IslandTimers();
+            IslandModel? At(bool shown, double seconds) => IslandModels.Drawn(shown, s.Live, store, timers, null, run, PreviewData.Network, null, t0.AddSeconds(seconds), false);
+            foreach (var key in new[] { Key.D6, Key.D2, Key.D5 }) s.Live.HandleQuickKey(key);
+            Need(At(false, 0) is null && At(false, 5) is null, "the hidden island drew a model.");
+            Need(At(true, 10) is { Kind: IslandKind.Found } && At(true, 17.9) is { Kind: IslandKind.Found },
+                "shown 10 s after the code was found, the island is " + At(true, 10)?.Kind + ", not the expanded card for 8 s.");
+            Need(At(true, 18) is { Kind: IslandKind.Compact }, "8 s after it first showed the card did not fold.");
+        }),
+        // M3 (Task 3 review): an id maps to one key; another key for a held id is refused, never reported as held.
+        ("held-id-other-key-refused", s =>
+        {
+            var fake = new FakeHotkeys();
+            Need(fake.Register(5, 0x4000, 0x36) && fake.Register(5, 0x4000, 0x36), "the same key under a held id was refused.");
+            Need(!fake.Register(5, 0x4000, 0x37) && fake.Held[5] == 0x36, "another key under a held id was reported as held.");
+            fake.Unregister(5);
+            Need(fake.Register(5, 0x4000, 0x37) && fake.Held[5] == 0x37, "a released id could not take another key.");
+        }),
+        // M1 (Task 3 review): a trial end draws the island once, with the new state; the old wiring drew the stale state first.
+        ("redraw-once-on-trial-end", s =>
+        {
+            var models = TrialEndDraws(s, gated: true);
+            Need(models.Count == 1 && models[0] is { Kind: IslandKind.Lobby }, "the trial end drew " + models.Count + " times: " + string.Join(", ", models.Select(m => m?.Kind.ToString() ?? "none")) + ".");
+        }),
+        ("redraw-direct-wiring-draws-stale", s =>
+        {
+            var models = TrialEndDraws(s, gated: false);
+            Need(models.Count == 2 && models[0] is { Kind: not IslandKind.Lobby }, "the control did not reproduce the stale draw: " + string.Join(", ", models.Select(m => m?.Kind.ToString() ?? "none")) + ".");
+        }),
+    };
+    var bad = 0;
+    foreach (var (name, check) in checks)
+    {
+        Art.LocalesFolder = localesFolder;
+        UiLanguage.Use(Locales.Turkish);
+        var shell = new ShellView();
+        Art.Apply(shell.Resources);
+        try
+        {
+            check(shell);
+            Console.WriteLine("QUICK-CHECK ok " + name);
+        }
+        catch (Exception e)
+        {
+            bad++;
+            Console.WriteLine("QUICK-CHECK BAD " + name + " " + e.Message);
+        }
+    }
+    return bad;
+}
+
+// A caret on a filled card must not hide the typed digit (owner, live test 2026-12-19: the Decoder card showed only "|").
+// Prints "CARET-CHECK ok|BAD <name>"; returns the number of BAD lines.
+static int CaretChecks(string localesFolder)
+{
+    var bad = 0;
+    Art.LocalesFolder = localesFolder;
+    UiLanguage.Use(Locales.Turkish);
+    foreach (var look in new[] { CodeLook.Dark, CodeLook.Paper })
+    {
+        var name = "decoder-caret-keeps-the-digit-" + look;
+        try
+        {
+            var station = new DecoderStation("ShippingYard", true);
+            station.SetLook(look);
+            station.Show("Skull", new int?[] { 8, 2, 6 }, true, 0, false);
+            var host = new Grid { Width = 300, Height = 200 };
+            Art.Apply(host.Resources);
+            host.Children.Add(station);
+            IslandLayOut(host);
+            var inks = IslandVisuals(station).OfType<TextBlock>().Where(t => CodeRole.Of(t) == CodeRole.Ink && t.Text.Length == 1).Select(t => t.Text).ToList();
+            if (!inks.SequenceEqual(new[] { "8", "2", "6" })) throw new InvalidOperationException("the ink digits are [" + string.Join(",", inks) + "], expected 8, 2, 6 with the caret on the first card.");
+            Console.WriteLine("CARET-CHECK ok " + name);
+        }
+        catch (Exception e)
+        {
+            bad++;
+            Console.WriteLine("CARET-CHECK BAD " + name + " " + e.Message);
+        }
+    }
+    return bad;
+}
+
+// A language switch with the island showing leaves nothing stale: the pill built in Turkish and switched, and the same
+// state built in the target language from the start, must be the same PNG bytes.
+static void SwitchGatesIsland(string outDir, string localesFolder)
+{
+    var screen = IslandScreens()[0];
+    var gates = new (string Name, string Scene, string Language)[]
+    {
+        ("switch-island-candidates-ar", "candidates", "ar-SA"),
+        ("switch-island-found-ar", "found", "ar-SA"),
+        ("switch-island-lobby-de", "lobby", "de-DE"),
+        ("switch-island-entry-ar", "entry-taken", "ar-SA"),
+    };
+    foreach (var (name, scene, language) in gates)
+    {
+        var make = IslandScenes().First(x => x.Name == scene).Input;
+        Art.LocalesFolder = localesFolder;
+        UiLanguage.Use(Locales.Turkish);
+        var (host, pill, _, _) = BuildIsland(IslandModelOf(scene, make()), screen);
+        UiLanguage.Use(language);
+        pill.ApplyLanguage();
+        pill.Show(IslandModelOf(scene, make()), animate: false);
+        var switched = IslandBytes(host, screen.Scale);
+        File.WriteAllBytes(Path.Combine(outDir, name + ".png"), switched);
+
+        UiLanguage.Use(language);
+        var (direct, _, _, _) = BuildIsland(IslandModelOf(scene, make()), screen);
+        var reference = IslandBytes(direct, screen.Scale);
+        File.WriteAllBytes(Path.Combine(outDir, name + "-ref.png"), reference);
+        Console.WriteLine("SWITCH-GATE " + (switched.AsSpan().SequenceEqual(reference) ? "same" : "DIFF") + " " + name);
+    }
+    UiLanguage.Use(Locales.Turkish);
+}
+
 // --compare: one line per PNG (same, DIFF, missing = in A only, new = in B only), BGRA rows from fromRow down.
 // Exit 0 when nothing is DIFF or missing, else 1. Reads only; writes nothing.
 static int Compare(string dirA, string dirB, int fromRow)
@@ -2824,4 +6022,37 @@ static class CodeFormats
     // The lobby's store: the four rows plus the partial Win the Truth code of the strip.
     public static AnswerStore Store() =>
         new(Table().Put(new AnswerEntry("FPI_MT02", "808808", TruthPartial, "Normal", new DateTimeOffset(2026, 12, 7, 19, 0, 0, TimeSpan.Zero))), _ => null);
+}
+
+// The hotkey seam of the quick-entry checks: registers nothing system-wide. An id maps to one key (the production ledger's rule);
+// keys in <see cref="Taken"/> are "held by another app" and refuse.
+sealed class FakeHotkeys : IHotkeys
+{
+    public HashSet<uint> Taken { get; } = new();
+    public Dictionary<int, uint> Held { get; } = new();
+    public List<(int Id, uint Modifiers, uint Key, bool Ok)> Calls { get; } = new();
+    readonly HotkeyLedger ledger = new();
+
+    public bool Register(int id, uint modifiers, uint virtualKey)
+    {
+        var claim = ledger.Check(id, modifiers, virtualKey);
+        var ok = claim switch
+        {
+            HotkeyClaim.Held => true,
+            HotkeyClaim.Conflict => false,
+            _ => !Taken.Contains(virtualKey),
+        };
+        if (claim == HotkeyClaim.Free && ok)
+        {
+            ledger.Add(id, modifiers, virtualKey);
+            Held[id] = virtualKey;
+        }
+        Calls.Add((id, modifiers, virtualKey, ok));
+        return ok;
+    }
+
+    public void Unregister(int id)
+    {
+        if (ledger.Remove(id)) Held.Remove(id);
+    }
 }

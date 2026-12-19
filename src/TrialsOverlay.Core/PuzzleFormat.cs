@@ -35,6 +35,19 @@ public static class PuzzleCatalog
     /// <summary>True when the code area shows the no-code panel: a trial without a code, or one whose design is coming soon.</summary>
     public static bool ShowsPanel(PuzzleFormat format) => format is PuzzleFormat.None or PuzzleFormat.Soon;
 
+    /// <summary>
+    /// The code in the trial's canonical format, so spellings of one code (case, Broadcast pair order, Decoder part order)
+    /// agree; the code upper-cased when it does not parse in the trial's format.
+    /// </summary>
+    public static string Canonical(string trialId, string code) => For(trialId) switch
+    {
+        PuzzleFormat.Murder when MurderCode.TryParse(code, out var d) => MurderCode.Format(d),
+        PuzzleFormat.Broadcast when BroadcastCode.TryParse(code, out var p) => BroadcastCode.Format(p.OrderBy(x => x.Letter).ToArray()),
+        PuzzleFormat.Beguile when BeguileCode.TryParse(code, out var s) => BeguileCode.Format(s),
+        PuzzleFormat.Decoder when DecoderCode.For(trialId) is { } t && DecoderCode.TryParse(trialId, code, out var v) => DecoderCode.Format(t, v.Parts),
+        _ => code.ToUpperInvariant(),
+    };
+
     public static bool Parses(string trialId, string code) => For(trialId) switch
     {
         PuzzleFormat.Murder => MurderCode.TryParse(code, out _),

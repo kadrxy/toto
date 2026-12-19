@@ -22,6 +22,7 @@ public static class SettingsFile
             w.WriteNumber("design", (int)settings.Design);
             if (settings.Language is { } language) w.WriteString("language", language);
             w.WriteString("cursor", settings.Cursor == CursorChoice.System ? CursorSystem : CursorGame);
+            w.WriteBoolean("island", settings.Island);
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -47,7 +48,7 @@ public static class SettingsFile
         if (root.ValueKind != JsonValueKind.Object) return AppSettings.Default;
         if (!root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String || format.GetString() != FormatName) return AppSettings.Default;
         if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1) return AppSettings.Default;
-        return new AppSettings(ReadDesign(root), ReadLanguage(root), ReadCursor(root));
+        return new AppSettings(ReadDesign(root), ReadLanguage(root), ReadCursor(root), ReadIsland(root));
     }
 
     static DesignId ReadDesign(JsonElement root) =>
@@ -62,4 +63,8 @@ public static class SettingsFile
     static CursorChoice ReadCursor(JsonElement root) =>
         root.TryGetProperty("cursor", out var cursor) && cursor.ValueKind == JsonValueKind.String && cursor.GetString() == CursorSystem
             ? CursorChoice.System : CursorChoice.Game;
+
+    /// <summary>A JSON bool; anything else (missing, a string, a number, null) is off.</summary>
+    static bool ReadIsland(JsonElement root) =>
+        root.TryGetProperty("island", out var island) && island.ValueKind == JsonValueKind.True;
 }

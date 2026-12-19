@@ -11,7 +11,7 @@ export const USER_ALLOW = 'İzin ver';
 export const USER_REMOVE = 'İzni al';
 
 /** Bump whenever COMMANDS changes: health re-registers when the stored version differs. */
-export const COMMANDS_VERSION = '1.3.0-2';
+export const COMMANDS_VERSION = '1.3.0-3';
 
 // User install only (integration type 1); usable in guilds, the bot DM and private channels.
 const INSTALL = { integration_types: [1], contexts: [0, 1, 2] };
@@ -23,7 +23,7 @@ export const COMMANDS = [
   {
     type: 1,
     name: IZIN,
-    description: 'Trials Overlay erişim izni',
+    description: 'The Outlast Trials Overlay erişim izni',
     ...INSTALL,
     options: [
       { type: 1, name: SUB_ALLOW, description: 'Bir kişiye izin ver', options: [userOption, linkOption(false)] },

@@ -494,7 +494,7 @@ public class AnswerOverlayTests
     {
         var s = Store(AnswerTable.Empty.Put(E("A", "1001", "mine")).Put(E("C", "3003", "x")));
         s.SetCommunity(Community);
-        Assert.Null(s.Remove("A", "1001"));
+        Assert.Null(s.Remove(E("A", "1001", "mine")));
         Assert.Equal("c1", s.Table.Find("A", "1001")!.Code);
         Assert.Null(s.Clear());
         Assert.Equal(0, s.Own.Count);

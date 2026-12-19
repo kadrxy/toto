@@ -20,25 +20,37 @@ export function validKey(trial: unknown, seed: unknown): boolean {
   return n > 0 && n <= 999999 && n % 1001 === 0;
 }
 
-/** A withdraw body: exactly `{trial, seed}` with a valid key, or exactly `{all: true}`; anything else is null. */
-export type Withdrawal = { all: true } | { all: false; trial: string; seed: string };
+/** A code as a contribution carries it: 1..400 characters, trimmed, no control or format characters. */
+export function validCode(code: unknown): code is string {
+  if (typeof code !== 'string' || code.length < 1 || code.length > 400 || code !== code.trim()) return false;
+  // eslint-disable-next-line no-control-regex
+  return !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]|\p{Cf}/u.test(code);
+}
+
+/**
+ * A withdraw body: exactly `{trial, seed}` with a valid key, `{trial, seed: '', code}` for a seedless code (`code` is present
+ * exactly when `seed === ''`), or exactly `{all: true}`; anything else is null.
+ */
+export type Withdrawal = { all: true } | { all: false; trial: string; seed: string } | { all: false; trial: string; seed: ''; code: string };
 
 export function validWithdrawal(v: unknown): Withdrawal | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
   const keys = Object.keys(v).sort().join(',');
-  const { trial, seed, all } = v as Record<string, unknown>;
+  const { trial, seed, all, code } = v as Record<string, unknown>;
   if (keys === 'all') return all === true ? { all: true } : null;
   if (keys === 'seed,trial' && validKey(trial, seed)) return { all: false, trial: trial as string, seed: seed as string };
+  if (keys === 'code,seed,trial' && seed === '' && typeof trial === 'string' && TRIAL_RE.test(trial) && validCode(code)) {
+    return { all: false, trial, seed: '', code };
+  }
   return null;
 }
 
+/** A contribution: a valid key, or `seed === ''` (seedless) with the trial pattern, and a valid code. */
 export function validContribution(v: unknown): Contribution | null {
   if (typeof v !== 'object' || v === null) return null;
   const { trial, seed, code } = v as Record<string, unknown>;
-  if (typeof trial !== 'string' || typeof seed !== 'string' || typeof code !== 'string') return null;
-  if (!validKey(trial, seed)) return null;
-  if (code.length < 1 || code.length > 400 || code !== code.trim()) return null;
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]|\p{Cf}/u.test(code)) return null;
+  if (typeof trial !== 'string' || typeof seed !== 'string') return null;
+  if (seed === '' ? !TRIAL_RE.test(trial) : !validKey(trial, seed)) return null;
+  if (!validCode(code)) return null;
   return { trial, seed, code };
 }

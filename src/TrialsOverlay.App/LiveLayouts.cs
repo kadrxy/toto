@@ -61,15 +61,18 @@ public interface ILiveLayout
     /// <summary>
     /// Shows the trial view with this card (called again whenever a value changes, e.g. the time). With
     /// <paramref name="back"/> set (the last trial view), the tag <c>Son imtihan</c> and that <c>Geri</c> button sit
-    /// at the page's top-left in the design's style; with null they are left out.
+    /// at the page's top-left in the design's style; with null they are left out. With <paramref name="refEntry"/> set (a
+    /// seedless run that takes a REF number) the seed row shows it in place of the seed text (the seed's short label and the
+    /// candidates count stay, stepping aside while the field is open: <see cref="RefEntry.IsOpenOn"/>); with null the seed
+    /// row is as it was.
     /// </summary>
     /// <remarks>
-    /// The two buttons belong to the live view. Before it passes one, it has taken it out of its old parent and put
+    /// The two buttons and the REF entry belong to the live view. Before it passes one, it has taken it out of its old parent and put
     /// back its design 5 look, so a layout places it and may restyle it exactly as it may a code part's button
     /// (see <see cref="CodeParts"/>), but never changes its Content, IsEnabled, Visibility or Focusable (always off).
     /// A layout that no longer shows a button (null, or the other view) hides its own container for it.
     /// </remarks>
-    void ShowTrial(TrialCard card, string? logDifficulty, Button? back);
+    void ShowTrial(TrialCard card, string? logDifficulty, Button? back, FrameworkElement? refEntry);
 
     /// <summary>Shows neither a scene nor a trial.</summary>
     void ShowNothing();
@@ -153,9 +156,11 @@ public interface ICodeLayout
 public sealed class CodeParts
 {
     internal CodeParts(FrameworkElement header, TextBlock subtitle, FrameworkElement stamp, FrameworkElement source, TextBlock ownLine,
-        PlayerBadge badge, VoteRow votes, Button editButton, Button saveButton, Button clearButton, TextBlock errorLine, NoCodePanel noCode)
+        PlayerBadge badge, VoteRow votes, Button editButton, Button saveButton, Button clearButton, TextBlock errorLine, NoCodePanel noCode,
+        CandidateCard candidates)
     {
         NoCode = noCode;
+        Candidates = candidates;
         Header = header;
         Subtitle = subtitle;
         Stamp = stamp;
@@ -230,7 +235,7 @@ public sealed class CodeParts
     public Button EditButton { get; }
 
     /// <summary>
-    /// Kaydet; disabled until the code is complete. Visible in a seeded Entry only (never in the notepad). A layout may
+    /// Kaydet; disabled until the code is complete. Visible in a seeded Entry, and in a seedless one only while its code is complete. A layout may
     /// read its Visibility to set the Temizle spacing (CodeLayout5, 6 and 7 do), never change it.
     /// </summary>
     public Button SaveButton { get; }
@@ -240,6 +245,15 @@ public sealed class CodeParts
 
     /// <summary><c>Kaydedilemedi: …</c> in red. Visible in Entry, and only after a failed save until the input changes.</summary>
     public TextBlock ErrorLine { get; }
+
+    /// <summary>
+    /// The piece candidates card (<see cref="CandidateCard"/>, spec 2026-12-18-piece-candidates): visible only in the notepad
+    /// (no seed in the log) of a trial the archive narrows (<see cref="CodeCandidates.Supports"/>). A layout places it in the
+    /// column that holds Temizle, above it, and may set its <see cref="CandidateCard.Shape"/> (put back to
+    /// <see cref="CandidateShape.Column"/> before every Arrange) besides the placement and the Min/Max sizes; it takes its look
+    /// from <see cref="ILookable.SetLook"/>. A layout may read its Visibility to make room for it, never change it.
+    /// </summary>
+    public CandidateCard Candidates { get; }
 
     /// <summary>
     /// The no-code panel (<see cref="NoCodePanel"/>, 600 x 132): visible only for a trial without a code
@@ -252,7 +266,7 @@ public sealed class CodeParts
     /// <summary>The fixed parts (everything except Display, Input and NoCode; <see cref="OwnLine"/> and <see cref="Badge"/>
     /// live inside <see cref="Source"/>).</summary>
     public IEnumerable<FrameworkElement> Fixed =>
-        new FrameworkElement[] { Header, Subtitle, Stamp, Source, Votes, EditButton, SaveButton, ClearButton, ErrorLine };
+        new FrameworkElement[] { Header, Subtitle, Stamp, Source, Votes, EditButton, SaveButton, ClearButton, ErrorLine, Candidates };
 
     /// <summary>
     /// The Known row of a design that sets <see cref="Source"/>, <see cref="Votes"/> and <see cref="EditButton"/> side by

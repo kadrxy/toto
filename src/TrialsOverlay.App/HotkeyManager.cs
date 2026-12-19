@@ -1,40 +1,59 @@
 using System.Windows.Interop;
+using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
 
-/// <summary>Registers Ctrl+Shift+H with RegisterHotKey and reports presses through a callback.</summary>
-internal sealed class HotkeyManager : IDisposable
+/// <summary>
+/// Registers system-wide hotkeys with RegisterHotKey on one window and reports each press by its id. No key is registered by
+/// the constructor; <see cref="Dispose"/> releases every key still held and removes the hook.
+/// </summary>
+internal sealed class HotkeyManager : IHotkeys, IDisposable
 {
-    const int HotkeyId = 1;
-    const uint MOD_CONTROL = 0x2;
-    const uint MOD_SHIFT = 0x4;
-    const uint MOD_NOREPEAT = 0x4000;
-    const uint VK_H = 0x48;
     const int WM_HOTKEY = 0x0312;
 
     readonly IntPtr _hwnd;
-    readonly Action _onPressed;
+    readonly Action<int> _pressed;
     readonly HwndSource? _source;
+    readonly HotkeyLedger _held = new();
     bool _disposed;
 
-    public bool Registered { get; }
-
-    public HotkeyManager(IntPtr hwnd, Action onPressed)
+    public HotkeyManager(IntPtr hwnd, Action<int> pressed)
     {
         _hwnd = hwnd;
-        _onPressed = onPressed;
-        Registered = Native.RegisterHotKey(hwnd, HotkeyId, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_H);
-        if (!Registered) return;
+        _pressed = pressed;
         _source = HwndSource.FromHwnd(hwnd);
         _source?.AddHook(WndProc);
     }
 
+    /// <summary>The ids registered now.</summary>
+    public IReadOnlyCollection<int> Held => _held.Ids;
+
+    public bool Register(int id, uint modifiers, uint virtualKey)
+    {
+        if (_disposed) return false;
+        // An id maps to one key: the same key again is held; another key for a held id is refused, never reported as held.
+        switch (_held.Check(id, modifiers, virtualKey))
+        {
+            case HotkeyClaim.Held: return true;
+            case HotkeyClaim.Conflict: return false;
+        }
+        if (!Native.RegisterHotKey(_hwnd, id, modifiers, virtualKey)) return false;
+        _held.Add(id, modifiers, virtualKey);
+        return true;
+    }
+
+    public void Unregister(int id)
+    {
+        if (!_held.Remove(id)) return;
+        Native.UnregisterHotKey(_hwnd, id);
+    }
+
     IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+        if (msg == WM_HOTKEY && _held.Contains(wParam.ToInt32()))
         {
             handled = true;
-            _onPressed();
+            _pressed(wParam.ToInt32());
         }
         return IntPtr.Zero;
     }
@@ -42,8 +61,8 @@ internal sealed class HotkeyManager : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        foreach (var id in _held.Ids.ToList()) Unregister(id);
         _disposed = true;
         _source?.RemoveHook(WndProc);
-        if (Registered) Native.UnregisterHotKey(_hwnd, HotkeyId);
     }
 }

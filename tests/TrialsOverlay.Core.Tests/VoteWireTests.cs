@@ -69,6 +69,6 @@ public class VoteWireTests
     public void MayVote_OnlyARealSeed(string seed, bool expected)
     {
         Assert.Equal(expected, OnlineFlow.MayVote(seed));
-        Assert.Equal(expected, OnlineFlow.Contributes(new AnswerEntry("PF_Trial", seed, "A1", null, DateTimeOffset.UnixEpoch)));
+        Assert.Equal(expected || seed == "", OnlineFlow.Contributes(new AnswerEntry("RES_MT01", seed, "266", null, DateTimeOffset.UnixEpoch)));
     }
 }

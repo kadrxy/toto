@@ -24,6 +24,12 @@ public partial class CodeLayout6 : UserControl, ICodeLayout
     const double TruthEntryLeft = 8;    // the entry's 694 px column starts at x 418 of the window (truth-entry-d6)
     const double TruthEntryWidth = 694;
     const double BroadcastStampScale = 1.4; // in the saved broadcast panel's side column, before the panel's own scale
+    const double CardTop = 496;             // the bottom panel's place and height (the mockup)
+    const double CardHeight = 142;
+    const double CandidatesCardHeight = 182; // a seedless notepad's bottom panel holds the candidates card beside Temizle:
+                                             // it grows down from its place (a Decoder entry reaches 490), to 678 of 684
+    const double CandidatesWidth = 330;
+    const double CandidatesWithSaveWidth = 300; // 300 + 108 + 16 + 108 = 532, inside the 552 px column
 
     // Win the Truth's entry: Kaydet and Temizle on the switcher's line; the input with the error line under it. A long
     // floor label (PLANTAS SUPERIORES) widens the room grid past the column: the input then shrinks to fit, the error
@@ -141,8 +147,9 @@ public partial class CodeLayout6 : UserControl, ICodeLayout
 
         ButtonRow.Children.Clear();
         EntryColumn.Children.Remove(parts.ErrorLine);
-        // A notepad (no seed in the log) has no Kaydet: Temizle takes its place, without the gap between the two.
+        // A notepad (no seed in the log) shows Kaydet only once its code is complete: without it Temizle takes its place, with no gap.
         var saveShown = parts.SaveButton.Visibility == Visibility.Visible;
+        var cardShown = !known && parts.Candidates.Visibility == Visibility.Visible;
         if (code is TruthInput truthInput)
         {
             Put(switcherActions, parts.SaveButton);
@@ -156,12 +163,24 @@ public partial class CodeLayout6 : UserControl, ICodeLayout
         }
         else
         {
+            // A seedless notepad: the candidates card left of Temizle, its rows laid out side by side.
+            Put(ButtonRow, parts.Candidates);
             Put(ButtonRow, parts.SaveButton);
             Put(ButtonRow, parts.ClearButton);
-            parts.SaveButton.Width = 190;
-            parts.ClearButton.Width = 190;
-            parts.ClearButton.Margin = new Thickness(saveShown ? 16 : 0, 0, 0, 0);
+            parts.Candidates.Shape = CandidateShape.Row;
+            // With Kaydet beside it the card is narrower so the row (card, Kaydet, Temizle) fits the 552 px column.
+            parts.Candidates.Width = cardShown && saveShown ? CandidatesWithSaveWidth : CandidatesWidth;
+            parts.Candidates.VerticalAlignment = VerticalAlignment.Center;
+            // The card, Kaydet and Temizle share the bottom panel's row: with all three the buttons are narrower.
+            var buttonWidth = cardShown && saveShown ? 108 : 190;
+            parts.SaveButton.Width = buttonWidth;
+            parts.ClearButton.Width = buttonWidth;
+            parts.ClearButton.VerticalAlignment = VerticalAlignment.Center;
+            parts.ClearButton.Margin = new Thickness(saveShown || cardShown ? 16 : 0, 0, 0, 0);
         }
+        // Set on every Arrange: the bottom panel grows with the card and shrinks back without it.
+        BottomCard.Height = cardShown ? CandidatesCardHeight : CardHeight;
+        Canvas.SetTop(BottomCard, CardTop);
         parts.ErrorLine.Margin = new Thickness(0, truthEntry ? 10 : 8, 0, 0);
         parts.ErrorLine.TextAlignment = TextAlignment.Center;
         parts.ErrorLine.HorizontalAlignment = HorizontalAlignment.Center;
@@ -181,7 +200,8 @@ public partial class CodeLayout6 : UserControl, ICodeLayout
         // The stamp over the plate's right end, last so it sits on top.
         parts.Stamp.LayoutTransform = new ScaleTransform(128.0 / 116.0, 128.0 / 116.0);
         Canvas.SetLeft(parts.Stamp, 524);
-        Canvas.SetTop(parts.Stamp, 6);
+        // The Decoder known view: the tilted stamp's bounds start 9.2 px above the page at y 6, so it sits lower.
+        Canvas.SetTop(parts.Stamp, code is DecoderDisplay ? 16 : 6);
         Root.Children.Add(parts.Stamp);
     }
 

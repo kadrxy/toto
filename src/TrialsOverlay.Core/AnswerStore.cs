@@ -39,7 +39,7 @@ public sealed class AnswerStore
     Action? _changed;
     Action? _communityChanged;
     Action<AnswerEntry>? _saved;
-    Action<string, string>? _removed;
+    Action<AnswerEntry>? _removed;
     Action? _cleared;
 
     /// <summary>Raised after <see cref="Table"/> changed (an own save or new community codes).</summary>
@@ -52,32 +52,62 @@ public sealed class AnswerStore
     /// <see cref="Changed"/>: a view of the source line or the vote row listens to both.</summary>
     public event Action? CommunityChanged { add => _communityChanged += value; remove => _communityChanged -= value; }
 
-    /// <summary>Raised after <see cref="Put"/> saved a code that is new for its key: no code was shown before, or a
-    /// different one (case-insensitive). For contributions.</summary>
+    /// <summary>Raised after <see cref="Put"/> saved a code that is new for its key: no code was shown before, or (a seeded
+    /// entry) a different one (case-insensitive). A seedless entry is new only when nothing is shown under its canonical
+    /// key. For contributions.</summary>
     public event Action<AnswerEntry>? Saved { add => _saved += value; remove => _saved -= value; }
 
     public string? Put(AnswerEntry e)
     {
-        var before = Table.Find(e.Trial, e.Seed);
-        var error = Commit(Own.Put(e));
-        if (error is null && (before is null || !string.Equals(before.Code, e.Code, StringComparison.OrdinalIgnoreCase)))
-            _saved?.Invoke(e);
+        var before = Table.Find(e);
+        var error = Commit(Own.Put(KeepSpelling(e)));
+        if (error is null && IsNew(before, e)) _saved?.Invoke(e);
         return error;
     }
 
-    /// <summary>Raised after <see cref="Remove"/> deleted an own entry (trial, seed) and the save worked. For withdrawing
-    /// the contribution.</summary>
-    public event Action<string, string>? Removed { add => _removed += value; remove => _removed -= value; }
+    // A seedless code already own under its key keeps the stored spelling: that is the one contributed, so a later
+    // withdrawal names the code the server holds.
+    AnswerEntry KeepSpelling(AnswerEntry e) =>
+        e.IsSeedless && Own.Find(e) is { } existing ? e with { Code = existing.Code } : e;
+
+    // New for its key: nothing was shown before, or a different seeded code. A seedless key already is the code.
+    static bool IsNew(AnswerEntry? before, AnswerEntry e) =>
+        before is null || (!e.IsSeedless && !string.Equals(before.Code, e.Code, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Raised after <see cref="Remove"/> or <see cref="Replace"/> deleted an own entry and the save worked, with
+    /// the removed own entry. For withdrawing the contribution.</summary>
+    public event Action<AnswerEntry>? Removed { add => _removed += value; remove => _removed -= value; }
 
     /// <summary>Raised after <see cref="Clear"/> deleted at least one own entry and the save worked.</summary>
     public event Action? Cleared { add => _cleared += value; remove => _cleared -= value; }
 
-    public string? Remove(string trial, string seed)
+    /// <summary>Deletes the own entry under the key of <paramref name="like"/> (a seedless one by canonical code).</summary>
+    public string? Remove(AnswerEntry like)
     {
-        var had = Own.Find(trial, seed) is not null;
-        var error = Commit(Own.Remove(trial, seed));
-        if (error is null && had) _removed?.Invoke(trial, seed);
+        var had = Own.Find(like);
+        var error = Commit(Own.Remove(like));
+        if (error is null && had is not null) _removed?.Invoke(had);
         return error;
+    }
+
+    /// <summary>
+    /// One commit: deletes the own entry under <paramref name="old"/>'s key and puts <paramref name="next"/> (null: only
+    /// deletes). <see cref="Removed"/> follows when <paramref name="old"/> was an own entry and <paramref name="next"/> is
+    /// null or under another key (nothing is withdrawn when the same key is put again); then <see cref="Saved"/> by
+    /// <see cref="Put"/>'s rule. A failed save changes nothing and raises nothing.
+    /// </summary>
+    public string? Replace(AnswerEntry old, AnswerEntry? next)
+    {
+        var had = Own.Find(old);
+        var before = next is null ? null : Table.Find(next);
+        var kept = next is null ? null : KeepSpelling(next);
+        var table = Own.Remove(old);
+        if (kept is not null) table = table.Put(kept);
+        var error = Commit(table);
+        if (error is not null) return error;
+        if (had is not null && (next is null || AnswerTable.KeyOf(next) != AnswerTable.KeyOf(old))) _removed?.Invoke(had);
+        if (next is not null && IsNew(before, next)) _saved?.Invoke(next);
+        return null;
     }
 
     public string? Clear()
@@ -96,7 +126,7 @@ public sealed class AnswerStore
         if (added == 0) return (null, 0, same, differing);
         var next = Own;
         foreach (var e in merged.Entries)
-            if (Table.Find(e.Trial, e.Seed) is null) next = next.Put(e);
+            if (Table.Find(e) is null) next = next.Put(e);
         var error = Commit(next);
         return error is null ? (null, added, same, differing) : (error, 0, same, differing);
     }

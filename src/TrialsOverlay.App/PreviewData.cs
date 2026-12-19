@@ -16,7 +16,10 @@ public static class PreviewData
 
     /// <summary>
     /// An in-memory store with one saved code per format, and Win the Truth also partly saved (seed 808808, round 3
-    /// unknown) and with two devices (seed 809809). <paramref name="save"/> defaults to success.
+    /// unknown) and with two devices (seed 809809). <paramref name="save"/> defaults to success. Invented codes (none of
+    /// them real) give a seedless notepad its piece candidates (<see cref="CodeCandidates"/>): Solve The Murder 16_ leaves
+    /// two and 4__ three; Broadcast _02 M__ seven, _02 M23 two, G13 then one, _05 K__ none; Beguile moon star one;
+    /// Decoder Skull 736 · Spiral 48_ two.
     /// </summary>
     public static AnswerStore CreateStore(Func<AnswerTable, string?>? save = null)
     {
@@ -32,8 +35,36 @@ public static class PreviewData
             .Put(new AnswerEntry("MHS_MT01", "282282", "Triangle 438 · Skull 345 · Sun 574", "Normal", at))
             .Put(new AnswerEntry("CHJ_MT02", "713713", "Skull 736 · Spiral 486 · Triangle 139 · Star 861 · Sun 470", "Hard", at))
             .Put(new AnswerEntry("MH_Trial", "418418", "Eye 615 · Skull 482 · Spiral 207 · Sun 931", "Normal", at));
+        foreach (var (trial, seed, code) in CandidateCodes)
+            table = table.Put(new AnswerEntry(trial, seed, code, "Normal", at));
         return new AnswerStore(table, save ?? (_ => null));
     }
+
+    // Invented archive codes for the piece candidates (seeds n×1001, so each has its short form).
+    static readonly (string Trial, string Seed, string Code)[] CandidateCodes =
+    {
+        ("RES_MT01", "104104", "162"),
+        ("RES_MT01", "337337", "169"),
+        ("RES_MT01", "561561", "405"),
+        ("RES_MT01", "602602", "418"),
+        ("RES_MT01", "845845", "471"),
+        ("RES_MT01", "918918", "733"),
+        ("TSR_MT01", "112112", "A02 G13 M23"),
+        ("TSR_MT01", "245245", "B02 H11 M24"),
+        ("TSR_MT01", "389389", "D02 F15 M21"),
+        ("TSR_MT01", "403403", "A02 J12 M22"),
+        ("TSR_MT01", "556556", "C02 G14 M25"),
+        ("TSR_MT01", "678678", "E02 I13 M23"),
+        ("TSR_MT01", "791791", "B02 F11 M22"),
+        ("TSR_MT01", "834834", "D05 H12 N24"),
+        ("TSR_MT01", "967967", "A03 I15 K21"),
+        ("FPI_MT01", "131131", "moon star fire crown"),
+        ("FPI_MT01", "424424", "moon eye fire bunny"),
+        ("FPI_MT01", "707707", "diamond star club eye"),
+        ("CHJ_MT02", "250250", "Skull 736 · Spiral 482 · Triangle 905 · Star 317 · Sun 268"),
+        ("CHJ_MT02", "493493", "Skull 736 · Spiral 159 · Triangle 640 · Star 823 · Sun 094"),
+        ("CHJ_MT02", "816816", "Skull 211 · Spiral 486 · Triangle 377 · Star 552 · Sun 618"),
+    };
 
     /// <summary>
     /// Community codes with what the server says about them (release 1.3.0), for the views that draw the source line and
@@ -69,8 +100,9 @@ public static class PreviewData
     /// <summary>
     /// The cycle of the --preview window: TF (free text) known and entry, RES known and entry, TSR known and entry, FPI_MT01
     /// (Beguile) known and entry, FPI_MT02 (Win the Truth, four players) known and entry, RES without a seed in the
-    /// log (the notepad, its run started at <paramref name="startedAt"/>), ORS_MT01 (no code). New states go at the end,
-    /// so the existing indices (and the renders that use them) stay.
+    /// log (the notepad, its run started at <paramref name="startedAt"/>), ORS_MT01 (no code), ... and last a seedless
+    /// Broadcast run (its notepad narrows the store's invented codes). New states go at the end, so the existing indices
+    /// (and the renders that use them) stay.
     /// </summary>
     public static TrialState[] Cycle(DateTime startedAt) => new[]
     {
@@ -93,6 +125,7 @@ public static class PreviewData
         Trial("MH_Trial", "Normal", "418418", startedAt) with { Players = 4 },
         Trial("MH_Trial", "Normal", "419419", startedAt) with { Players = 4 },
         Trial("SR_Trial", "Normal", "396396", startedAt),
+        Trial("TSR_MT01", "Normal", null, startedAt) with { RunStart = startedAt },
     };
 
     /// <summary>

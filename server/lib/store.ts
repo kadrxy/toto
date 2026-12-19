@@ -3,13 +3,16 @@ import { OWNER_ID_KEY, sql } from './db.js';
 import { knownOwner, ownerId } from './discord.js';
 import {
   buildCodes,
+  creditedIds,
   keyOf,
   mergeCommunity,
   pickBaseEntries,
+  pickCredits,
   tally,
   type AddedRow,
   type CodeEntry,
   type CodesAnswer,
+  type CreditedPerson,
   type MergedEntry,
   type OwnerPerson,
   type Person,
@@ -18,6 +21,17 @@ import {
 } from './community.js';
 
 const baseEntries = pickBaseEntries(base);
+const credits = pickCredits(base);
+const creditIds = creditedIds(baseEntries);
+
+/** The people the archive credits (`by`): their `users` row, else the archive's name for them (one query, none without credits). */
+async function creditedRows(): Promise<CreditedPerson[]> {
+  if (creditIds.length === 0) return [];
+  const rows = (await sql()`SELECT discord_id, name, game_name, game_icon, game_prestige, game_level FROM users
+    WHERE discord_id = ANY(${creditIds}::text[])`) as CreditedPerson[];
+  const byId = new Map(rows.map((r) => [r.discord_id, r]));
+  return creditIds.map((id) => byId.get(id) ?? { discord_id: id, name: credits.get(id) ?? null });
+}
 
 /** Every accepted contribution, oldest first, with the contributor's stored name and Outlast preview. */
 async function addedRows(): Promise<AddedRow[]> {
@@ -26,14 +40,14 @@ async function addedRows(): Promise<AddedRow[]> {
     WHERE c.status = 'added' ORDER BY c.id`) as AddedRow[];
 }
 
-/** Every `added` and `same` contribution row, oldest first, for the contributors list (one person counts a key once). */
+/** Every `added` and `same` contribution row, oldest first, for the contributors list (one person counts a key once; a seedless `same` row counts nothing). */
 async function confirmedRows(): Promise<AddedRow[]> {
-  return (await sql()`SELECT c.trial, c.seed, c.code, c.discord_id, u.name, u.game_name, u.game_icon, u.game_prestige, u.game_level
+  return (await sql()`SELECT c.trial, c.seed, c.code, c.discord_id, c.status, u.name, u.game_name, u.game_icon, u.game_prestige, u.game_level
     FROM contributions c LEFT JOIN users u ON u.discord_id = c.discord_id
     WHERE c.status IN ('added', 'same') ORDER BY c.id`) as AddedRow[];
 }
 
-/** The current code per (trial, seed), with the `discord_id` of the `added` contribution that gave it (the owner's for the archive). */
+/** The current code per (trial, seed), with the `discord_id` of the `added` contribution that gave it (for the archive its `by`, else the owner's). */
 export async function mergedCodes(): Promise<MergedEntry[]> {
   const [added, owner] = await Promise.all([addedRows(), ownerRow()]);
   return mergeCommunity(baseEntries, added, owner?.discord_id);
@@ -109,12 +123,19 @@ async function ownerRow(): Promise<OwnerPerson | null> {
 
 /** The `/api/codes` answer for one caller (its `version` is also the session's `codesVersion`). */
 export async function communityFor(caller: string): Promise<CodesAnswer> {
-  const [added, confirmed, votes, owner] = await Promise.all([addedRows(), confirmedRows(), voteRows(), ownerRow()]);
-  return buildCodes(baseEntries, added, votes, caller, owner, confirmed);
+  const [added, confirmed, votes, owner, credited] = await Promise.all([addedRows(), confirmedRows(), voteRows(), ownerRow(), creditedRows()]);
+  return buildCodes(baseEntries, added, votes, caller, owner, confirmed, credited);
 }
 
 /** Records that the sender confirmed an existing code (`same`), once per person and (trial, seed) with an `added` or `same` row. */
 export async function recordConfirm(sender: string, c: { trial: string; seed: string; code: string }): Promise<void> {
+  if (c.seed === '') {
+    // Seedless: once per person, trial and code (case ignored).
+    await sql()`INSERT INTO contributions (discord_id, trial, seed, code, status)
+      SELECT ${sender}, ${c.trial}, '', ${c.code}, 'same'
+      WHERE NOT EXISTS (SELECT 1 FROM contributions WHERE discord_id = ${sender} AND lower(trial) = lower(${c.trial}) AND seed = '' AND lower(code) = lower(${c.code}) AND status IN ('added', 'same'))`;
+    return;
+  }
   await sql()`INSERT INTO contributions (discord_id, trial, seed, code, status)
     SELECT ${sender}, ${c.trial}, ${c.seed}, ${c.code}, 'same'
     WHERE NOT EXISTS (SELECT 1 FROM contributions WHERE discord_id = ${sender} AND lower(trial) = lower(${c.trial}) AND seed = ${c.seed} AND status IN ('added', 'same'))`;
@@ -140,15 +161,18 @@ export async function firstWrongMark(voter: string, entry: CodeEntry): Promise<b
 }
 
 /**
- * Deletes the caller's own contribution rows (every status) for one key (trial without case, seed exact), or all of them.
+ * Deletes the caller's own contribution rows (every status) for one key (trial without case, seed exact; for a seedless key
+ * the code too, without case), or all of them.
  * Votes stay. Nothing is cached in memory: the codes answer and its version are computed from the tables on each request,
  * so the next `/api/codes` and session check already show the change. Returns how many rows went and how many were `added`.
  */
-export async function withdrawOwn(caller: string, key: { trial: string; seed: string } | null): Promise<{ removed: number; added: number }> {
+export async function withdrawOwn(caller: string, key: { trial: string; seed: ''; code: string } | { trial: string; seed: string } | null): Promise<{ removed: number; added: number }> {
   const q = sql();
-  const rows = (key
-    ? await q`DELETE FROM contributions WHERE discord_id = ${caller} AND lower(trial) = lower(${key.trial}) AND seed = ${key.seed} RETURNING status`
-    : await q`DELETE FROM contributions WHERE discord_id = ${caller} RETURNING status`) as { status: string }[];
+  const rows = (key && 'code' in key
+    ? await q`DELETE FROM contributions WHERE discord_id = ${caller} AND lower(trial) = lower(${key.trial}) AND seed = '' AND lower(code) = lower(${key.code}) RETURNING status`
+    : key
+      ? await q`DELETE FROM contributions WHERE discord_id = ${caller} AND lower(trial) = lower(${key.trial}) AND seed = ${key.seed} RETURNING status`
+      : await q`DELETE FROM contributions WHERE discord_id = ${caller} RETURNING status`) as { status: string }[];
   return { removed: rows.length, added: rows.filter((r) => r.status === 'added').length };
 }
 

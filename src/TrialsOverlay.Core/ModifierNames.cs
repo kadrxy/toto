@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace TrialsOverlay.Core;
 
-/// <summary>Turns internal modifier ids into the upper-case labels shown on the overlay.</summary>
+/// <summary>Turns internal modifier ids into the upper-case labels shown on the trial card.</summary>
 public static class ModifierNames
 {
     static readonly HashSet<string> HiddenIds = new(StringComparer.Ordinal)

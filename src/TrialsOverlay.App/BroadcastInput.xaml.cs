@@ -21,6 +21,7 @@ public partial class BroadcastInput : UserControl, ICodeInput, ILookable
     readonly BroadcastNotes notes = new();
     readonly Border[] slots = new Border[3];
     UIElement? belowSlots;
+    BroadcastHints? hints;
 
     public BroadcastInput()
     {
@@ -76,6 +77,31 @@ public partial class BroadcastInput : UserControl, ICodeInput, ILookable
         if (belowSlots is not null) SlotsPanel.Children.Remove(belowSlots);
         belowSlots = element;
         if (element is not null) SlotsPanel.Children.Add(element);
+        ShowSlots();
+    }
+
+    /// <summary>
+    /// The piece candidates' key hints of a notepad (spec 2026-12-18-piece-candidates), or null. With hints the panel draws
+    /// them (<see cref="BroadcastPanel.Mark"/>: amber rings, keys no candidate has dimmed but still pressable) and the three
+    /// slots give way to the candidate card: they are hidden, and with nothing under them (<see cref="SetBelowSlots"/>) so is
+    /// their column, so the panel stands alone. The panel and the column are top-aligned then: what the column holds (the
+    /// card) changes height with the count, and the keys must not move under the pointer.
+    /// </summary>
+    public void SetHints(BroadcastHints? value)
+    {
+        hints = value;
+        ShowSlots();
+        Refresh();
+    }
+
+    void ShowSlots()
+    {
+        var hinted = hints is not null;
+        foreach (var slot in slots) slot.Visibility = hinted ? Visibility.Collapsed : Visibility.Visible;
+        SlotsPanel.Visibility = hinted && belowSlots is null ? Visibility.Collapsed : Visibility.Visible;
+        SlotsPanel.VerticalAlignment = hinted ? VerticalAlignment.Top : VerticalAlignment.Center;
+        if (hinted) PanelHost.VerticalAlignment = VerticalAlignment.Top;
+        else PanelHost.ClearValue(VerticalAlignmentProperty);
     }
 
     public string? Code => notes.Code;
@@ -115,7 +141,9 @@ public partial class BroadcastInput : UserControl, ICodeInput, ILookable
 
     void Refresh()
     {
-        panel.Mark(notes.IsUsed, (isLetter, value) => !notes.CanPress(isLetter, value));
+        var shown = hints;
+        panel.Mark(notes.IsUsed, (isLetter, value) => !notes.CanPress(isLetter, value) || shown?.Hint(isLetter, value) == KeyHint.Impossible,
+            shown is null ? null : shown.Hint);
         for (var i = 0; i < 3; i++) slots[i].Child = BuildSlot(i);
     }
 

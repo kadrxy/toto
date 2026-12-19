@@ -91,14 +91,15 @@
 
     <Grid Background="{StaticResource Bg}" ClipToBounds="True">
         <Grid.RowDefinitions>
-            <RowDefinition Height="36"/>
+            <RowDefinition x:Name="TitleRow" Height="36"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
         <!-- Keep in step with LayoutArt.StagePage (same art, same gradient stops). On a wider shell (maximized) the art keeps
              the size it has at 1120, centred, so the live design's own 1120 copy lines up with it (ShellView.xaml.cs fades
-             its edges). Emeği geçenler moves it up with its scroll offset. -->
-        <Grid x:Name="Backdrop" Grid.RowSpan="2" IsHitTestVisible="False">
+             its edges). It is 720 high and starts 36 px above the page row also when the title row is smaller (UseChrome).
+             Emeği geçenler moves it up with its scroll offset. -->
+        <Grid x:Name="Backdrop" Grid.RowSpan="2" Height="720" VerticalAlignment="Top" IsHitTestVisible="False">
             <Grid.RenderTransform>
                 <TranslateTransform x:Name="BackdropShift"/>
             </Grid.RenderTransform>
@@ -117,7 +118,8 @@
         <!-- The update bar or the consent bar (one slot: the update bar first, a due consent bar waits behind it; each
              collapsed: no space) sit above the pages, and the live page scales its layout down to the room left; the access
              view covers the pages while locked. Every page centres its own content, so a wider shell (maximized) only
-             widens the backgrounds; Emeği geçenler uses it. -->
+             widens the backgrounds; Emeği geçenler uses it. Maximized the two bars are drawn smaller with the title bar
+             (UseChrome); the page row keeps its 684 height. -->
         <DockPanel Grid.Row="1">
             <local:UpdateBar x:Name="UpdateHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>
             <local:ConsentBar x:Name="ConsentHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>
@@ -130,8 +132,10 @@
             </Grid>
         </DockPanel>
 
-        <!-- The 40 px bar is drawn over the top of the page; its caption area is 40 x scale (MainWindow). -->
-        <Grid Grid.RowSpan="2" Height="40" VerticalAlignment="Top">
+        <!-- The 40 px bar is drawn over the top of the page; its caption area is 40 x scale (MainWindow). Maximized it is
+             drawn smaller in the shell (UseChrome), so on screen it keeps its design size; it rounds its own layout also
+             while the shell's rounding is off (one unit is one DIP there, so its 1 px lines land on device pixels). -->
+        <Grid x:Name="TitleBar" Grid.RowSpan="2" Height="40" VerticalAlignment="Top" UseLayoutRounding="True">
             <Rectangle>
                 <Rectangle.Fill>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">

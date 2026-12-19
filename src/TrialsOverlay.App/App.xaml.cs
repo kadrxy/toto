@@ -1,9 +1,8 @@
-using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Windows;
-using System.Windows.Media;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using TrialsOverlay.Core;
 
@@ -11,11 +10,10 @@ namespace TrialsOverlay.App;
 
 public partial class App : Application
 {
-    OverlayWindow? _overlay;
     DispatcherTimer? _timer;
     Mutex? _mutex;
-    HotkeyManager? _hotkey;
-    TrayIcon? _tray;
+    // The floating island beside the window (null until StartWindow builds it).
+    IslandHost? _island;
     // The online gate (spec "App behaviour"); null only in --preview, which stays offline and ungated.
     OnlineAccess? _online;
     bool _exiting;
@@ -23,10 +21,6 @@ public partial class App : Application
     // the new instance (waiting with --after-update) starts only once nothing of this one holds a file.
     bool _handOver;
     AppSettings _settings = AppSettings.Default;
-
-    public bool UserHidden { get; set; }
-
-    internal OverlayWindow Overlay => _overlay ?? throw new InvalidOperationException("The overlay is created in OnStartup.");
 
     /// <summary>The app's own version (the assembly version the release build stamps).</summary>
     internal static AppVersion OwnVersion { get; } = AppVersion.From(typeof(App).Assembly.GetName().Version);
@@ -68,15 +62,7 @@ public partial class App : Application
         {
             // The gate is decided from the disk first (server.txt, the session and its 3-day grace); the server's answer follows.
             _online = preview ? null : new OnlineAccess();
-            // --overlay with the gate not open starts the window instead, on the access view.
-            if (e.Args.Contains("--overlay") && (_online is null || _online.IsOpen))
-            {
-                StartOverlay(preview);
-            }
-            else
-            {
-                StartWindow(preview);
-            }
+            StartWindow(preview);
         }
         catch (Exception ex)
         {
@@ -111,53 +97,7 @@ public partial class App : Application
         Shutdown(1);
     }
 
-    // Overlay mode: the click-through overlay only.
-    void StartOverlay(bool preview)
-    {
-        _overlay = new OverlayWindow();
-        var hwnd = Overlay.EnsureHwnd();
-        _hotkey = new HotkeyManager(hwnd, () => UserHidden = !UserHidden);
-        _tray = new TrayIcon(_hotkey.Registered, () => UserHidden = !UserHidden, ExitApp);
-        SessionEnding += (_, _) => Cleanup();
-
-        if (preview)
-        {
-            StartPreview();
-            return;
-        }
-
-        var monitor = new TrialMonitor(new LogTailer(LogPaths.Default()));
-        // The session check sends the local player's profile id (spec D); it stays in memory.
-        _online?.UseProfile(() => monitor.LocalPlayer?.ProfileId);
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        _timer.Tick += (_, _) => Tick(monitor);
-        _timer.Start();
-        _online?.Start();
-    }
-
-    // The gate closed while the overlay ran: the overlay gives way to the window on the access view (the online state
-    // carries over). Called only while the game is not in front, so the window never pops up over it.
-    void SwitchToWindow()
-    {
-        _timer?.Stop();
-        _timer = null;
-        _hotkey?.Dispose();
-        _hotkey = null;
-        _tray?.Dispose();
-        _tray = null;
-        _overlay?.Close();
-        _overlay = null;
-        try
-        {
-            StartWindow(false);
-        }
-        catch (Exception ex)
-        {
-            Fail(ex);
-        }
-    }
-
-    // Window mode (the default).
+    // The window, with the floating island beside it while the setting is on.
     void StartWindow(bool preview)
     {
         Art.Apply(Resources);
@@ -188,11 +128,12 @@ public partial class App : Application
             return SaveSettings();
         });
         var language = _settings.Language ?? Locales.ForUiCulture(CultureInfo.CurrentUICulture.Name);
-        window.Shell.Settings.BindGeneral(language, _settings.Cursor,
+        window.Shell.Settings.BindGeneral(language, _settings.Cursor, _settings.Island,
             id =>
             {
                 UiLanguage.Use(id);
                 window.Shell.ApplyLanguage();
+                _island?.ApplyLanguage();
                 _settings = _settings with { Language = id };
                 return SaveSettings();
             },
@@ -201,7 +142,21 @@ public partial class App : Application
                 window.SetGameCursor(c == CursorChoice.Game);
                 _settings = _settings with { Cursor = c };
                 return SaveSettings();
+            },
+            on =>
+            {
+                _island?.SetEnabled(on);
+                _settings = _settings with { Island = on };
+                return SaveSettings();
             });
+
+        // The island runs beside the window while the setting is on: only with the access gate open (--preview has none), on the
+        // game's monitor (--preview without the game: the window's).
+        IslandHost MakeIsland(AnswerStore answers) => new(window.Shell.Live, answers, () => _online is null || _online.IsOpen, preview, () =>
+        {
+            var bounds = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle).Bounds;
+            return new ScreenRect(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
+        });
 
         if (preview)
         {
@@ -218,15 +173,24 @@ public partial class App : Application
             window.Shell.Settings.Bind(store, null, false, window, drafts);
             window.Shell.Credits.Bind(store);
             var started = DateTime.Now - TimeSpan.FromSeconds(192);
-            var shown = DateTime.Now;
-            // The lobby phase shows a last trial with no saved code, so it can be opened and saved from there.
-            var last = PreviewData.Last("296296");
+            // The cycle stands still for a minute after a key or a click in the window (the handlers never mark the event
+            // handled), so a half-typed code or an open REF field is not reset by the next sample trial.
+            var clock = new PreviewClock(DateTime.Now);
+            window.PreviewKeyDown += (_, _) => clock.Hold(DateTime.Now);
+            window.PreviewMouseDown += (_, _) => clock.Hold(DateTime.Now);
+            // The last trial has no seed, so its view shows the seedless notepad, its save and the optional REF.
+            var last = PreviewData.Last(null);
+            _island = MakeIsland(store);
+            _island.SetEnabled(_settings.Island);
+            // A quick-entry hotkey holds the sample cycle like a key in the window, so the cycle cannot close the entry being tested.
+            _island.KeyPressed += () => clock.Hold(DateTime.Now);
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _timer.Tick += (_, _) =>
             {
                 var now = DateTime.Now;
-                var state = PreviewData.At(started, now - shown);
+                var state = PreviewData.At(started, clock.Elapsed(now));
                 window.Shell.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, state), state, PreviewData.Network, now, last);
+                _island.Tick(state, PreviewData.Network, last, now, GameScene.Lobby);
             };
             _timer.Start();
         }
@@ -259,6 +223,8 @@ public partial class App : Application
             var monitor = new TrialMonitor(new LogTailer(LogPaths.Default()));
             // The session check sends the local player's profile id (spec D); it stays in memory.
             _online?.UseProfile(() => monitor.LocalPlayer?.ProfileId);
+            _island = MakeIsland(store);
+            _island.SetEnabled(_settings.Island);
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _timer.Tick += (_, _) => WindowTick(monitor, window.Shell.Live);
             _timer.Start();
@@ -271,8 +237,10 @@ public partial class App : Application
         try
         {
             monitor.Poll();
+            var now = DateTime.Now;
             live.Render(LiveScreen.For(monitor.LogFound, monitor.CaughtUp, monitor.Scene, monitor.State), monitor.State, monitor.Network,
-                last: monitor.LastTrial);
+                now, monitor.LastTrial);
+            _island?.Tick(monitor.State, monitor.Network, monitor.LastTrial, now, monitor.Scene.ForIsland(monitor.LogFound, monitor.CaughtUp));
         }
         catch (IOException)
         {
@@ -286,32 +254,6 @@ public partial class App : Application
         }
     }
 
-    void StartPreview()
-    {
-        var state = new TrialState(true, "SMC_MT01", "Easy", "396396", DateTime.Now, null,
-            ImmutableList.Create("BurningBarrelSecondaryObjective", "TrappedDoors", "ExitRush"));
-        var network = new NetworkInfo("eu-central-1", 56);
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        _timer.Tick += (_, _) =>
-        {
-            if (UserHidden)
-            {
-                Overlay.HideOverlay();
-                return;
-            }
-            Overlay.SetLines(OverlayText.Lines(state, network, DateTime.Now));
-            Overlay.ShowAt(16, 12);
-        };
-        _timer.Start();
-    }
-
-    // Deferred so the tray menu finishes its own click before the tray icon is disposed.
-    void ExitApp() => Dispatcher.BeginInvoke(() =>
-    {
-        Cleanup();
-        Shutdown();
-    });
-
     // Şimdi yeniden başlat: the staged exe goes in place, the new version starts (with --after-update it waits for this
     // one) and this one closes, handing the mutex over by ending (see _handOver). A failed apply leaves the İndir bar; a
     // failed start keeps this version running (the new exe is in place and runs at the next start).
@@ -323,20 +265,20 @@ public partial class App : Application
         Shutdown();
     }
 
-    // Idempotent: runs from the tray's Exit, from a Windows logoff and from OnExit.
+    // Idempotent: runs from the window closing, from a Windows logoff and from OnExit.
     void Cleanup()
     {
         if (_exiting) return;
         _exiting = true;
         _timer?.Stop();
+        // The island first: its keys go back before anything else closes.
+        _island?.Dispose();
         // A staged newer release goes in place on the way out (never in --preview, which has no OnlineAccess); the next
         // start runs it and moves its other files in (DataFolder.FinishUpdate).
         var staged = _online?.StagedUpdate;
         // Stops the session checks, any sign-in poll and any update download.
         _online?.Dispose();
         if (SelfUpdates && staged is { } version && version > OwnVersion) DataFolder.ApplyStagedExe(version);
-        _tray?.Dispose();
-        _hotkey?.Dispose();
         // On the restart path the mutex stays owned and its handle stays open (the field keeps it alive): closing the
         // only handle would delete the named mutex and let the new instance start at once. The handle closes when this
         // process ends, which abandons the mutex; the waiting instance takes that as owned (WaitForMutex).
@@ -352,46 +294,5 @@ public partial class App : Application
     {
         Cleanup();
         base.OnExit(e);
-    }
-
-    void Tick(TrialMonitor monitor)
-    {
-        if (_overlay is null) return;
-        try
-        {
-            try
-            {
-                monitor.Poll();
-            }
-            finally
-            {
-                // The start's session check (first tick) and a new profile id go to the server now, even after a failed read.
-                _online?.NoteProfile();
-            }
-            var (className, bounds) = GameWindowProbe.Foreground();
-            // The gate closed while the overlay ran (a lost role, signed out by the server, offline past the grace):
-            // nothing is drawn, and once the game is not in front the window takes over on the access view.
-            if (_online is { IsOpen: false })
-            {
-                Overlay.HideOverlay();
-                if (bounds is null) SwitchToWindow();
-                return;
-            }
-            var state = monitor.State;
-            if (bounds is { } b && OverlayVisibility.ShouldShow(state, className, UserHidden))
-            {
-                Overlay.SetLines(OverlayText.Lines(state, monitor.Network, DateTime.Now));
-                var dpi = VisualTreeHelper.GetDpi(Overlay);
-                Overlay.ShowAt(b.Left / dpi.DpiScaleX + 16, b.Top / dpi.DpiScaleY + 12);
-            }
-            else
-            {
-                Overlay.HideOverlay();
-            }
-        }
-        catch (IOException)
-        {
-            // A transient read error must not kill the app; the next tick retries.
-        }
     }
 }

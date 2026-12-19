@@ -1,17 +1,19 @@
 # TOTO: The Outlast Trials Overlay
 
-TOTO (The Outlast Trials Overlay) is a Windows companion window for The Outlast Trials. The source here is release 1.4.0, and
+TOTO (The Outlast Trials Overlay) is a Windows companion app for The Outlast Trials. The source here is release 2.0.0, and
 the window shows the name "The Outlast Trials Overlay".
 
-It shows the current trial's seed, name, difficulty, modifiers, matchmaking region and the game's last ping to it, and
+It shows the current trial's name, difficulty, modifiers, time, matchmaking region and the game's last ping to it, and
 lets you save the trial's puzzle codes and share them with other players. For some trials the code is entered on a
 picture of the in-game puzzle (symbols and digits); three trials show "coming soon" while their code design is pending.
+Optionally, a small floating island at the top of the game's screen shows the trial, the code you found, and lets you
+type a code without leaving the game.
 
 This is a fan-made tool. It is not affiliated with or endorsed by Red Barrels. The Outlast Trials and its art belong to
 Red Barrels; the game art the app displays is not in this repository.
 
-This repository is the source of release 1.4.0 (the app) and the server it talks to. It is published so that anyone,
-or any AI, can read it and check what the program does.
+This repository is the source of release 2.0.0 (the app) and the server it talks to. It is published so that anyone
+can read it and check what the program does.
 
 ## Screenshots
 
@@ -23,14 +25,58 @@ These are rendered by the repository's own preview tool (`tools/RenderPreview`) 
 | ![Design 6](docs/images/design-poster-broadcast.png) | ![Design 7](docs/images/design-file.png) |
 | ![Statistics](docs/images/statistics.png) | ![Settings](docs/images/settings-design.png) |
 
+The floating island (the game is behind it; only the island is drawn here):
+
+| | |
+|---|---|
+| ![The island, compact](docs/images/island-compact.png) | ![The island, a code found](docs/images/island-found.png) |
+| ![The island, entering a code](docs/images/island-entry-murder.png) | ![The island, code candidates](docs/images/island-candidates-murder.png) |
+
 ## How it works
 
 The app only reads the game's own log file, `%LOCALAPPDATA%\OPP\Saved\Logs\OPP.log`. It opens it read-only and
 shared (`FileShare.ReadWrite | FileShare.Delete`, see `src/TrialsOverlay.Core/LogTailer.cs`) and follows what the game
-writes. The trial, its seed, the difficulty and the region come from that log. Nothing is read from the game
-process.
+writes. The trial, its difficulty and the region come from that log, and so does the seed when the game writes one.
+Nothing is read from the game process.
 
 You type in the puzzle codes you found. They are saved per trial and seed in `%LOCALAPPDATA%\TrialsOverlay\answers.json`.
+
+### Trials without a seed
+
+Since 2026-12-08 the game no longer writes a trial's seed to the log. The app still lets you enter and save the code of
+such a trial; it is kept as a code without a seed. The trial's end screen shows a REF number. If you type it into the
+small field on the seed row (or press F1 on the end screen, see below), the app links the run to the seed that REF
+stands for, and the code is saved under that seed. The REF is optional and is only kept in memory.
+
+### Code candidates
+
+For trials where a code is built from pieces (the murder, the broadcast, the beguile and the decoder puzzles), the app
+narrows the code down while you play. It compares the pieces you have found so far with the codes the community has
+shared, and shows the codes that still fit. When one code is left, it is shown as found.
+
+## The floating island
+
+The island is off by default. Turn it on in Settings > General (the game must run in borderless window mode).
+
+- It is a small pill at the top centre of the game's screen. It shows only while The Outlast Trials is in front, and it is
+  never drawn in exclusive fullscreen.
+- It is click-through: it never takes focus and the mouse goes straight to the game.
+- It shows the trial, a start card before the trial begins, the code you found or the candidates (as a larger card for
+  8 seconds, then as a small pill), and a short "saved" card. It shows no ping.
+- It hides and shows again with Ctrl+Shift+H.
+
+### Quick entry (F1)
+
+When the island shows a code you can type, a small F1 key cap appears on it. Press F1 and type the code with the keys
+the island shows (digits for the murder puzzle, the panel keys for the broadcast puzzle, letters, digits and spaces for free-text codes). Enter
+saves it, Esc closes it, and it closes by itself after 8 seconds without a key. What you typed is kept. On the end screen
+of a trial without a seed, F1 opens the REF field instead. Puzzles that need a symbol picked with the mouse have no quick
+entry; use the window for those.
+
+The keys work through `RegisterHotKey` only (F1, Ctrl+Shift+H, and the short quick-entry keys while quick entry is
+open). They are registered only while the game is in front and released at once when quick entry closes, when you hide
+the island, when the game leaves the front or when the app closes. Nothing is sent to the game. If another program already
+holds a key, the island says so in one line.
 
 ## What it never does
 
@@ -39,8 +85,9 @@ These rules are written down as the project's anti-goals and are enforced by tes
 - It never opens, enumerates or queries the game process, never reads or writes its memory, never injects code or
   loads modules into another process.
 - It installs no input hooks and sends no synthetic input or window messages to the game. The only keyboard
-  feature is a registered hotkey (`RegisterHotKey`).
-- It does not hide from capture or detection (no display-affinity calls; honest window title, exe name and tray icon).
+  feature is registered hotkeys (`RegisterHotKey`).
+- It does not hide from capture or detection (no display-affinity calls; honest window title and exe name; the main
+  window stays in the taskbar). The island is a small tool window that never covers the whole screen.
 - Network access goes to one place only: the server named in `server.txt` next to the exe, over https. All of that
   code is in one file, `src/TrialsOverlay.App/ServiceClient.cs`.
 - It writes files only inside `%LOCALAPPDATA%\TrialsOverlay\`, plus its own program folder while installing an update.
@@ -62,7 +109,7 @@ These rules are written down as the project's anti-goals and are enforced by tes
   directory creation, `Process.Start`, the HTTP types, the crypto calls) to the one class allowed to call it, and
   limits which assemblies may be referenced. A call from any other class is reported.
 - `tests/TrialsOverlay.Core.Tests/SafetyGuardTests.cs` and `AssemblyGuardTests.cs` test the guard itself with
-  examples that must and must not be flagged (115 and 86 tests), so the guard cannot quietly stop working.
+  examples that must and must not be flagged, so the guard cannot quietly stop working.
 
 The guard has known limits: it cannot see reflection by string, a file written through an allowed library call (such
 as an image's `Save`), or a URL built at run time. That is why this repository is meant to be read as well, not only
@@ -78,7 +125,8 @@ server (`server/`, TypeScript on Vercel with a Postgres database) stores, per `s
 - devices: a device id the app generates, a hash of the session token (the token itself is not kept), creation, last
   use and revocation times; at most two active devices per person;
 - sign-in attempts: temporary rows used for the Discord login; the token is cleared the first time it is collected;
-- contributions: the trial, seed and code you choose to share, and when;
+- contributions: the trial, the code you choose to share, the seed (empty for a trial without a seed, unless you entered
+  its REF), and when;
 - votes: your up or down vote on a community code;
 - download tickets for updates: who downloaded which version.
 
@@ -93,12 +141,17 @@ list is private data and is not part of this repository.
 
 ## Updates
 
-When the server reports a newer release, the app downloads the release zip from the server in chunks and checks its
-SHA-256 and an ECDSA P-256 signature before staging it. The signature is made offline with a private key that is not in
-the repository; the matching public key is embedded in `src/TrialsOverlay.Core/UpdateSignature.cs` and pinned by a
-test. The zip's entries are checked too (only `TrialsOverlay.exe`, `server.txt` and files under `assets/` with known
-types, no path tricks). The new exe is put in place when the app closes. The code is in
+When the server reports a newer release, the app downloads the release zip from the server in the background, in
+chunks, and checks its SHA-256 and an ECDSA P-256 signature before staging it. If the connection drops, the download
+resumes at the first missing chunk. The signature is made offline with a private key that is not in the repository; the
+matching public key is embedded in `src/TrialsOverlay.Core/UpdateSignature.cs` and pinned by a test. The zip's entries are
+checked too (only `TrialsOverlay.exe`, `server.txt` and files under `assets/` with known types, no path tricks). The new
+exe is put in place when the app closes, or at once with "Restart now". The code is in
 `src/TrialsOverlay.App/AutoUpdater.cs` and the update parts of `DataFolder.cs`.
+
+2.0.0 is signed with a new release key: the release signing key changed. Versions up to 1.4.0 embed the old public key,
+so they cannot check a 2.0.0 signature. If you are on 1.4.0, it shows a download bar: download 2.0.0 once by hand (see
+below). From 2.0.0 on, updates are automatic again.
 
 ## Download
 
@@ -107,9 +160,13 @@ the app's self-update installs, and `TrialsOverlay.zip.sig` is its release signa
 `TrialsOverlay.exe` and sign in with Discord. Access is by invitation, so the window stays locked for an account the
 owner has not added; to ask for access, contact Kadrxy on Discord.
 
+Coming from 1.4.0: download the 2.0.0 zip once by hand (the app's download bar opens the page), unzip it over your old
+folder or into a new one, and run it. Your saved codes and settings stay: they live in `%LOCALAPPDATA%\TrialsOverlay\`.
+
 ## Requirements
 
 - Windows 10 or 11 and the .NET 8 Desktop Runtime.
+- For the island: The Outlast Trials in borderless window mode.
 - The exe is not code-signed yet, so Windows SmartScreen shows a warning. Choose "More info", then "Run anyway".
   The checks above and this source are the way to decide whether to trust it.
 
@@ -125,9 +182,11 @@ dotnet publish src/TrialsOverlay.App -c Release -r win-x64 --self-contained fals
 `powershell tools/prepare-assets.ps1` copies fonts, translations and art into `publish/assets` (the game art it lists is copied from
 the owner's own copy and is not stored in this repository).
 The app needs a `server.txt` next to the exe (one https address) to sign in; without one the window stays locked.
+The server's tests (`pnpm test` in `server/`) need the private code archive (`server/data/`), so they do not run from
+this repository; the .NET tests do.
 
 The repository holds: `src/` (the app: `TrialsOverlay.Core` logic, `TrialsOverlay.App` WPF shell), `tests/`,
-`tools/` (asset and release scripts, the preview renderer), `locales/` (ten languages), `assets/` and `server/`.
+`tools/` (asset and release scripts, the preview renderer, the release key tool), `locales/` (ten languages), `assets/` and `server/`.
 
 ## Copyright
 
@@ -138,4 +197,4 @@ needs permission.
 
 ## Contact
 
-Please use GitHub issues.
+Bugs and ideas: GitHub issues (the templates ask for what helps). Questions: GitHub Discussions.

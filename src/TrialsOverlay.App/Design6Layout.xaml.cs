@@ -96,7 +96,7 @@ public partial class Design6Layout : UserControl, ILiveLayout
         strip.Root.Visibility = Visibility.Collapsed;
     }
 
-    public void ShowTrial(TrialCard card, string? logDifficulty, Button? back)
+    public void ShowTrial(TrialCard card, string? logDifficulty, Button? back, FrameworkElement? refEntry)
     {
         ScenePlate.Visibility = Visibility.Collapsed;
         strip.Root.Visibility = Visibility.Collapsed;
@@ -145,9 +145,20 @@ public partial class Design6Layout : UserControl, ILiveLayout
 
         // Without a seed in the log the row is left out (no empty row, no dash).
         SeedRow.Visibility = card.Seed is null ? Visibility.Collapsed : Visibility.Visible;
+        // A run that takes a REF number shows the entry (the seed as its button) in place of the seed text.
+        RefHost.Child = refEntry;
+        // The seed row is taller with the REF entry (the red line under the field takes two lines); the short label steps aside
+        // while the field is open.
+        if (refEntry is null) SeedRow.ClearValue(HeightProperty);
+        else SeedRow.Height = 68;
+        RefHost.Visibility = refEntry is null ? Visibility.Collapsed : Visibility.Visible;
+        SeedText.Visibility = refEntry is null ? Visibility.Visible : Visibility.Collapsed;
         SeedText.Text = card.Seed ?? "";
         SeedShort.Text = card.SeedShort ?? "";
-        SeedShort.Visibility = card.SeedShort is null ? Visibility.Collapsed : Visibility.Visible;
+        SeedShort.Visibility = card.SeedShort is null || RefEntry.IsOpenOn(refEntry) ? Visibility.Collapsed : Visibility.Visible;
+        // A seed label is data and reads left to right; the piece candidates' count is language text (right to left in Arabic).
+        if (card.SeedShortIsText) SeedShort.SetResourceReference(FlowDirectionProperty, ShellView.TextFlowKey);
+        else SeedShort.FlowDirection = FlowDirection.LeftToRight;
         RegionText.Text = card.Region;
         PingText.Text = card.Ping is { } ping ? "· " + ping : "";
         PingText.Visibility = card.Ping is null ? Visibility.Collapsed : Visibility.Visible;

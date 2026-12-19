@@ -1,11 +1,11 @@
 import { authenticate } from './auth.js';
 import { post } from './discord.js';
 import { json, readJson } from './http.js';
-import { msgWithdrew, msgWithdrewAll } from './messages.js';
+import { msgWithdrew, msgWithdrewAll, tick } from './messages.js';
 import { withdrawOwn } from './store.js';
 import { validWithdrawal } from './validate.js';
 
-/** body {trial, seed} or {all: true}: removes the caller's own contributions (never another player's); votes are kept. */
+/** body {trial, seed}, {trial, seed: '', code} or {all: true}: removes the caller's own contributions (never another player's); votes are kept. */
 export async function withdrawPost(req: Request): Promise<Response> {
   const auth = await authenticate(req);
   if (!auth.ok) return auth.response;
@@ -14,7 +14,7 @@ export async function withdrawPost(req: Request): Promise<Response> {
 
   const { removed, added } = await withdrawOwn(auth.user.id, w.all ? null : w);
   if (added > 0) {
-    await post('DISCORD_CONTRIB_CHANNEL_ID', w.all ? msgWithdrewAll(auth.user.id, added) : msgWithdrew(auth.user.id, w.trial, w.seed));
+    await post('DISCORD_CONTRIB_CHANNEL_ID', w.all ? msgWithdrewAll(auth.user.id, added) : msgWithdrew(auth.user.id, w.trial, w.seed, 'code' in w ? tick(w.code) : undefined));
   }
   return json({ ok: true, removed });
 }

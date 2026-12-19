@@ -3,8 +3,7 @@ namespace TrialsOverlay.Core;
 /// <summary>
 /// The compiled English UI strings: the last step of every <see cref="StringTable"/> lookup, and its key set. Kept equal
 /// to <c>locales/en-US.json</c>'s <c>app</c> by a test. A <see cref="WindowText"/> property's key is its own name; the
-/// other classes use <c>Scene.</c>, <c>Design.</c>, <c>Region.</c>, <c>Tray.</c> and <c>Overlay.</c>
-/// keys. A <c>{name}</c> placeholder is filled by <see cref="StringTable.Format"/>.
+/// other classes use <c>Scene.</c>, <c>Design.</c>, <c>Region.</c> keys. A <c>{name}</c> placeholder is filled by <see cref="StringTable.Format"/>.
 /// </summary>
 public static class EnglishText
 {
@@ -109,6 +108,21 @@ public static class EnglishText
         { "NoCodeLine", "Map info is coming soon." },
         { "SoonTitle", "Coming soon" },
         { "SoonLine", "The code design for this trial is coming soon." },
+        { "Candidates", "Candidates: {count}" },
+        { "CandidatesNone", "No archive code fits" },
+        { "CandidatesFound", "Found" },
+        { "CandidatesRef", "REF {label} at the end" },
+        { "CandidatesPickAmber", "Find one of the amber pieces" },
+        { "CandidatesMore", "Find one more piece" },
+        { "NoSeed", "no seed" },
+        { "IslandSetting", "Floating island" },
+        { "IslandHint", "The game must run in borderless window mode" },
+        { "IslandSaved", "Saved" },
+        { "IslandSavedChip", "saved" },
+        { "QuickKeysTaken", "Some keys are in use by another app" },
+        { "RefPrompt", "Enter the REF number from the end screen" },
+        { "RefPlaceholder", "REF #" },
+        { "RefInvalid", "REF must be between 1 and 999" },
         { "MirrorBadge", "Mirror mode" },
         { "MirrorToFlat", "Mirror mode. Press to see it unmirrored." },
         { "MirrorToMirrored", "Mirror mode. Press to see it mirrored." },
@@ -155,16 +169,6 @@ public static class EnglishText
         { "Region.ap-northeast-2", "Asia (Korea)" },
         { "Region.ap-southeast-1", "Asia (Singapore)" },
         { "Region.ap-southeast-2", "Oceania (Australia)" },
-
-        // Tray menu
-        { "Tray.ToggleLabel", "Show / Hide" },
-        { "Tray.Exit", "Exit" },
-        { "Tray.TooltipNoHotkey", "The Outlast Trials Overlay (hotkey unavailable)" },
-
-        // The overlay (--overlay)
-        { "Overlay.Seed", "Seed: {seed}" },
-        { "Overlay.Time", "Time: {time}" },
-        { "Overlay.Region", "Region: {region}" },
 
         // Online access
         { "AccessTitle", "Sign in" },

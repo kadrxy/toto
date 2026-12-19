@@ -17,8 +17,8 @@ public class WithdrawTests
     {
         var s = Store();
         var got = new List<(string, string)>();
-        s.Removed += (t, k) => got.Add((t, k));
-        Assert.Null(s.Remove("A", "1001"));
+        s.Removed += e => got.Add((e.Trial, e.Seed));
+        Assert.Null(s.Remove(E("A", "1001", "c1")));
         Assert.Equal(new[] { ("A", "1001") }, got);
     }
 
@@ -26,8 +26,8 @@ public class WithdrawTests
     {
         var s = Store();
         var n = 0;
-        s.Removed += (_, _) => n++;
-        Assert.Null(s.Remove("C", "3003"));
+        s.Removed += _ => n++;
+        Assert.Null(s.Remove(E("C", "3003", "c3")));
         Assert.Equal(0, n);
     }
 
@@ -35,8 +35,8 @@ public class WithdrawTests
     {
         var s = Store("locked");
         var n = 0;
-        s.Removed += (_, _) => n++;
-        Assert.Equal("locked", s.Remove("A", "1001"));
+        s.Removed += _ => n++;
+        Assert.Equal("locked", s.Remove(E("A", "1001", "c1")));
         Assert.Equal(0, n);
     }
 
@@ -69,7 +69,7 @@ public class WithdrawTests
 
     [Fact] public void Bodies() =>
         Assert.Equal(("{\"trial\":\"PF_Trial\",\"seed\":\"999999\"}", "{\"all\":true}"),
-            (Encoding.UTF8.GetString(OnlineJson.WithdrawBody("PF_Trial", "999999")), Encoding.UTF8.GetString(OnlineJson.WithdrawAllBody())));
+            (Encoding.UTF8.GetString(OnlineJson.WithdrawBody(new AnswerEntry("PF_Trial", "999999", "x", null, new DateTimeOffset(2026, 12, 8, 0, 0, 0, TimeSpan.Zero)))), Encoding.UTF8.GetString(OnlineJson.WithdrawAllBody())));
 
     [Fact] public void Withdraw_Ok_GivesTheCount() =>
         Assert.Equal(new WithdrawResult(true, 3), OnlineJson.Withdraw(200, U("{\"ok\":true,\"removed\":3}")));

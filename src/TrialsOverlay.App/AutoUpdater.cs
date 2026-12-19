@@ -10,16 +10,15 @@ namespace TrialsOverlay.App;
 /// release signature, <see cref="UpdateSignature"/>) and staged by <see cref="DataFolder.StageUpdate"/>; then the bar
 /// says it is ready (Şimdi yeniden başlat). A release already staged for this folder shows the ready bar right away.
 /// When this exe cannot be replaced (<see cref="DataFolder.CanApply"/>) nothing downloads and the bar offers İndir (the
-/// browser, as in 1.1.0). A failed check gives up on that version for the rest of the run, and so do three network
-/// failures; the bar then offers İndir. Runs on the UI thread with
+/// browser, as in 1.1.0). A failed check or an unexpected exception gives up on that version for the rest of the run
+/// and the bar then offers İndir; a network failure never does (<see cref="OnlineFlow.GivesUp"/>): the bar keeps saying
+/// it is downloading and the next session check resumes at the first missing chunk (<see cref="PartialDownload"/>, the
+/// chunks kept in memory for the run). Runs on the UI thread with
 /// await; the checks and the staging run on the thread pool, and nothing they throw escapes. The one type that hashes
 /// and verifies signatures (the guard ties SHA256.HashData and the ECDsa calls to it).
 /// </summary>
 internal sealed class AutoUpdater : IDisposable
 {
-    // Network failures (no info, a missing chunk) one version may have in a run before the download gives up on it.
-    const int MaxNetworkFailures = 3;
-
     readonly ServiceClient _client;
     readonly UpdateBar _bar;
     readonly AppVersion _own;
@@ -33,12 +32,13 @@ internal sealed class AutoUpdater : IDisposable
     AppVersion? _applied;
     // Şimdi yeniden başlat could not put it in place: İndir for the rest of this run.
     AppVersion? _applyFailed;
-    // Given up for the rest of this run (a failed check, too many network failures, or an earlier apply that did not
-    // bring it): İndir only, nothing downloads again.
+    // Given up for the rest of this run (a failed check, an unexpected exception, or an earlier apply that did not bring
+    // it): İndir only, nothing downloads again.
     AppVersion? _gaveUp;
-    // The network failures of one version this run.
-    AppVersion? _failedVersion;
-    int _networkFailures;
+    // The chunks of the release being downloaded, kept across attempts this run (review I2): after a network failure the
+    // next session check resumes at the first missing chunk. Dropped for another release, once its checks have run (staged
+    // or failed) and when its version is given up.
+    PartialDownload? _kept;
     bool _disposed;
 
     public AutoUpdater(ServiceClient client, UpdateBar bar, AppVersion own, Func<bool> canShow)
@@ -54,6 +54,8 @@ internal sealed class AutoUpdater : IDisposable
     {
         if (_disposed) return;
         _offered = newer is { } n && n > _own ? n : null;
+        // The kept chunks of a release no longer offered go (a newer one came out, or none is offered).
+        if (_kept is { } held && held.Info.Version != _offered) _kept = null;
         if (_offered is not { } version)
         {
             _bar.HideBar();
@@ -95,6 +97,7 @@ internal sealed class AutoUpdater : IDisposable
     void GiveUp(AppVersion version)
     {
         _gaveUp = version;
+        _kept = null;
         if (!_disposed && _offered == version && _canShow()) _bar.Show(version.ToString());
     }
 
@@ -125,35 +128,44 @@ internal sealed class AutoUpdater : IDisposable
             if (_disposed) return;
             if (info is null)
             {
-                NetworkFailed(version);
+                Failed(version, UpdateFailure.Network);
                 return;
             }
             // Another release than the bar names (one came out meanwhile): the next session check names it.
             if (info.Version != version) return;
-            var zip = new byte[info.Size];
-            var offset = 0;
-            for (var i = 0; i < info.Chunks; i++)
+            // The chunks an earlier attempt of this release received stay (same version, size, layout and SHA-256): this
+            // attempt resumes at the first missing one. Another release starts over.
+            var download = _kept = PartialDownload.For(_kept, info);
+            while (download.Next is { } i)
             {
-                // Exactly info.ChunkLength(i) bytes or null, so the chunks fill zip exactly.
+                // Exactly info.ChunkLength(i) bytes or null.
                 var chunk = await _client.UpdateChunkAsync(session, info, i);
                 if (_disposed) return;
                 if (chunk is null)
                 {
-                    NetworkFailed(version);
+                    // The chunks so far stay: the next session check resumes here.
+                    Failed(version, UpdateFailure.Network);
                     return;
                 }
-                Buffer.BlockCopy(chunk, 0, zip, offset, chunk.Length);
-                offset += chunk.Length;
+                if (!download.Add(chunk))
+                {
+                    Failed(version, UpdateFailure.Check);
+                    return;
+                }
             }
+            var zip = download.Zip;
             // Off the UI thread: the hash of up to 64 MiB, the signature, the staging writes (all total) and the check that
-            // the staging is there afterwards (an antivirus may take the new exe away at once).
-            var staged = offset == info.Size && await Task.Run(() =>
+            // the staging is there afterwards (an antivirus may take the new exe away at once). Over the whole zip, as before.
+            var staged = download.Complete && await Task.Run(() =>
                 info.MatchesDigest(System.Security.Cryptography.SHA256.HashData(zip)) && Signed(info)
                 && DataFolder.StageUpdate(version, info.Sha256, zip) && DataFolder.IsStaged(version));
+            // Staged or failed, these chunks are done with: a staged release is not downloaded again, and a failed check
+            // must not resume from the same bytes.
+            if (ReferenceEquals(_kept, download)) _kept = null;
             if (!staged)
             {
                 // The same bytes fail the same way every time: no new download of this version this run.
-                GiveUp(version);
+                Failed(version, UpdateFailure.Check);
                 return;
             }
             if (!_disposed && _offered == version && _canShow()) _bar.ShowReady(version.ToString());
@@ -161,7 +173,7 @@ internal sealed class AutoUpdater : IDisposable
         catch (Exception)
         {
             // Nothing reaches the dispatcher. Unexpected, so likely to repeat: this version is given up, İndir shows.
-            GiveUp(version);
+            Failed(version, UpdateFailure.Unexpected);
         }
         finally
         {
@@ -169,16 +181,11 @@ internal sealed class AutoUpdater : IDisposable
         }
     }
 
-    // A network failure: the third one of a version gives up on it for this run.
-    void NetworkFailed(AppVersion version)
+    // A failed download: given up for the run when OnlineFlow.GivesUp says so (İndir). A network failure is not: the bar
+    // keeps saying it is downloading and the next session check tries again.
+    void Failed(AppVersion version, UpdateFailure failure)
     {
-        if (_failedVersion != version)
-        {
-            _failedVersion = version;
-            _networkFailures = 0;
-        }
-        // Below the limit the bar keeps saying it is downloading: the next session check tries again.
-        if (++_networkFailures >= MaxNetworkFailures) GiveUp(version);
+        if (OnlineFlow.GivesUp(failure)) GiveUp(version);
     }
 
     // The release signature (spec "A. Self-update", Signing): the version and the zip's SHA-256, signed offline with the

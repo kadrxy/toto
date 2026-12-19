@@ -423,6 +423,6 @@ describe('command set', () => {
   });
   it('the version is bumped with the set (update both when this fails)', () => {
     const hash = createHash('sha1').update(JSON.stringify(COMMANDS)).digest('hex').slice(0, 12);
-    expect({ version: COMMANDS_VERSION, hash }).toEqual({ version: '1.3.0-2', hash: '0a36fba897b7' });
+    expect({ version: COMMANDS_VERSION, hash }).toEqual({ version: '1.3.0-3', hash: '703835f66f8b' });
   });
 });

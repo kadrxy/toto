@@ -9,9 +9,10 @@ namespace TrialsOverlay.App;
 /// <summary>
 /// The normal app window: resizable by scale only (never by dragging), never always-on-top, never activates itself.
 /// Maximized (the caption button or a double-click on the title bar) it fills the work area of its monitor, never the
-/// taskbar: the shell's design width grows to the area's aspect, the content is inset by the frame Windows hides off
-/// screen and sits at the top (a narrower area, 5:4 or portrait, leaves its spare height below the page, so the caption
-/// area stays on the title bar). Restore gives the scaled normal size back.
+/// taskbar: the page scales up to fill it while the title bar and the update and consent bars keep their design size
+/// (never larger than the page), the content is inset by the frame Windows hides off screen and sits at the top (a
+/// narrower area, 5:4 or portrait, leaves its spare height below the page, so the caption area stays on the title bar).
+/// Restore gives the scaled normal size back.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -96,9 +97,10 @@ public partial class MainWindow : Window
         }));
     }
 
-    // Normal: the 1120 design at the start-up scale. Maximized: ShellFrame.Maximized (the design widened to the work
-    // area's aspect, inset by the overhang, top-aligned, the caption area down to the title bar's bottom edge). Minimized
-    // keeps whatever it had, and so does a maximized window whose work area cannot be read (the next fit tries again).
+    // Normal: the 1120 x 720 design at the start-up scale, the chrome at its design size in it. Maximized:
+    // ShellFrame.Maximized (the shell's design size for the work area with the chrome drawn smaller in it, inset by the
+    // overhang, top-aligned, the caption area down to the title bar's bottom edge). Minimized keeps whatever it had, and so
+    // does a maximized window whose work area cannot be read (the next fit tries again).
     void ApplyFrame()
     {
         if (WindowState == WindowState.Minimized) return;
@@ -110,6 +112,8 @@ public partial class MainWindow : Window
             Scaler.Margin = new Thickness(frame.Inset.Left, frame.Inset.Top, frame.Inset.Right, frame.Inset.Bottom);
             Scaler.VerticalAlignment = VerticalAlignment.Top;
             Shell.Width = frame.DesignWidth;
+            Shell.Height = frame.DesignHeight;
+            Shell.UseChrome(frame.ChromeFactor);
             Chrome.CaptionHeight = frame.CaptionHeight;
             return;
         }
@@ -117,6 +121,8 @@ public partial class MainWindow : Window
         Scaler.Margin = new Thickness(0);
         Scaler.VerticalAlignment = VerticalAlignment.Stretch;
         Shell.Width = ShellFrame.DesignWidth;
+        Shell.Height = ShellFrame.DesignHeight;
+        Shell.UseChrome(1);
         Chrome.CaptionHeight = ShellFrame.CaptionHeight * normalScale;
     }
 

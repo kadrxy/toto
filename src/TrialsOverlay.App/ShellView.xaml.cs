@@ -12,8 +12,10 @@ namespace TrialsOverlay.App;
 public enum ShellTab { Live, Stats, Settings, Credits }
 
 /// <summary>
-/// The 720-high content of the window: title bar with the four tabs, and one page below it. It is 1120 wide; maximized,
-/// the window makes it as wide as the work area's aspect (<see cref="ShellFrame.WideWidth"/>).
+/// The content of the window: title bar with the four tabs, and one page below it. It is 1120 x 720; maximized, the
+/// window makes it as wide as the work area's aspect and draws the chrome smaller in it (<see cref="UseChrome"/>, a
+/// shorter title row over the same 684 page row), so the page fills the screen under a title bar of its design size
+/// (<see cref="ShellFrame.Maximized"/>).
 /// </summary>
 public partial class ShellView : UserControl
 {
@@ -24,6 +26,9 @@ public partial class ShellView : UserControl
     // The flow of language text (Theme's text styles, SpacedText's whole runs and code-built labels read it): right to
     // left in Arabic. XAML spells the same key as {DynamicResource TextFlow}.
     internal const string TextFlowKey = "TextFlow";
+
+    // The update and consent bars' gap under the title row at design size.
+    const double BarGap = 4;
 
     // The two caption glyphs of the middle button: a square (maximize) and two squares (restore).
     static readonly Geometry MaximizeShape = Frozen(Geometry.Parse("M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z"));
@@ -116,6 +121,51 @@ public partial class ShellView : UserControl
         AutomationProperties.SetName(MaximizeButton, on ? WindowText.Restore : WindowText.Maximize);
     }
 
+    /// <summary>
+    /// Draws the chrome (the title bar, the update bar and the consent bar) at <paramref name="factor"/> of its design size,
+    /// full width: maximized the window scales the shell up and passes <see cref="MaximizedFrame.ChromeFactor"/>, so the
+    /// chrome keeps its design size on screen. The title row shrinks with it; the page row below keeps its 684 height and
+    /// the page art its offset to it (it still starts 36 px above the page row). 1 (or anything not in 0..1) is the design
+    /// itself: the normal window.
+    /// </summary>
+    public void UseChrome(double factor)
+    {
+        var k = factor is > 0 and < 1 ? factor : 1;
+        // Below 1 the window scales the shell up (page scale above 1): layout rounding works in the shell's own units at
+        // the screen's DPI, so it cannot land on device pixels there and only moves the frame (the shell's size, the
+        // centred page) by up to a design pixel. Off while scaled up, so the page meets the area's edges exactly; the
+        // chrome rounds inside itself (TitleBar and the bars' roots set it, one unit is one DIP there). The property only
+        // inherits and invalidates nothing, so a change lays the whole tree out and draws it again once: a part laid out
+        // while maximized must not keep its unrounded place in the normal window.
+        var round = k == 1;
+        if (UseLayoutRounding != round)
+        {
+            UseLayoutRounding = round;
+            Relayout(this);
+        }
+        TitleRow.Height = new GridLength(ShellFrame.TitleRow(k));
+        Backdrop.Margin = new Thickness(0, ShellFrame.ArtTop(k), 0, 0);
+        UpdateHost.Margin = new Thickness(0, BarGap * k, 0, 0);
+        ConsentHost.Margin = new Thickness(0, BarGap * k, 0, 0);
+        foreach (var part in new FrameworkElement[] { TitleBar, UpdateHost, ConsentHost })
+        {
+            if (k == 1) part.ClearValue(LayoutTransformProperty);
+            else part.LayoutTransform = Frozen(new ScaleTransform(k, k));
+        }
+    }
+
+    // Measures, arranges and draws <node> and every element under it again (a part whose size does not change is not
+    // laid out again by its parent's new layout alone).
+    static void Relayout(DependencyObject node)
+    {
+        if (node is UIElement element)
+        {
+            element.InvalidateMeasure();
+            element.InvalidateVisual();
+        }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Relayout(VisualTreeHelper.GetChild(node, i));
+    }
+
     // The page art fills the shell up to the width it has at 1120 x 720 (its own aspect at 720 high), centred; wider than
     // that, its two outer 80 px fade into the page colour, outside the 1120 middle where the live design draws its copy.
     void FitBackdrop()
@@ -138,10 +188,10 @@ public partial class ShellView : UserControl
         return brush;
     }
 
-    static Geometry Frozen(Geometry geometry)
+    static T Frozen<T>(T freezable) where T : Freezable
     {
-        geometry.Freeze();
-        return geometry;
+        freezable.Freeze();
+        return freezable;
     }
 
     /// <summary>Shows the game's hand cursor across the view (text boxes keep their I-beam), or the Windows cursors for null.</summary>

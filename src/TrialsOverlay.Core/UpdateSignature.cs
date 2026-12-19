@@ -13,7 +13,7 @@ public static class UpdateSignature
 {
     /// <summary>The release key's public half as a SubjectPublicKeyInfo, base64.</summary>
     public const string PublicKeyBase64 =
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcIdTrxWAKoU9WyeW/7FaL4I2NqCTl+wx1LpwJ6nwquJ0tCSeUhUsjTH2Vci2b4jK1F9Du15PkUgry6N3eyc6Pg==";
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkQxJRY3CZoCHGPo+isyhknWk6MWxZa0PGNhgvv4CM+WcFzz4QqQfQMiiTP+ftg4A/lbsxkv0WRL5sueaW5/2Kw==";
 
     /// <summary>The length of a signature (P-256 r and s, 32 bytes each).</summary>
     public const int Length = 64;

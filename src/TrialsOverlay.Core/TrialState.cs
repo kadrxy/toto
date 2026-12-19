@@ -6,11 +6,12 @@ namespace TrialsOverlay.Core;
 /// <summary>
 /// The running trial as the log tells it. <see cref="Seed"/> is null when the log has none (the game stops writing
 /// it, Red Barrels 2026-12-07); <see cref="RunStart"/> is the time of the line that started the run (null when that
-/// line had none).
+/// line had none). <see cref="StartedAt"/> is where the game's trial clock starts (the StageReady phase; the StageStarted phase
+/// when none was seen, <see cref="ClockFromReady"/>).
 /// </summary>
 public sealed record TrialState(bool Active, string? TrialId, string? Difficulty, string? Seed,
     DateTime? StartedAt, DateTime? EndedAt, ImmutableList<string> Modifiers,
-    int? Players = null, bool HoldsVariators = false, DateTime? RunStart = null)
+    int? Players = null, bool HoldsVariators = false, DateTime? RunStart = null, bool ClockFromReady = false)
 {
     public const string MirrorWorld = "MirrorWorld";
 
@@ -71,6 +72,15 @@ public sealed record TrialState(bool Active, string? TrialId, string? Difficulty
 
         switch (e)
         {
+            // The game's trial clock starts at the StageReady phase line (the owner's run of 2026-12-19: StageReady to StageEnding
+            // is the 1:51 the game showed). StageStarted follows 8 s later: it neither restarts nor ends that clock, and only
+            // starts one when no StageReady phase was seen for the run.
+            case PhaseChangedEvent { Time: { } t, Phase: "StageReady" }:
+                return this with { StartedAt = t, EndedAt = null, ClockFromReady = true };
+
+            case PhaseChangedEvent { Phase: "StageStarted" } when ClockFromReady:
+                return this;
+
             case PhaseChangedEvent { Time: { } t, Phase: "StageStarted" }:
                 return this with { StartedAt = t, EndedAt = null };
 

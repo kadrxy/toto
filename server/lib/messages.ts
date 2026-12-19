@@ -1,6 +1,10 @@
 import { trialName } from './trials.js';
 
-const where = (trial: string, seed: string): string => `${trialName(trial)} #${Math.round(Number(seed) / 1001)}`;
+const where = (trial: string, seed: string): string =>
+  seed === '' ? `${trialName(trial)} (no seed)` : `${trialName(trial)} #${Math.round(Number(seed) / 1001)}`;
+
+/** A code inside backticks: a backtick in it becomes an apostrophe. */
+export const tick = (code: string): string => code.replace(/`/g, "'");
 
 /** A Discord user mention. Posts send allowed_mentions parse [], so it links the user without a ping. */
 export const mention = (id: string): string => (/^[0-9]{5,25}$/.test(id) ? `<@${id}>` : 'unknown user');
@@ -12,8 +16,8 @@ export const msgAdded = (id: string, trial: string, seed: string, code: string):
 export const msgConflict = (id: string, trial: string, seed: string, code: string, existing: string): string =>
   `${mention(id)} sent a different code: ${where(trial, seed)} -> \`${code}\` (stored: \`${existing}\`)`;
 
-export const msgWithdrew = (id: string, trial: string, seed: string): string =>
-  `${mention(id)} withdrew their code: ${where(trial, seed)}`;
+export const msgWithdrew = (id: string, trial: string, seed: string, code?: string): string =>
+  `${mention(id)} withdrew their code: ${where(trial, seed)}${code !== undefined ? ` -> \`${code}\`` : ''}`;
 
 export const msgWithdrewAll = (id: string, count: number): string =>
   `${mention(id)} withdrew all their codes (${count})`;

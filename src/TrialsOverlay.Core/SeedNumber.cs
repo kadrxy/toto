@@ -12,6 +12,9 @@ public static class SeedNumber
         return (int)(value / 1001);
     }
 
-    public static string Label(string seed) =>
-        Short(seed) is { } n ? string.Create(CultureInfo.InvariantCulture, $"#{n}") : seed;
+    /// <summary>The short form as the views write it, <c>#n</c>; null when the seed has none.</summary>
+    public static string? ShortLabel(string? seed) =>
+        Short(seed) is { } n ? string.Create(CultureInfo.InvariantCulture, $"#{n}") : null;
+
+    public static string Label(string seed) => ShortLabel(seed) ?? seed;
 }

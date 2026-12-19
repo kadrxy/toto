@@ -14,8 +14,9 @@ public sealed class TrialMonitorTests : TempLogTestBase
             + "[2026.12.04-13.10.17:617][336]RB:  Variator Active: ExitRush\r\n");
         var m = new TrialMonitor(new LogTailer(path));
         Assert.True(m.Poll());
-        Assert.Equal(new[] { "Seed: 685685", "Kilitlenmeyi Engelle · Intensive", "Süre: 5:00", "ACİL ÇIKIŞ" },
-            OverlayText.Lines(m.State, m.Network, new DateTime(2026, 12, 4, 13, 15, 17, 610)).Select(l => l.Text).ToArray());
+        var card = TrialCard.From(m.State, m.Network, new DateTime(2026, 12, 4, 13, 15, 17, 610));
+        Assert.Equal(("685685", "Kilitlenmeyi Engelle", "5:00"), (card.Seed, card.Title, card.Elapsed));
+        Assert.Equal(new[] { "ExitRush" }, m.State.Modifiers);
     }
 
     const string LobbyLine = "[2026.12.04-13.03.00:000][1]LogLoad: LoadMap: 203.0.113.10:7781/Game/Maps/Lobby/Lobby_Persistent?Source=x\r\n";

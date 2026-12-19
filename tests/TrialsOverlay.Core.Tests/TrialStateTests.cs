@@ -16,11 +16,12 @@ public class TrialStateTests
             .Apply(new PhaseChangedEvent(T(18, 26), "StageSuccess"));
         Assert.True(s.Active);
         Assert.Equal(("SMC_MT01", "Easy", "396396"), (s.TrialId, s.Difficulty, s.Seed));
-        Assert.Equal(T(10, 17), s.StartedAt);
+        // The game's clock starts at StageReady (the owner's log, 2026-12-19); StageStarted does not restart it.
+        Assert.Equal(T(10, 10), s.StartedAt);
         Assert.Equal(T(18, 13), s.EndedAt);
         Assert.Equal(new[] { "Escalation", "TrappedDoors" }, s.Modifiers);
     }
-    [Fact] public void PhaseBeforeStart_DoesNotSetEnd() { var s = TrialState.Inactive.Apply(Info()).Apply(new PhaseChangedEvent(T(10, 10), "StageReady")); Assert.Null(s.StartedAt); Assert.Null(s.EndedAt); }
+    [Fact] public void PhaseBeforeReady_DoesNotStartOrEnd() { var s = TrialState.Inactive.Apply(Info()).Apply(new PhaseChangedEvent(T(10, 9), "WaitingForClientsPopulate")); Assert.Null(s.StartedAt); Assert.Null(s.EndedAt); }
     [Fact] public void Variator_Duplicate_Ignored() { var s = TrialState.Inactive.Apply(Info()).Apply(new VariatorEvent(T(1, 0), "ExitRush")).Apply(new VariatorEvent(T(1, 0), "ExitRush")); Assert.Single(s.Modifiers); }
     [Fact] public void StageReady_SameTrial_UpdatesSeedOnly() { var s = TrialState.Inactive.Apply(Info()).Apply(new StageReadyEvent(T(10, 10), "SMC_MT01", "400400")); Assert.Equal(("400400", "Easy"), (s.Seed, s.Difficulty)); }
     [Fact] public void StageReady_WhenInactive_StartsTrialWithoutDifficulty() { var s = TrialState.Inactive.Apply(new StageReadyEvent(T(10, 10), "SMC_MT01", "396396")); Assert.True(s.Active); Assert.Equal(("SMC_MT01", "396396"), (s.TrialId, s.Seed)); Assert.Null(s.Difficulty); }
@@ -180,5 +181,55 @@ public class TrialStateTests
         Assert.Empty(s.Modifiers);
         Assert.Equal(2, s.Players);
         Assert.Equal("DTS_MT02", s.TrialId);
+    }
+
+    // The owner's run of 2026-12-19 (OPP.log): the game showed 1:51 = StageReady to StageEnding, rounded.
+    static TrialState Owner(params string[] lines) => lines.Select(l => LogParser.Parse(l)!).Aggregate(TrialState.Inactive, (state, e) => state.Apply(e));
+    const string OwnerInfo = "[2026.12.19-15.36.47:334][100]RB:  GameStageInfo changed. Program ID: programCHAIN, Trial ID: CHJ_MT02, Program difficulty: Hard, Stage: CourthouseJudicial, Mission: CHJ_MT02, Seed: 0, EffectiveNumberOfPlayers: 1\r\n";
+    const string OwnerReadyPhase = "[2026.12.19-15.38.12:748][100]RB:  GamePhase changed to StageReady from WaitingForClientsPopulate.\r\n";
+    const string OwnerReady = "[2026.12.19-15.38.12:748][100]RB:  StageReady. Trial ID: CHJ_MT02, Stage: CourthouseJudicial, Mission: CHJ_MT02, Seed: 0, ENbPlayer: 1\r\n";
+    const string OwnerStarted = "[2026.12.19-15.38.20:083][100]RB:  GamePhase changed to StageStarted from StageReady.\r\n";
+    const string OwnerEnding = "[2026.12.19-15.40.03:709][100]RB:  GamePhase changed to StageEnding from StageStarted.\r\n";
+    const string OwnerSuccess = "[2026.12.19-15.40.12:518][100]RB:  GamePhase changed to StageSuccess from StageEnding.\r\n";
+
+    [Fact] public void Clock_OwnerRun_ShowsOneFiftyOneAtStageEnding()
+    {
+        var s = Owner(OwnerInfo, OwnerReadyPhase, OwnerReady, OwnerStarted, OwnerEnding, OwnerSuccess);
+        Assert.Equal(new DateTime(2026, 12, 19, 15, 38, 12, 748), s.StartedAt);
+        Assert.Equal(new DateTime(2026, 12, 19, 15, 40, 3, 709), s.EndedAt);
+        Assert.Equal("1:51", OverlayText.FormatElapsed(s.EndedAt!.Value - s.StartedAt!.Value));
+    }
+
+    [Fact] public void Clock_StageStartedDoesNotEndOrRestartIt()
+    {
+        var s = Owner(OwnerInfo, OwnerReadyPhase, OwnerReady, OwnerStarted);
+        Assert.Equal(new DateTime(2026, 12, 19, 15, 38, 12, 748), s.StartedAt);
+        Assert.Null(s.EndedAt);
+    }
+
+    [Fact] public void Clock_NoReadyPhase_FallsBackToStageStarted()
+    {
+        var s = Owner(OwnerInfo, OwnerStarted, OwnerEnding);
+        Assert.Equal(new DateTime(2026, 12, 19, 15, 38, 20, 83), s.StartedAt);
+        Assert.Equal("1:44", OverlayText.FormatElapsed(s.EndedAt!.Value - s.StartedAt!.Value));
+    }
+
+    [Fact] public void Clock_LeftBeforeStageReady_NeverStarted()
+    {
+        var s = Owner(OwnerInfo, "[2026.12.19-15.37.00:000][100]RB:  GamePhase changed to WaitingForClientsPopulate from None.\r\n");
+        Assert.Null(s.StartedAt);
+        Assert.Null(s.EndedAt);
+        var left = s.Apply(new MapLoadEvent(new DateTime(2026, 12, 19, 15, 37, 30), MapKind.Lobby));
+        Assert.False(left.Active);
+        Assert.Null(left.StartedAt);
+    }
+
+    // The last trial's end mirrors the state's: the clock the strip shows is the same one.
+    [Fact] public void Clock_LastTrialStripUsesTheSameClock()
+    {
+        var before = Owner(OwnerInfo, OwnerReadyPhase, OwnerReady, OwnerStarted, OwnerEnding, OwnerSuccess);
+        var last = LastTrialRules.Capture(null, before, new MapLoadEvent(new DateTime(2026, 12, 19, 15, 40, 40), MapKind.Lobby), NetworkInfo.Unknown)!;
+        Assert.Equal(before.StartedAt, last.State.StartedAt);
+        Assert.Equal(before.EndedAt, last.State.EndedAt);
     }
 }

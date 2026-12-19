@@ -82,4 +82,26 @@ public class SettingsFileTests
         const string ok = "{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6}";
         Assert.Equal(DesignId.Design6, SettingsFile.Parse(U(ok + new string(' ', SettingsFile.MaxBytes - ok.Length))).Design);
     }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void Settings_Island_RoundTrip(bool on) =>
+        Assert.Equal(on, SettingsFile.Parse(SettingsFile.Serialize(AppSettings.Default with { Island = on })).Island);
+
+    [Fact]
+    public void Settings_Island_DefaultOff() => Assert.False(AppSettings.Default.Island);
+
+    [Fact]
+    public void Settings_Island_Written() =>
+        Assert.Contains("\"island\": true", Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default with { Island = true })));
+
+    [Theory]
+    [InlineData("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6}")]
+    [InlineData("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6,\"island\":\"true\"}")]
+    [InlineData("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6,\"island\":1}")]
+    [InlineData("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6,\"island\":null}")]
+    public void Settings_Island_MissingOrInvalid_IsOff_AndKeepsTheRest(string json)
+    {
+        var s = SettingsFile.Parse(U(json));
+        Assert.Equal((false, DesignId.Design6), (s.Island, s.Design));
+    }
 }

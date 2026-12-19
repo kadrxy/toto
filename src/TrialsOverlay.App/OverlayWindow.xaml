@@ -4,11 +4,6 @@
         Title="The Outlast Trials Overlay"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
-        SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+        SizeToContent="Manual" ResizeMode="NoResize" Focusable="False"
         SourceInitialized="OnSourceInitialized">
-    <Border Background="#99000000" CornerRadius="6" Padding="12,8,14,10"
-            TextOptions.TextFormattingMode="Display" TextOptions.TextHintingMode="Fixed"
-            UseLayoutRounding="True" SnapsToDevicePixels="True">
-        <StackPanel x:Name="LinesPanel" Orientation="Vertical" />
-    </Border>
 </Window>

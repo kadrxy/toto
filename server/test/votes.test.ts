@@ -12,7 +12,8 @@ import { GET as codesGET } from '../api/codes.js';
 import { POST as contributePOST } from '../api/contribute.js';
 import { GET as sessionGET } from '../api/session.js';
 import { authenticate } from '../lib/auth.js';
-import { buildCodes, cardOf, codesVersion, contributorsOf, tally, type AddedRow, type CodesAnswer, type Person, type VoteRow } from '../lib/community.js';
+import { buildCodes, cardOf, codesVersion, contributorsOf, creditedIds, pickBaseEntries, pickCredits, tally, type AddedRow, type CodesAnswer, type CodesEntry, type Person, type VoteRow } from '../lib/community.js';
+import archive from '../data/community.json' with { type: 'json' };
 import { sql } from '../lib/db.js';
 import { knownOwner, ownerId, post } from '../lib/discord.js';
 import { msgVotedWrong, msgWithdrew, msgWithdrewAll } from '../lib/messages.js';
@@ -21,6 +22,11 @@ const ME = '123456789012345678';
 const OTHER = '223456789012345678';
 const THIRD = '323456789012345678';
 const OWNER = '999999999999999999';
+// The bundled archive: 3686 codes, 170 of them credited to the one person who sent them, the rest the owner's.
+const CREDITED = 170;
+const OWNED = 3686 - CREDITED;
+// That person, as the contributors list shows them while they have no users row (the name the archive gives them).
+const CREDITED_ROW = { name: pickCredits(archive).get(creditedIds(pickBaseEntries(archive))[0])!, count: CREDITED };
 
 // ---------------------------------------------------------------------------------------------- pure
 
@@ -40,9 +46,9 @@ describe('buildCodes', () => {
   it('by is a card: the in-game name, else the Discord name; icon, prestige and level only when known', () => {
     const rich: AddedRow = { ...added('PF_Trial', '2002', 'A1', OTHER, 'Veli'), game_name: 'Veli 620km/h', game_icon: 38, game_prestige: 12, game_level: 45 };
     const out = buildCodes([], [rich, added('PF_Trial', '3003', 'B2', OTHER, 'Veli')], [], ME);
-    expect(out.entries[0].by).toEqual({ name: 'Veli 620km/h', icon: 38, prestige: 12, level: 45 });
-    expect(Object.keys(out.entries[0].by!)).toEqual(['name', 'icon', 'prestige', 'level']);
-    expect(out.entries[1].by).toEqual(out.entries[0].by);
+    expect((out.entries[0] as CodesEntry).by).toEqual({ name: 'Veli 620km/h', icon: 38, prestige: 12, level: 45 });
+    expect(Object.keys((out.entries[0] as CodesEntry).by!)).toEqual(['name', 'icon', 'prestige', 'level']);
+    expect((out.entries[1] as CodesEntry).by).toEqual((out.entries[0] as CodesEntry).by);
     expect(out.contributors).toEqual([{ name: 'Veli 620km/h', count: 2, icon: 38, prestige: 12, level: 45 }]);
     expect(Object.keys(out.contributors[0])).toEqual(['name', 'count', 'icon', 'prestige', 'level']);
   });
@@ -73,7 +79,7 @@ describe('buildCodes', () => {
     ];
     const mine = buildCodes(base, [], votes, ME).entries[0];
     expect(mine).toEqual({ trial: 'RES_MT01', seed: '1001', code: '714', up: 2, down: 1, mine: 'down' });
-    const theirs = buildCodes(base, [], votes, OTHER).entries[0];
+    const theirs = buildCodes(base, [], votes, OTHER).entries[0] as CodesEntry;
     expect(theirs.mine).toBe('up');
     const nobody = buildCodes(base, [], votes, '523456789012345678').entries[0];
     expect('mine' in nobody).toBe(false);
@@ -141,7 +147,7 @@ describe('buildCodes', () => {
     const twoBase = [...base, { trial: 'PF_Trial', seed: '2002', code: 'B1' }];
     const rows = [added('PF_Trial', '3003', 'C1', OTHER, 'Veli'), added('PF_Trial', '4004', 'D1', OWNER, 'Kadrxy')];
     const out = buildCodes(twoBase, rows, [], ME, owner);
-    expect(out.entries.map((e) => e.by)).toEqual([card, card, { name: 'Veli' }, card]);
+    expect((out.entries as CodesEntry[]).map((e) => e.by)).toEqual([card, card, { name: 'Veli' }, card]);
     expect(out.entries.every((e) => !('own' in e))).toBe(true);
     expect(out.contributors).toEqual([{ name: 'Kadrxy 620km/h', count: 3, icon: 38, prestige: 12, level: 45 }, { name: 'Veli', count: 1 }]);
     const mine = buildCodes(twoBase, rows, [], OWNER, owner);
@@ -154,6 +160,28 @@ describe('buildCodes', () => {
     // Without the owner's id (no users row) the archive stays unattributed.
     const { discord_id: _id, ...noId } = owner;
     expect('by' in buildCodes(twoBase, [], [], ME, noId).entries[0]).toBe(false);
+  });
+
+  it('an archive entry with a by id belongs to that person: their card, own for them, their count; the rest stays with the owner', () => {
+    const owner = { discord_id: OWNER, name: 'Kadrxy' };
+    const veli = { discord_id: OTHER, name: 'Veli', game_name: 'Veli 620km/h', game_icon: 7, game_prestige: 0, game_level: 3 };
+    const veliCard = { name: 'Veli 620km/h', icon: 7, prestige: 0, level: 3 };
+    const twoBase = [...base, { trial: 'PF_Trial', seed: '2002', code: 'B1', by: OTHER }];
+    const out = buildCodes(twoBase, [], [], ME, owner, [], [veli]);
+    expect((out.entries as CodesEntry[]).map((e) => e.by)).toEqual([{ name: 'Kadrxy' }, veliCard]);
+    expect(out.contributors).toEqual([{ name: 'Kadrxy', count: 1 }, { ...veliCard, count: 1 }]);
+    expect(out.entries.every((e) => !('own' in e))).toBe(true);
+    expect(buildCodes(twoBase, [], [], OTHER, owner, [], [veli]).entries.map((e) => 'own' in e)).toEqual([false, true]);
+    // A vote of the credited person on their own entry does not count.
+    expect(buildCodes(twoBase, [], [vote(OTHER, 'PF_Trial', '2002', 'B1', 1)], ME, owner, [], [veli]).entries[1]).toMatchObject({ up: 0, down: 0 });
+    // Their confirmation of their own archive code counts once.
+    const confirmed = [added('PF_Trial', '2002', 'B1', OTHER, 'Veli')];
+    expect(buildCodes(twoBase, [], [], ME, owner, confirmed, [veli]).contributors).toEqual(out.contributors);
+    // Without the owner the credited entry keeps its person; a by id with no person given shows as unknown.
+    const noOwner = buildCodes(twoBase, [], [], ME, null, [], [veli]);
+    expect((noOwner.entries as CodesEntry[]).map((e) => e.by)).toEqual([undefined, veliCard]);
+    expect(noOwner.contributors).toEqual([{ ...veliCard, count: 1 }]);
+    expect((buildCodes(twoBase, [], [], ME, null, [], []).entries[1] as CodesEntry).by).toEqual({ name: 'bilinmeyen' });
   });
 
   it('counts every added contribution, also ones the base archive hides', () => {
@@ -205,11 +233,14 @@ const userRow = (id: string) => ({
 function install() {
   const fake = fakeSql((text, v) => {
     if (text.startsWith('SELECT count(*)::int AS n FROM contributions')) return [{ n: 0 }];
-    if (text.startsWith('SELECT c.trial, c.seed, c.code, c.discord_id, u.name, u.game_name, u.game_icon, u.game_prestige, u.game_level FROM contributions c')) {
+    if (text.startsWith('SELECT c.trial, c.seed, c.code, c.discord_id, ') && text.includes('FROM contributions c')) {
       const wanted = text.includes("status IN ('added', 'same')") ? ['added', 'same'] : ['added'];
       return db.contributions.filter((c) => wanted.includes(c.status)).map((c) => ({ ...c, ...userRow(c.discord_id) }));
     }
 
+    if (text.startsWith('SELECT discord_id, name, game_name, game_icon, game_prestige, game_level FROM users WHERE discord_id = ANY($::text[])')) {
+      return (v[0] as string[]).filter((id) => db.users.has(id)).map((id) => ({ discord_id: id, ...userRow(id) }));
+    }
     if (text.startsWith('SELECT name, game_name, game_icon, game_prestige, game_level FROM users WHERE discord_id = $')) {
       return db.users.has(v[0] as string) ? [userRow(v[0] as string)] : [];
     }
@@ -221,6 +252,18 @@ function install() {
       db.metaWrites++;
       db.meta.set(v[0] as string, v[1] as string);
       return [];
+    }
+    if (text.startsWith('INSERT INTO contributions') && text.includes("SELECT $, $, '', $, 'same' WHERE NOT EXISTS")) {
+      const [discord_id, trial, code] = v as string[];
+      const have = db.contributions.some((c) => c.discord_id === discord_id && c.trial.toLowerCase() === trial.toLowerCase() && c.seed === '' && c.code.toLowerCase() === code.toLowerCase() && (c.status === 'added' || c.status === 'same'));
+      if (!have) db.contributions.push({ discord_id, trial, seed: '', code, status: 'same' });
+      return [];
+    }
+    if (text.startsWith('DELETE FROM contributions WHERE discord_id = $') && text.includes("seed = '' AND lower(code) = lower($)")) {
+      const [who, trial, code] = v as string[];
+      const gone = db.contributions.filter((c) => c.discord_id === who && c.trial.toLowerCase() === trial.toLowerCase() && c.seed === '' && c.code.toLowerCase() === code.toLowerCase());
+      db.contributions = db.contributions.filter((c) => !gone.includes(c));
+      return gone.map((c) => ({ status: c.status }));
     }
     if (text.startsWith('INSERT INTO contributions') && text.includes("SELECT $, $, $, $, 'same' WHERE NOT EXISTS")) {
       const [discord_id, trial, seed, code] = v as string[];
@@ -274,7 +317,8 @@ const send = async (body: unknown) => {
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 };
 const codes = async () => (await (await codesGET(new Request('https://x.test/api/codes'))).json()) as CodesAnswer;
-const entryOf = (a: CodesAnswer, trial: string, seed: string) => a.entries.find((e) => e.trial === trial && e.seed === seed)!;
+const entryOf = (a: CodesAnswer, trial: string, seed: string) => a.entries.find((e) => e.trial === trial && e.seed === seed)! as CodesEntry;
+const seedlessOf = (a: CodesAnswer, trial: string) => a.entries.filter((x) => x.trial === trial && x.seed === '');
 
 beforeEach(() => {
   db = { contributions: [], users: new Map([[ME, 'Ben'], [OTHER, 'Veli']]), games: new Map(), votes: [], posts: new Set(), meta: new Map(), metaWrites: 0 };
@@ -363,12 +407,12 @@ describe('POST /api/contribute votes', () => {
   it('a same save counts for the contributors list: only-same people appear, keys count once', async () => {
     await send({ ...BASE });
     await send({ ...BASE });
-    expect((await codes()).contributors).toEqual([{ name: 'Ben', count: 1 }]);
+    expect((await codes()).contributors).toEqual([CREDITED_ROW, { name: 'Ben', count: 1 }]);
     const before = (await codes()).version;
     as(OTHER);
     await send({ ...BASE });
     const out = await codes();
-    expect(out.contributors).toEqual([{ name: 'Ben', count: 1 }, { name: 'Veli', count: 1 }]);
+    expect(out.contributors).toEqual([CREDITED_ROW, { name: 'Ben', count: 1 }, { name: 'Veli', count: 1 }]);
     expect(out.version).not.toBe(before);
     expect(db.contributions.map((c) => c.status)).toEqual(['same', 'same']);
   });
@@ -380,7 +424,7 @@ describe('POST /api/contribute votes', () => {
     await send({ ...BASE });
     expect(db.contributions.map((c) => c.status)).toEqual(['added', 'same']);
     const mine = await codes();
-    expect(mine.contributors).toEqual([{ name: 'Ben', count: 2 }]);
+    expect(mine.contributors).toEqual([CREDITED_ROW, { name: 'Ben', count: 2 }]);
     expect(entryOf(mine, 'PF_Trial', '999999')).toMatchObject({ by: { name: 'Ben' }, own: true });
     expect('by' in entryOf(mine, 'RES_MT01', '665665')).toBe(false);
     expect('own' in entryOf(mine, 'RES_MT01', '665665')).toBe(false);
@@ -393,6 +437,20 @@ describe('POST /api/contribute votes', () => {
       { name: 'Ben', count: 2 },
       { name: 'Veli', count: 1 },
     ]);
+  });
+
+  const mineRow = (trial: string, seed: string, code: string): AddedRow => ({ trial, seed, code, discord_id: ME, name: 'Ben' });
+
+  it('contributorsOf counts a code once when the seedless row came first', () => {
+    expect(contributorsOf([mineRow('PF_Trial', '', 'ab12'), mineRow('pf_trial', '7', 'AB12')])).toEqual([{ name: 'Ben', count: 1 }]);
+  });
+
+  it('contributorsOf counts a code once when the seeded row came first', () => {
+    expect(contributorsOf([mineRow('PF_Trial', '7', 'AB12'), mineRow('pf_trial', '', 'ab12')])).toEqual([{ name: 'Ben', count: 1 }]);
+  });
+
+  it('contributorsOf still counts two different codes twice', () => {
+    expect(contributorsOf([mineRow('PF_Trial', '', 'AB12'), mineRow('PF_Trial', '7', 'CD34')])).toEqual([{ name: 'Ben', count: 2 }]);
   });
 
   it('a vote on the sender own added code is 404 none and stores nothing; another player code still takes votes', async () => {
@@ -434,7 +492,7 @@ describe('GET /api/codes', () => {
     expect(Object.keys(mine)).toEqual(['version', 'entries', 'contributors']);
     expect(entryOf(mine, 'PF_Trial', '999999')).toEqual({ trial: 'PF_Trial', seed: '999999', code: 'A1', by: { name: 'Ben' }, up: 0, down: 1, own: true });
     expect(entryOf(mine, 'RES_MT01', '665665')).toEqual({ trial: 'RES_MT01', seed: '665665', code: '714', up: 1, down: 0 });
-    expect(mine.contributors).toEqual([{ name: 'Ben', count: 1 }]);
+    expect(mine.contributors).toEqual([CREDITED_ROW, { name: 'Ben', count: 1 }]);
     as(OTHER);
     const theirs = await codes();
     expect(entryOf(theirs, 'PF_Trial', '999999').mine).toBe('down');
@@ -462,7 +520,7 @@ describe('GET /api/codes', () => {
     const theirs = await codes();
     expect(entryOf(theirs, 'RES_MT01', '665665').by).toEqual({ name: 'Kadrxy' });
     expect('own' in entryOf(theirs, 'RES_MT01', '665665')).toBe(false);
-    expect(theirs.contributors[0]).toEqual({ name: 'Kadrxy', count: 3686 });
+    expect(theirs.contributors[0]).toEqual({ name: 'Kadrxy', count: OWNED });
     expect((await send({ ...BASE, vote: 'up' })).body).toEqual({ status: 'voted', up: 1, down: 0 });
 
     as(OWNER);
@@ -471,7 +529,30 @@ describe('GET /api/codes', () => {
     expect(await send({ ...BASE, vote: 'down' })).toEqual({ status: 404, body: { ok: false, reason: 'none' } });
     expect(await send(BASE)).toEqual({ status: 200, body: { status: 'same' } });
     expect(db.votes.filter((v) => v.discord_id === OWNER)).toEqual([]);
-    expect((await codes()).contributors[0]).toEqual({ name: 'Kadrxy', count: 3686 });
+    expect((await codes()).contributors[0]).toEqual({ name: 'Kadrxy', count: OWNED });
+  });
+
+  it('archive entries credited to someone show their card, else the name the archive gives them; own for them', async () => {
+    const [id] = creditedIds(pickBaseEntries(archive));
+    const name = pickCredits(archive).get(id)!;
+    const theirs = pickBaseEntries(archive).find((x) => x.by === id)!;
+    const key = { trial: theirs.trial, seed: theirs.seed, code: theirs.code };
+    db.users.set(OWNER, 'Kadrxy');
+    const before = await codes();
+    expect(entryOf(before, key.trial, key.seed).by).toEqual({ name });
+    expect(entryOf(before, 'RES_MT01', '665665').by).toEqual({ name: 'Kadrxy' });
+    expect(before.contributors).toEqual([{ name: 'Kadrxy', count: OWNED }, CREDITED_ROW]);
+    db.users.set(id, 'Discord adı');
+    expect(entryOf(await codes(), key.trial, key.seed).by).toEqual({ name: 'Discord adı' });
+    expect((await send({ ...key, vote: 'up' })).body).toEqual({ status: 'voted', up: 1, down: 0 });
+
+    as(id);
+    const mine = await codes();
+    expect(entryOf(mine, key.trial, key.seed).own).toBe(true);
+    expect('own' in entryOf(mine, 'RES_MT01', '665665')).toBe(false);
+    expect(await send({ ...key, vote: 'down' })).toEqual({ status: 404, body: { ok: false, reason: 'none' } });
+    expect(await send(key)).toEqual({ status: 200, body: { status: 'same' } });
+    expect((await codes()).contributors).toEqual([{ name: 'Kadrxy', count: OWNED }, { name: 'Discord adı', count: CREDITED }]);
   });
 
   it('a vote the contributor cast on their own entry before it was theirs does not count', async () => {
@@ -497,7 +578,7 @@ describe('GET /api/codes', () => {
     await send({ ...FREE, code: 'A1' });
     const plain = await codes();
     expect(entryOf(plain, 'PF_Trial', '999999').by).toEqual({ name: 'Ben 620km/h', icon: 7, prestige: 0, level: 3 });
-    expect(plain.contributors).toEqual([{ name: 'Ben 620km/h', count: 1, icon: 7, prestige: 0, level: 3 }]);
+    expect(plain.contributors).toEqual([CREDITED_ROW, { name: 'Ben 620km/h', count: 1, icon: 7, prestige: 0, level: 3 }]);
     expect('owner' in plain).toBe(false);
 
     db.users.set(OWNER, 'Kadrxy');
@@ -603,6 +684,70 @@ describe('GET /api/codes', () => {
   });
 });
 
+describe('seedless contributions', () => {
+  it('adds a seedless code, posts it and lists it without metadata', async () => {
+    expect(await send({ trial: 'PF_Trial', seed: '', code: 'S4601' })).toEqual({ status: 200, body: { status: 'added' } });
+    expect(db.contributions).toContainEqual({ discord_id: ME, trial: 'PF_Trial', seed: '', code: 'S4601', status: 'added' });
+    expect(post).toHaveBeenCalledWith('DISCORD_CONTRIB_CHANNEL_ID', `<@${ME}> added a code: Locksock The Warden (no seed) -> \`S4601\``);
+    expect(seedlessOf(await codes(), 'PF_Trial')).toEqual([{ trial: 'PF_Trial', seed: '', code: 'S4601' }]);
+  });
+  it('counts a code once when the same player saves it seeded and then seedless', async () => {
+    await send({ ...FREE, code: 'S4603' });
+    expect(await send({ trial: 'PF_Trial', seed: '', code: 's4603' })).toEqual({ status: 200, body: { status: 'same' } });
+    expect((await codes()).contributors.find((c) => c.name === 'Ben')?.count).toBe(1);
+  });
+  it('a seedless same row adds nothing to the count, in either order', async () => {
+    as(OTHER);
+    await send({ trial: 'PF_Trial', seed: '', code: 'S4601' });
+    as(ME);
+    await send({ trial: 'PF_Trial', seed: '', code: 'S4601' });
+    expect((await codes()).contributors.find((c) => c.name === 'Ben')).toBeUndefined();
+    await send({ ...FREE, code: 'S4601' });
+    expect((await codes()).contributors.find((c) => c.name === 'Ben')?.count).toBe(1);
+  });
+  it('lists several seedless codes of one trial', async () => {
+    await send({ trial: 'PF_Trial', seed: '', code: 'S4601' });
+    await send({ trial: 'PF_Trial', seed: '', code: 'S4602' });
+    expect(seedlessOf(await codes(), 'PF_Trial').map((x) => x.code)).toEqual(['S4601', 'S4602']);
+  });
+  it('answers the same seedless code again with same: no post, no vote, one same row', async () => {
+    await send({ trial: 'PF_Trial', seed: '', code: 'abc' });
+    as(OTHER);
+    expect(await send({ trial: 'pf_trial', seed: '', code: 'ABC' })).toEqual({ status: 200, body: { status: 'same' } });
+    await send({ trial: 'PF_Trial', seed: '', code: 'abc' });
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(db.votes).toEqual([]);
+    expect(db.contributions.filter((c) => c.discord_id === OTHER)).toEqual([{ discord_id: OTHER, trial: 'pf_trial', seed: '', code: 'ABC', status: 'same' }]);
+  });
+  it('answers same for a code the trial holds with a seed and never lists it seedless', async () => {
+    as(OTHER);
+    await send({ ...FREE, code: 'abc' });
+    as(ME);
+    expect(await send({ trial: 'PF_Trial', seed: '', code: 'ABC' })).toEqual({ status: 200, body: { status: 'same' } });
+    expect(seedlessOf(await codes(), 'PF_Trial')).toEqual([]);
+    expect(db.votes).toEqual([]);
+  });
+  it('answers same for a code the archive holds with a seed: no post, no vote row', async () => {
+    expect(await send({ trial: 'PF_Trial', seed: '', code: '4601' })).toEqual({ status: 200, body: { status: 'same' } });
+    expect(post).not.toHaveBeenCalled();
+    expect(db.votes).toEqual([]);
+    expect(db.contributions).toEqual([{ discord_id: ME, trial: 'PF_Trial', seed: '', code: '4601', status: 'same' }]);
+    expect(seedlessOf(await codes(), 'PF_Trial')).toEqual([]);
+  });
+  it('refuses a vote on a seedless code', async () => {
+    expect(await send({ trial: 'PF_Trial', seed: '', code: 'S4601', vote: 'up' })).toEqual({ status: 400, body: { error: 'invalid' } });
+  });
+  it('counts each seedless code once on the contributors list and changes the version', async () => {
+    const before = (await codes()).version;
+    await send({ trial: 'PF_Trial', seed: '', code: 'S4601' });
+    await send({ trial: 'PF_Trial', seed: '', code: 'S4602' });
+    await send({ ...FREE, code: 'S4603' });
+    const after = await codes();
+    expect(after.version).not.toBe(before);
+    expect(after.contributors.find((c) => c.name === 'Ben')?.count).toBe(3);
+  });
+});
+
 describe('POST /api/contribute?op=withdraw', () => {
   const wd = async (body: unknown, method = 'POST') => {
     const res = await contributePOST(new Request('https://x.test/api/contribute?op=withdraw', { method, body: typeof body === 'string' ? body : JSON.stringify(body) }));
@@ -617,6 +762,36 @@ describe('POST /api/contribute?op=withdraw', () => {
       { discord_id: OTHER, trial: 'PF_Trial', seed: '5005', code: 'D4', status: 'added' },
     );
   };
+
+  it('withdraws a seedless code by trial and code, code case ignored, leaving other rows', async () => {
+    await send({ trial: 'PF_Trial', seed: '', code: 'ABC' });
+    await send({ trial: 'PF_Trial', seed: '', code: 'S4602' });
+    as(OTHER);
+    await send({ trial: 'PF_Trial', seed: '', code: 'abc' });
+    as(ME);
+    vi.mocked(post).mockClear();
+    expect(await wd({ trial: 'PF_Trial', seed: '', code: 'abc' })).toEqual({ status: 200, body: { ok: true, removed: 1 } });
+    expect(db.contributions.map((c) => [c.discord_id, c.code])).toEqual([[ME, 'S4602'], [OTHER, 'abc']]);
+    expect(post).toHaveBeenCalledWith('DISCORD_CONTRIB_CHANNEL_ID', `<@${ME}> withdrew their code: Locksock The Warden (no seed) -> \`abc\``);
+  });
+  it('a seeded withdraw leaves seedless rows; withdraw-all takes them', async () => {
+    await send({ trial: 'PF_Trial', seed: '', code: 'S4601' });
+    await send({ ...FREE, code: '4602' });
+    expect((await wd({ trial: 'PF_Trial', seed: '999999' })).body).toEqual({ ok: true, removed: 1 });
+    expect(db.contributions.map((c) => c.seed)).toEqual(['']);
+    expect((await wd({ all: true })).body).toEqual({ ok: true, removed: 1 });
+    expect(db.contributions).toEqual([]);
+  });
+  it('withdrawing a seedless same row removes it and posts nothing', async () => {
+    db.contributions.push({ discord_id: ME, trial: 'PF_Trial', seed: '', code: 'abc', status: 'same' });
+    expect(await wd({ trial: 'PF_Trial', seed: '', code: 'ABC' })).toEqual({ status: 200, body: { ok: true, removed: 1 } });
+    expect(db.contributions).toEqual([]);
+    expect(post).not.toHaveBeenCalled();
+  });
+  it('refuses a seedless withdraw without a code', async () => {
+    for (const body of [{ trial: 'PF_Trial', seed: '' }, { trial: 'PF_Trial', seed: '', code: '' }])
+      expect((await wd(body)).status).toBe(400);
+  });
 
   it('a key removes only the caller rows of that key, trial without case, and counts them', async () => {
     seedRows();

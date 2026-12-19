@@ -72,6 +72,10 @@ public static class DecoderCode
         return null;
     }
 
+    /// <summary>True when no station of <paramref name="trial"/> has <paramref name="symbol"/> fixed: the player picks it at a
+    /// station, so a code's part of that symbol needs its symbol shown beside its digits.</summary>
+    public static bool IsPick(DecoderTrial trial, string symbol) => !trial.Stations.Any(s => s.Symbol == symbol);
+
     /// <summary>The boxes a pick-in-row trial shows for a player count: 1 or 2 players give 3, anything else 4.</summary>
     public static int BoxesFor(int? players) => players is 1 or 2 ? 3 : 4;
 

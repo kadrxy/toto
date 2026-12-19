@@ -9,7 +9,10 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Border Height="38" Background="#E61C1214" BorderBrush="#33EF4444" BorderThickness="0,0,0,1" Padding="16,0,12,0">
+    <!-- Rounds its own layout also while the shell's rounding is off (maximized: one unit is one DIP here, so the bottom
+         line lands on device pixels); not the host, whose top margin is in the shell's units. -->
+    <Border Height="38" Background="#E61C1214" BorderBrush="#33EF4444" BorderThickness="0,0,0,1" Padding="16,0,12,0"
+            UseLayoutRounding="True">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
             <Ellipse Width="8" Height="8" Fill="{StaticResource Red}" Margin="0,0,10,0" VerticalAlignment="Center"/>
             <TextBlock x:Name="BarText" Style="{StaticResource BodyText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0"/>

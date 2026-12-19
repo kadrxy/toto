@@ -94,11 +94,11 @@ public class OnlineFlowTests
         Assert.Equal(expected, OnlineFlow.NeedsCodes(cached, server));
 
     [Theory]
-    [InlineData("1.1.0", "1.0.0", "1.1.0")]
+    [InlineData("1.2.0", "1.1.0", "1.2.0")]
     [InlineData("2.0.0", "1.9.9", "2.0.0")]
-    [InlineData("1.0.1", "1.0.0", "1.0.1")]
-    [InlineData("1.0.0", "1.0.0", null)]
-    [InlineData("0.9.0", "1.0.0", null)]
+    [InlineData("1.0.2", "1.0.1", "1.0.2")]
+    [InlineData("1.4.0", "1.4.0", null)]
+    [InlineData("1.3.0", "1.4.0", null)]
     public void Update_OnlyANewerRelease(string latest, string own, string? expected)
     {
         Assert.True(AppVersion.TryParse(latest, out var l));
@@ -106,7 +106,18 @@ public class OnlineFlowTests
         Assert.Equal(expected, OnlineFlow.Update(new LatestRelease(l, ""), o)?.ToString());
     }
 
-    [Fact] public void Update_NoRelease_Nothing() => Assert.Null(OnlineFlow.Update(null, new AppVersion(1, 0, 0)));
+    [Fact] public void Update_NoRelease_Nothing() => Assert.Null(OnlineFlow.Update(null, new AppVersion(1, 4, 0)));
+
+    // The owner (2026-12-19): an unstamped dev build (the SDK default 1.0.0, no self-update) shows no update bar at all,
+    // neither İndir nor the ready bar: it is offered nothing.
+    [Theory]
+    [InlineData("1.4.0")]
+    [InlineData("2.0.0")]
+    public void Update_DevBuild_OfferedNothing(string latest)
+    {
+        Assert.True(AppVersion.TryParse(latest, out var l));
+        Assert.Null(OnlineFlow.Update(new LatestRelease(l, ""), new AppVersion(1, 0, 0)));
+    }
 
     // I1 (fix round 1.2.0): an unstamped dev build reports the SDK default 1.0.0 and must never replace itself with the
     // release; every release is stamped (package.ps1) and 1.0.0 never had the self-update.
@@ -121,6 +132,16 @@ public class OnlineFlowTests
     public void SelfUpdates_NotForTheUnstampedDefault(int major, int minor, int patch, bool expected) =>
         Assert.Equal(expected, OnlineFlow.SelfUpdates(new AppVersion(major, minor, patch)));
 
+    // The owner (2026-12-19): no download prompt. A network failure (no info, a missing chunk) never gives a version up;
+    // the next session check tries again. Only a failed digest, signature or staging check and an unexpected exception
+    // (the same bytes fail the same way again) give it up for the run, so İndir shows.
+    [Theory]
+    [InlineData(UpdateFailure.Network, false)]
+    [InlineData(UpdateFailure.Check, true)]
+    [InlineData(UpdateFailure.Unexpected, true)]
+    public void GivesUp_NeverForANetworkFailure(UpdateFailure failure, bool expected) =>
+        Assert.Equal(expected, OnlineFlow.GivesUp(failure));
+
     [Theory]
     [InlineData("296296", true)]
     [InlineData("8008", true)]
@@ -128,7 +149,7 @@ public class OnlineFlowTests
     [InlineData("1000999", false)]
     [InlineData("296297", false)]
     [InlineData("run:2026-12-07T10:00:00", false)]
-    [InlineData("", false)]
+    [InlineData("", true)]
     [InlineData("-1001", false)]
     public void Contributes_OnlyARealSeed(string seed, bool expected) =>
         Assert.Equal(expected, OnlineFlow.Contributes(new AnswerEntry("RES_MT01", seed, "714", null, DateTimeOffset.UnixEpoch)));

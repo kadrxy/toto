@@ -37,8 +37,10 @@
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <!-- The update bar's slot and look; the text wraps when a language needs more than one line. -->
-    <Border MinHeight="38" Background="#E61C1214" BorderBrush="#33EF4444" BorderThickness="0,0,0,1" Padding="16,6,10,6">
+    <!-- The update bar's slot and look; the text wraps when a language needs more than one line. It rounds its own layout
+         as the update bar does (maximized, the bottom line lands on device pixels). -->
+    <Border MinHeight="38" Background="#E61C1214" BorderBrush="#33EF4444" BorderThickness="0,0,0,1" Padding="16,6,10,6"
+            UseLayoutRounding="True">
         <Grid HorizontalAlignment="Center" MaxWidth="1040">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>

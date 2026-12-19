@@ -16,7 +16,9 @@ public sealed record CodeStats(int Total, int CodeTrials, int WithCodes, IReadOn
         var position = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < ids.Count; i++) position[ids[i]] = i;
 
-        var rows = table.Entries
+        // Coverage counts seeds: a seedless code has none, so it is not counted.
+        var seeded = table.Entries.Where(e => !e.IsSeedless).ToArray();
+        var rows = seeded
             .GroupBy(e => TrialCatalog.CanonicalId(e.Trial) ?? e.Trial, StringComparer.OrdinalIgnoreCase)
             .Select(g =>
             {
@@ -32,7 +34,7 @@ public sealed record CodeStats(int Total, int CodeTrials, int WithCodes, IReadOn
         var codeTrials = ids.Where(id => !PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(id))).ToArray();
         var have = new HashSet<string>(rows.Select(r => r.TrialId), StringComparer.OrdinalIgnoreCase);
         var missing = codeTrials.Where(id => !have.Contains(id)).ToArray();
-        return new CodeStats(table.Count, codeTrials.Length, codeTrials.Length - missing.Length, rows, missing);
+        return new CodeStats(seeded.Length, codeTrials.Length, codeTrials.Length - missing.Length, rows, missing);
     }
 
     /// <summary>The share of a trial's seeds, one decimal, in the given culture's percent format, without its invisible

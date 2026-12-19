@@ -213,6 +213,8 @@ public sealed class DecoderStation : Border, ILookable, ILanguageAware
                 button.Click += (_, _) => ChoiceClicked?.Invoke(this, key);
                 shown = button;
             }
+            // On the tilted paper the neighbouring keys' bounds touch with no gap, so the keys sit 2 px apart there.
+            if (i > 0 && paper) shown.Margin = new Thickness(2, 0, 0, 0);
             Grid.SetColumn(shown, i);
             screen.Children.Add(shown);
         }
@@ -292,15 +294,9 @@ public sealed class DecoderStation : Border, ILookable, ILanguageAware
     FrameworkElement BuildCard(int index, bool paper)
     {
         var face = new Grid { ClipToBounds = true };
-        if (caret == index)
-        {
-            face.Children.Add(new Rectangle
-            {
-                Width = 3, Height = paper ? 26 : 28, RadiusX = 1.5, RadiusY = 1.5, Fill = paper ? PaperInk.Red : Brushes.White, Opacity = 0.92,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
-            });
-        }
-        else if (Digit(index) is { } d)
+        // A card under the caret that holds a digit keeps the digit (the player must see what was typed); the caret is then a
+        // short bar under it. An empty card under the caret shows the tall centred bar.
+        if (Digit(index) is { } d)
         {
             var text = new TextBlock
             {
@@ -310,6 +306,21 @@ public sealed class DecoderStation : Border, ILookable, ILanguageAware
             text.SetResourceReference(TextBlock.FontFamilyProperty, paper ? "MonoFont" : "SignFont");
             CodeRole.Set(text, CodeRole.Ink);
             face.Children.Add(text);
+            if (caret == index)
+                face.Children.Add(new Rectangle
+                {
+                    Width = 18, Height = 3, RadiusX = 1.5, RadiusY = 1.5, Fill = paper ? PaperInk.Red : Brushes.White, Opacity = 0.92,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 3),
+                    IsHitTestVisible = false,
+                });
+        }
+        else if (caret == index)
+        {
+            face.Children.Add(new Rectangle
+            {
+                Width = 3, Height = paper ? 26 : 28, RadiusX = 1.5, RadiusY = 1.5, Fill = paper ? PaperInk.Red : Brushes.White, Opacity = 0.92,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+            });
         }
         else face.Children.Add(Question(paper ? 24 : 26, paper, "SignFont"));
         if (!paper) face.Children.Add(new Rectangle { Height = 2, Fill = Split, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false });

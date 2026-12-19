@@ -37,11 +37,13 @@ public static class OnlineJson
         w.WriteString("vote", vote switch { CodeVote.Up => "up", CodeVote.Down => "down", _ => "none" });
     });
 
-    /// <summary>Withdraws the contribution of (trial, seed): <c>{trial, seed}</c>.</summary>
-    public static byte[] WithdrawBody(string trial, string seed) => Write(w =>
+    /// <summary>Withdraws the contribution of an own entry: <c>{trial, seed}</c>; a seedless one also names its code,
+    /// <c>{trial, seed: "", code}</c>.</summary>
+    public static byte[] WithdrawBody(AnswerEntry entry) => Write(w =>
     {
-        w.WriteString("trial", trial);
-        w.WriteString("seed", seed);
+        w.WriteString("trial", entry.Trial);
+        w.WriteString("seed", entry.Seed);
+        if (entry.IsSeedless) w.WriteString("code", entry.Code);
     });
 
     /// <summary>Withdraws every contribution of the caller: <c>{"all":true}</c>.</summary>

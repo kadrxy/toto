@@ -27,6 +27,10 @@ public partial class CodeLayout5 : UserControl, ICodeLayout
 
     const double VoteRoomHeight = 40;
 
+    // The candidates card's height: fixed (its codes are centred in it), so Temizle under it and, in Broadcast, the panel
+    // beside the column never move while the count changes (the keys never move under the pointer).
+    const double CandidatesHeight = 200;
+
     // The own-entry row's grid: the source line, the vote row and Düzelt, never wider than the saved broadcast panel's
     // 1040 px (40 px inside the layout's 1120 on each side, so the badge's chip stays clear of the edge), so a long
     // adder's name ends in an ellipsis (review R4).
@@ -85,7 +89,7 @@ public partial class CodeLayout5 : UserControl, ICodeLayout
 
         ActionColumn.Children.Clear();
         switcherActions.Children.Clear();
-        // A notepad (no seed in the log) has no Kaydet: Temizle takes its place, without the gap between the two.
+        // A notepad (no seed in the log) shows Kaydet only once its code is complete: without it Temizle takes its place, with no gap.
         var saveShown = parts.SaveButton.Visibility == Visibility.Visible;
         if (parts.Input is TruthInput)
         {
@@ -106,12 +110,21 @@ public partial class CodeLayout5 : UserControl, ICodeLayout
         }
         else
         {
+            // The piece candidates card (a seedless notepad) heads the column, above Temizle (mockups 1-3).
+            Place(ActionColumn, parts.Candidates);
+            parts.Candidates.MinHeight = CandidatesHeight;
             Place(ActionColumn, parts.SaveButton);
             Place(ActionColumn, parts.ClearButton);
             Place(ActionColumn, parts.ErrorLine);
-            if (!saveShown) parts.ClearButton.Margin = new Thickness(0);
+            if (!saveShown) parts.ClearButton.Margin = new Thickness(0, CardShown(parts) ? 10 : 0, 0, 0);
+            // Card, Kaydet and Temizle in one column: the buttons are as tall as Düzelt (34) so the column ends inside the page.
+            if (saveShown && CardShown(parts))
+            {
+                parts.SaveButton.Height = 34;
+                parts.ClearButton.Height = 34;
+            }
         }
-        PlaceInput(parts.Input);
+        PlaceInput(parts.Input, CardShown(parts));
 
         // Over the plate's right edge, except on the saved broadcast panel (its column holds it).
         if (panel is null) Place(Root, parts.Stamp);
@@ -160,7 +173,9 @@ public partial class CodeLayout5 : UserControl, ICodeLayout
     // wider than the room next to the buttons, shrinks to fit. Win the Truth: the buttons go on the round switcher's
     // line (truth-entry). Every other format has them in a column beside the input (murder and Beguile a little lower,
     // as in 5d and beguile-entry).
-    void PlaceInput(UIElement? input)
+    // With the candidates card the column starts level with the input (its slots, or the 30 px drop, would push it past
+    // the page's bottom).
+    void PlaceInput(UIElement? input, bool cardShown)
     {
         CodeParts.Detach(input);
         CodeParts.Detach(ActionColumn);
@@ -168,7 +183,7 @@ public partial class CodeLayout5 : UserControl, ICodeLayout
         if (input is BroadcastInput broadcast)
         {
             InputHost.Child = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxWidth = 1040, Child = broadcast };
-            ActionColumn.Margin = new Thickness(0, 14, 0, 0);
+            ActionColumn.Margin = new Thickness(0, cardShown ? 0 : 14, 0, 0);
             broadcast.SetBelowSlots(ActionColumn);
         }
         else if (input is TruthInput truth)
@@ -181,10 +196,12 @@ public partial class CodeLayout5 : UserControl, ICodeLayout
         else
         {
             InputHost.Child = input;
-            ActionColumn.Margin = new Thickness(30, input is MurderInput or BeguileInput or DecoderInput ? 30 : 0, 0, 0);
+            ActionColumn.Margin = new Thickness(30, !cardShown && input is MurderInput or BeguileInput or DecoderInput ? 30 : 0, 0, 0);
             EntryPanel.Children.Add(ActionColumn);
         }
     }
+
+    static bool CardShown(CodeParts parts) => parts.Candidates.Visibility == Visibility.Visible;
 
     static void Place(Panel panel, UIElement part, int? index = null)
     {

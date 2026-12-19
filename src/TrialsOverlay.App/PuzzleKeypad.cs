@@ -23,7 +23,8 @@ public enum KeypadLayout { Vault, Row }
 public sealed class PuzzleKeypad : Border, ILookable, ILanguageAware
 {
     const double KeyWidth = 40, KeyHeight = 32, Gap = 6, Pad = 9;
-    static readonly Brush Amber = SpacedText.Hex("#FFB547");
+    /// <summary>The keypad's amber; also the piece candidates' amber (their card and the Broadcast panel's rings).</summary>
+    internal static readonly Brush Amber = SpacedText.Hex("#FFB547");
     static readonly Brush TagShade = new SolidColorBrush(Color.FromArgb(0xC7, 0, 0, 0)).Frozen();
     static readonly Effect DigitGlow = new DropShadowEffect { Color = Color.FromRgb(0xFF, 0xA0, 0x28), BlurRadius = 6, Opacity = 0.6, ShadowDepth = 0 }.Frozen();
     static readonly Effect GlyphGlow = new DropShadowEffect { Color = Color.FromRgb(0xFF, 0xA0, 0x28), BlurRadius = 4, Opacity = 0.55, ShadowDepth = 0 }.Frozen();

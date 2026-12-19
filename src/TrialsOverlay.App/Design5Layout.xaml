@@ -59,9 +59,9 @@
                         <ColumnDefinition Width="0.8*"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="10"/>
-                        <RowDefinition Height="*"/>
+                        <RowDefinition x:Name="InfoRow0" Height="*"/>
+                        <RowDefinition x:Name="InfoRow1" Height="10"/>
+                        <RowDefinition x:Name="InfoRow2" Height="*"/>
                     </Grid.RowDefinitions>
 
                     <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
@@ -82,7 +82,8 @@
                         <Image x:Name="SeedIcon" Width="34" Height="34" Margin="0,0,12,0"/>
                         <StackPanel VerticalAlignment="Center">
                             <StackPanel x:Name="SeedLabel"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                            <StackPanel x:Name="SeedValueRow" Orientation="Horizontal" Margin="0,3,0,0">
+                                <Border x:Name="RefHost" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="SeedText" Style="{StaticResource MonoText}" FontSize="19" FontWeight="Bold"/>
                                 <TextBlock x:Name="SeedShort" Style="{StaticResource DimText}" FlowDirection="LeftToRight" FontSize="13" Margin="7,0,0,0"
                                            VerticalAlignment="Bottom"/>

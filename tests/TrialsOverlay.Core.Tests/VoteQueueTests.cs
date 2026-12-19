@@ -268,7 +268,7 @@ public class OwnCodeHidesCommunityTests
         Assert.Null(s.MetaFor("RES_MT01", "978978"));
         Assert.Equal((1, 0), (changed, community));
         // Deleting the own code shows the community code again (Changed only, too).
-        Assert.Null(s.Remove("RES_MT01", "978978"));
+        Assert.Null(s.Remove(new AnswerEntry("RES_MT01", "978978", "123", null, DateTimeOffset.UnixEpoch)));
         Assert.True(s.ShowsCommunity("RES_MT01", "978978"));
         Assert.Equal((2, 0), (changed, community));
     }

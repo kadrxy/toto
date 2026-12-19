@@ -3,6 +3,10 @@ namespace TrialsOverlay.Core;
 /// <summary>Where a Discord sign-in stands after one poll.</summary>
 public enum LoginStep { Pending, SignedIn, NoRole, Cancelled, Offline, Expired }
 
+/// <summary>Why a self-update download stopped: the network (no info, a missing chunk), a failed check (the digest,
+/// the signature, the staging) or an unexpected exception.</summary>
+public enum UpdateFailure { Network, Check, Unexpected }
+
 /// <summary>
 /// The online decisions around the gate (spec "App behaviour"): the sign-in poll, the session kept after an ok answer,
 /// the codes sync, the update notice and which saved codes are contributed. <see cref="OnlineGate"/> decides the gate.
@@ -67,23 +71,37 @@ public static class OnlineFlow
     public static bool NeedsCodes(string? cachedVersion, string? serverVersion) =>
         cachedVersion is null || serverVersion is null || !string.Equals(cachedVersion, serverVersion, StringComparison.Ordinal);
 
-    /// <summary>The version to offer in the update bar: the latest release when it is newer than the app's own version, else null.</summary>
+    /// <summary>The version to offer (the self-update, and the update bar that follows it): the latest release when it is
+    /// newer than the app's own version and this build updates itself (<see cref="SelfUpdates"/>), else null. A dev build
+    /// is offered nothing, so it shows no update bar at all (the owner, 2026-12-19).</summary>
     public static AppVersion? Update(LatestRelease? latest, AppVersion own) =>
-        latest is { } release && release.Version > own ? release.Version : null;
+        SelfUpdates(own) && latest is { } release && release.Version > own ? release.Version : null;
 
     /// <summary>
     /// Whether this build updates itself (downloads, stages, applies, finishes): only a stamped release, newer than the
-    /// SDK default 1.0.0 an unstamped dev build reports (1.0.0 itself never had the self-update). A dev build keeps the
-    /// 1.1.0 bar (İndir in the browser) and never touches its folder.
+    /// SDK default 1.0.0 an unstamped dev build reports (1.0.0 itself never had the self-update). A dev build shows no
+    /// update bar (<see cref="Update"/>) and never touches its folder.
     /// </summary>
     public static bool SelfUpdates(AppVersion own) => own > new AppVersion(1, 0, 0);
 
-    /// <summary>Whether a newly saved code goes to the server: only one with a real log seed (n x 1001, the server's
-    /// rule, 1 to 999), never a seedless run's or seed 0.</summary>
-    public static bool Contributes(AnswerEntry entry) => MayVote(entry.Seed);
+    /// <summary>Whether a failed download gives its version up for the run (İndir from then on): a failed check and an
+    /// unexpected exception do (the same bytes fail the same way again); a network failure never does, the next session
+    /// check (every 5 minutes) tries again (the owner, 2026-12-19: no download prompt).</summary>
+    public static bool GivesUp(UpdateFailure failure) => failure != UpdateFailure.Network;
+
+    /// <summary>Whether a newly saved code goes to the server: one with a real log seed (n x 1001, the server's rule,
+    /// 1 to 999; never seed 0), or a seedless one that is a complete code of its trial's format and whose trial has piece
+    /// candidates (<see cref="CodeCandidates.Supports"/>: a seedless code feeds nothing elsewhere, final review M4). A
+    /// seedless entry is saved locally either way.</summary>
+    public static bool Contributes(AnswerEntry entry) =>
+        MayVote(entry.Seed) || (entry.IsSeedless && CodeCandidates.Supports(entry.Trial) && PuzzleCatalog.Parses(entry.Trial, entry.Code));
+
+    /// <summary>Whether deleting an own entry asks the server to withdraw it: a seedless one of a trial that can be shared
+    /// (never sent otherwise, so nothing to withdraw), or one with a real seed.</summary>
+    public static bool Withdraws(AnswerEntry entry) => (entry.IsSeedless && CodeCandidates.Supports(entry.Trial)) || MayVote(entry.Seed);
 
     /// <summary>Whether a vote on the code of a run with <paramref name="seed"/> may go to the server: only a real log
-    /// seed, the same rule as <see cref="Contributes"/>.</summary>
+    /// seed (a seedless code gets no votes).</summary>
     public static bool MayVote(string seed) => SeedNumber.Short(seed) is > 0;
 
     /// <summary>

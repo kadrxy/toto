@@ -1,7 +1,9 @@
 param(
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$Server = 'https://trials-overlay-server.vercel.app',
-    [string]$Out = (Join-Path $env:TEMP 'trials-release')
+    [string]$Out = (Join-Path $env:TEMP 'trials-release'),
+    # The DPAPI-protected release key (tools/ReleaseKey writes it); another path only for a test with a temp key.
+    [string]$KeyFile = (Join-Path $env:LOCALAPPDATA 'TrialsOverlay-release\signing-key.bin')
 )
 
 # Builds a release for a GitHub release: publishes the app with -p:Version into a fresh folder
@@ -117,8 +119,7 @@ Compress-Archive -Path $stage -DestinationPath $zip
 $source = Get-Content -Raw -LiteralPath (Join-Path $root 'src/TrialsOverlay.Core/UpdateSignature.cs')
 $match = [regex]::Match($source, 'PublicKeyBase64\s*=\s*"([A-Za-z0-9+/=]+)"')
 if (-not $match.Success) { throw 'UpdateSignature.PublicKeyBase64 not found' }
-$keyFile = Join-Path $env:LOCALAPPDATA 'TrialsOverlay-release\signing-key.bin'
-Write-UpdateSignature -Zip $zip -Version $Version -KeyFile $keyFile -PublicKey $match.Groups[1].Value -SigPath $sigPath
+Write-UpdateSignature -Zip $zip -Version $Version -KeyFile $KeyFile -PublicKey $match.Groups[1].Value -SigPath $sigPath
 
 Write-Output $zip
 Write-Output $sigPath

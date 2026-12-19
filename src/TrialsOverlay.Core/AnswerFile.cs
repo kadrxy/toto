@@ -85,7 +85,7 @@ public static class AnswerFile
         entry = null!;
         if (item.ValueKind != JsonValueKind.Object) return false;
         if (!TryString(item, "trial", out var trial) || !TrialPattern.IsMatch(trial)) return false;
-        if (!TryString(item, "seed", out var seed) || !SeedPattern.IsMatch(seed)) return false;
+        if (!TryString(item, "seed", out var seed) || (seed.Length > 0 && !SeedPattern.IsMatch(seed))) return false;
         if (!TryString(item, "code", out var code) || !AnswerCode.IsValid(code)) return false;
         var savedAt = now;
         if (TryString(item, "savedAt", out var savedAtText)

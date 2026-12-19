@@ -168,6 +168,28 @@ public sealed class LastTrialTests : TempLogTestBase
         Assert.Null(LastTrialLine.For(none!, AnswerTable.Empty, T3).CodeLine);
     }
 
+    // Re-review N1: two lines built from the same Beguile code (each parse allocates its own symbols) are equal.
+    [Fact] public void LastTrialLine_SameBeguileCode_ComparesEqual()
+    {
+        var a = LineFor("FPI_MT01", "296296", "moon spades heart moon");
+        var b = LineFor("FPI_MT01", "296296", "moon spades heart moon");
+        Assert.NotSame(a.Symbols, b.Symbols);
+        Assert.Equal(a, b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.NotEqual(a, LineFor("FPI_MT01", "296296", "moon spades heart star"));
+    }
+
+    // Final review M5: a seedless run that saved a code reads like a seeded one with a saved code; its title stays (no seed to name).
+    [Fact] public void Seedless_LastTrialLine_WithTheRunsSavedCode_NamesTheCode()
+    {
+        var (last, _, _) = Feed(LogParser.Parse(LogParserTests.SeedlessInfoLine)!, LogParser.Parse(LogParserTests.SeedlessReadyLine)!,
+            new MapLoadEvent(T3, MapKind.Lobby));
+        var own = new AnswerEntry("RES_MT01", "", "266", "Easy", new DateTimeOffset(T3, TimeSpan.Zero));
+        Assert.Equal(new LastTrialLine("Cinayeti Çöz", "Şifre: 266"), LastTrialLine.For(last!, AnswerTable.Empty, T3, own));
+        var (none, _, _) = Feed(Info("ORS_MT01", null), new MapLoadEvent(T3, MapKind.Lobby));
+        Assert.Null(LastTrialLine.For(none!, AnswerTable.Empty, T3, own with { Trial = "ORS_MT01" }).CodeLine);
+    }
+
     [Fact] public void Seedless_SameTrialAgain_CapturesThePreviousRun()
     {
         var again = LogParser.Parse(LogParserTests.SeedlessInfoLine.Replace("09.39.11:347", "10.02.05:010", StringComparison.Ordinal))!;

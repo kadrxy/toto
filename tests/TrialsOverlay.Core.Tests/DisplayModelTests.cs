@@ -12,6 +12,14 @@ public sealed class DisplayModelTests
 
     [Fact] public void Seed_Label() { Assert.Equal("#978", SeedNumber.Label("978978")); Assert.Equal("123456", SeedNumber.Label("123456")); }
 
+    [Fact]
+    public void Seed_ShortLabel()
+    {
+        Assert.Equal("#978", SeedNumber.ShortLabel("978978"));
+        Assert.Null(SeedNumber.ShortLabel("123456"));
+        Assert.Null(SeedNumber.ShortLabel(null));
+    }
+
     [Fact] public void Badge_Easy() => Assert.Equal(new DifficultyBadge("GİRİŞ", "Giriş", "#D4E157"), DifficultyBadge.For("Easy"));
     [Fact] public void Badge_Insane() => Assert.Equal(new DifficultyBadge("PSİKOCERRAHİ", "Psikocerrahi", "#D50000"), DifficultyBadge.For("Insane"));
     [Fact] public void Badge_Unknown() => Assert.Null(DifficultyBadge.For("Nightmare"));

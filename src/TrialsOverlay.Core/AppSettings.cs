@@ -8,10 +8,10 @@ public enum CursorChoice
 }
 
 /// <summary>
-/// The user's remembered settings: the design of the Canlı durum tab, the UI language (null means follow Windows)
-/// and the cursor.
+/// The user's remembered settings: the design of the Canlı durum tab, the UI language (null means follow Windows),
+/// the cursor, and whether the floating island shows over the game (off by default).
 /// </summary>
-public sealed record AppSettings(DesignId Design, string? Language = null, CursorChoice Cursor = CursorChoice.Game)
+public sealed record AppSettings(DesignId Design, string? Language = null, CursorChoice Cursor = CursorChoice.Game, bool Island = false)
 {
     public static AppSettings Default { get; } = new(Designs.Default);
 }

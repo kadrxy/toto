@@ -20,6 +20,14 @@ public partial class CodeLayout7 : UserControl, ICodeLayout
     const double CompactAreaHeight = 436; // from paper y 210 to the paper's bottom edge (646)
     const double StampRoom = 150;         // free room beside a saved Decoder code that the stamp at scale 1.3 needs
     const double PaperWidth = 836;        // the code's width between the paper's margins
+    const double SideMargin = 50;         // the paper's side margins
+    const double BandHeight = 188;        // the code band's height (310 in the tall band)
+    const double TallBandHeight = 310;
+    const double CandidatesWidth = 200;   // a seedless notepad's candidates card at the code band's right
+    const double CandidatesGap = 16;
+    const double ClearRoom = 176;         // the bottom row's room for Temizle left of a wide candidates card
+    const double SaveRoom = 150;          // and the room Kaydet adds once a seedless code is complete
+    const double PaperFoot = 12;          // the free strip above the paper's bottom edge
 
     // The Known part of the bottom row: the source line, the vote row and Düzelt within the paper's margins, so a long
     // adder's name ends in an ellipsis instead of pushing Düzelt past the paper's edge (review R4).
@@ -71,28 +79,70 @@ public partial class CodeLayout7 : UserControl, ICodeLayout
         var beguile = Fit.Child is BeguileDisplay or BeguileInput;
         var truthEntry = Fit.Child is TruthInput;
         var truthKnown = Fit.Child is TruthDisplay;
-        // The Decoder's band scale (the Viewbox's own rule): an entry that would be drawn below 0.8 takes the tall band.
+        var cardShown = !known && parts.Candidates.Visibility == Visibility.Visible;
+        // The code's own size: the Decoder's band scale (the Viewbox's own rule: an entry that would be drawn below 0.8
+        // takes the tall band) and the room a candidates card leaves.
         var decoder = Fit.Child is DecoderInput or DecoderDisplay;
-        var bandScale = 1.0;
-        if (decoder && Fit.Child is FrameworkElement decoderPart)
+        var natural = Size.Empty;
+        if ((decoder || cardShown) && Fit.Child is FrameworkElement code)
         {
-            decoderPart.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var size = decoderPart.DesiredSize;
-            if (size.Width > 0 && size.Height > 0) bandScale = Math.Min(1, Math.Min(836 / size.Width, 188 / size.Height));
+            code.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (code.DesiredSize.Width > 0 && code.DesiredSize.Height > 0) natural = code.DesiredSize;
         }
+        var bandScale = decoder && !natural.IsEmpty ? Math.Min(1, Math.Min(PaperWidth / natural.Width, BandHeight / natural.Height)) : 1.0;
         var compact = Fit.Child is DecoderInput && bandScale < 0.8;
-        var tall = truthEntry || compact;
+        var codeTall = truthEntry || compact;
+        // A seedless notepad's candidates card never draws the code smaller than it is drawn without the card: at the band's
+        // right when the code keeps its scale in the rest of the band (beside), else (a Decoder that needs the paper's whole
+        // width) in the bottom row right of Temizle, the page taking the compact header for the room (under).
+        var cardBeside = false;
+        if (cardShown && !natural.IsEmpty)
+        {
+            var scale = Math.Min(1, Math.Min(PaperWidth / natural.Width, (codeTall ? TallBandHeight : BandHeight) / natural.Height));
+            cardBeside = natural.Width * scale <= PaperWidth - CandidatesWidth - CandidatesGap + 0.5;
+        }
+        var cardUnder = cardShown && !cardBeside;
+        var tall = codeTall || cardUnder;
         // The Beguile entry (monitors and symbol keys) is the paper's whole code band: it starts 4 px higher. The Truth
         // rounds start at paper y 358 (truth-known-d7); the Truth entry's tabs at 254, under the compact header.
-        Fit.Margin = new Thickness(0, tall ? 44 : truthKnown ? 48 : beguile && !known ? 50 : 54, 0, 0);
-        Fit.MaxHeight = tall ? 310 : 188;
+        var fitTop = tall ? 44 : truthKnown ? 48 : beguile && !known ? 50 : 54;
+        Fit.Margin = cardBeside ? new Thickness(SideMargin, fitTop, SideMargin + CandidatesWidth + CandidatesGap, 0) : new Thickness(0, fitTop, 0, 0);
+        Fit.MaxWidth = cardBeside ? PaperWidth - CandidatesWidth - CandidatesGap : PaperWidth;
+        Fit.MaxHeight = codeTall ? TallBandHeight : BandHeight;
         // The ink rows share the paper's width out between the devices.
         if (Fit.Child is TruthDisplay rounds) rounds.Width = PaperWidth;
         Height = tall ? CompactAreaHeight : AreaHeight;
         CodeLabel.Margin = new Thickness(0, tall ? 10 : 18, 0, 0);
-        Rule.Margin = new Thickness(50, tall ? 360 : 252, 50, 0);
+        // Under the code band: at the tall band's foot, or with a card under it at the normal band's (the code keeps it).
+        var ruleTop = codeTall ? 360 : cardUnder ? fitTop + BandHeight + 12 : 252;
+        Rule.Margin = new Thickness(50, ruleTop, cardBeside ? SideMargin + CandidatesWidth + CandidatesGap : 50, 0);
         // The Truth entry's buttons are the mockup's 34 px ink buttons, centred in its 42 px bottom row (truth-entry-d7).
-        BottomRow.Margin = new Thickness(50, tall ? 374 : 266, 0, 0);
+        BottomRow.Margin = new Thickness(50, ruleTop + 14, 0, 0);
+        CodeParts.Detach(parts.Candidates);
+        if (cardShown)
+        {
+            // Top-anchored with nothing under it: the card's height follows its codes and nothing else moves.
+            var card = parts.Candidates;
+            card.HorizontalAlignment = HorizontalAlignment.Right;
+            card.VerticalAlignment = VerticalAlignment.Top;
+            if (cardBeside)
+            {
+                // The band's right end, down to the paper's foot past the shortened ruled line.
+                card.Width = CandidatesWidth;
+                card.MaxHeight = Height - fitTop - PaperFoot;
+                card.Margin = new Thickness(0, fitTop, SideMargin, 0);
+            }
+            else
+            {
+                // Under a code in the tall band (a compact Decoder entry, none today) this leaves the card about 50 px:
+                // CANDIDATE-CHECK fails a scene whose card is shorter than its content instead of letting it clip.
+                card.Shape = CandidateShape.Wide;
+                card.Width = PaperWidth - ClearRoom - (parts.SaveButton.Visibility == Visibility.Visible ? SaveRoom : 0);
+                card.MaxHeight = Height - (ruleTop + 14) - PaperFoot;
+                card.Margin = new Thickness(0, ruleTop + 14, SideMargin, 0);
+            }
+            Root.Children.Add(card);
+        }
 
         BottomRow.Children.Clear();
         // Known: the source line, the vote row (when it shows) and Düzelt in one row.
@@ -117,15 +167,15 @@ public partial class CodeLayout7 : UserControl, ICodeLayout
         error.Foreground = PaperInk.Red;
         error.FontSize = 15;
         error.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
-        error.MaxWidth = 500;
+        error.MaxWidth = cardBeside ? 400 : 500;
         error.Margin = new Thickness(20, 0, 0, 0);
         error.VerticalAlignment = VerticalAlignment.Center;
 
         Ink(parts.EditButton, new Thickness(20, 0, 0, 0), 34);
-        Ink(parts.SaveButton, new Thickness(0), tall ? 34 : 42);
-        // A notepad (no seed in the log) has no Kaydet: Temizle takes its place, without the gap between the two.
-        var clearGap = parts.SaveButton.Visibility != Visibility.Visible ? 0 : tall ? 20 : 14;
-        Ink(parts.ClearButton, new Thickness(clearGap, 0, 0, 0), tall ? 34 : 42);
+        Ink(parts.SaveButton, new Thickness(0), codeTall ? 34 : 42);
+        // A notepad (no seed in the log) shows Kaydet only once its code is complete: without it Temizle takes its place, with no gap.
+        var clearGap = parts.SaveButton.Visibility != Visibility.Visible ? 0 : codeTall ? 20 : 14;
+        Ink(parts.ClearButton, new Thickness(clearGap, 0, 0, 0), codeTall ? 34 : 42);
 
         // The stamp is tilted and grown a little, to the right of the code (mockup 7). Four Beguile monitors reach
         // further right, so there it moves right and down, beside monitor 4 (beguile-known-d7). The Truth rounds fill

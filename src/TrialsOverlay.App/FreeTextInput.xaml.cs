@@ -73,6 +73,31 @@ public partial class FreeTextInput : UserControl, ICodeInput, ILookable, ILangua
 
     public void Clear() => Box.Text = "";
 
+    /// <summary>
+    /// Quick entry's typing, without focus: A-Z (upper case), digits and Space append, Back removes the last character; the caret
+    /// goes to the end. The virtual keys carry no case or layout, so a code is typed upper case.
+    /// </summary>
+    public void TypeKey(System.Windows.Input.Key key)
+    {
+        var text = Box.Text;
+        if (key == System.Windows.Input.Key.Back) text = text.Length > 0 ? text[..^1] : text;
+        else if (text.Length < Box.MaxLength)
+        {
+            var c = key switch
+            {
+                >= System.Windows.Input.Key.A and <= System.Windows.Input.Key.Z => (char)('A' + (key - System.Windows.Input.Key.A)),
+                >= System.Windows.Input.Key.D0 and <= System.Windows.Input.Key.D9 => (char)('0' + (key - System.Windows.Input.Key.D0)),
+                >= System.Windows.Input.Key.NumPad0 and <= System.Windows.Input.Key.NumPad9 => (char)('0' + (key - System.Windows.Input.Key.NumPad0)),
+                System.Windows.Input.Key.Space => ' ',
+                _ => '\0',
+            };
+            if (c == '\0') return;
+            text += c;
+        }
+        Box.Text = text;
+        Box.CaretIndex = text.Length;
+    }
+
     /// <summary>The TextBox types for itself; the host never feeds it keys.</summary>
     public bool HandleKey(System.Windows.Input.Key key) => false;
 

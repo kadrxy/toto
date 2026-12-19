@@ -68,7 +68,7 @@ public partial class Design5Layout : UserControl, ILiveLayout
         strip.Root.Visibility = Visibility.Collapsed;
     }
 
-    public void ShowTrial(TrialCard card, string? logDifficulty, Button? back)
+    public void ShowTrial(TrialCard card, string? logDifficulty, Button? back, FrameworkElement? refEntry)
     {
         ScenePlate.Visibility = Visibility.Collapsed;
         strip.Root.Visibility = Visibility.Collapsed;
@@ -104,9 +104,24 @@ public partial class Design5Layout : UserControl, ILiveLayout
 
         // Without a seed in the log the row is left out (no empty row, no dash).
         SeedRow.Visibility = card.Seed is null ? Visibility.Collapsed : Visibility.Visible;
+        // A run that takes a REF number shows the entry (the seed as its button) in place of the seed text. Its seed row is taller
+        // (the red line under the field takes two lines) at the cost of the row under it; the short label (the candidates' count)
+        // steps aside while the field is open.
+        RefHost.Child = refEntry;
+        InfoRow0.Height = refEntry is null ? new GridLength(1, GridUnitType.Star) : new GridLength(70);
+        InfoRow1.Height = new GridLength(refEntry is null ? 10 : 6);
+        InfoRow2.Height = refEntry is null ? new GridLength(1, GridUnitType.Star) : new GridLength(44);
+        RefHost.Visibility = refEntry is null ? Visibility.Collapsed : Visibility.Visible;
+        SeedText.Visibility = refEntry is null ? Visibility.Visible : Visibility.Collapsed;
         SeedText.Text = card.Seed ?? "";
         SeedShort.Text = card.SeedShort ?? "";
-        SeedShort.Visibility = card.SeedShort is null ? Visibility.Collapsed : Visibility.Visible;
+        SeedShort.Visibility = card.SeedShort is null || RefEntry.IsOpenOn(refEntry) ? Visibility.Collapsed : Visibility.Visible;
+        // A seed label is data and reads left to right; the piece candidates' count is language text (right to left in Arabic)
+        // on its own line under ???, as a three-digit count in a long language is wider than the column.
+        if (card.SeedShortIsText) SeedShort.SetResourceReference(FlowDirectionProperty, ShellView.TextFlowKey);
+        else SeedShort.FlowDirection = FlowDirection.LeftToRight;
+        SeedValueRow.Orientation = card.SeedShortIsText ? Orientation.Vertical : Orientation.Horizontal;
+        SeedShort.Margin = card.SeedShortIsText ? new Thickness(0, 1, 0, 0) : new Thickness(7, 0, 0, 0);
         RegionText.Text = card.Region;
         PingText.Text = card.Ping is { } ping ? "· " + ping : "";
         PingText.Visibility = card.Ping is null ? Visibility.Collapsed : Visibility.Visible;

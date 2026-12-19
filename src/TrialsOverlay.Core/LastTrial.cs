@@ -41,19 +41,39 @@ public static class LastTrialRules
 /// <summary>
 /// The strip under the scene text: <c>{title} · Seed {label}</c> and the saved code line. When <see cref="Symbols"/> is
 /// set (a Beguile code), <see cref="CodeLine"/> is the text before the icons and <see cref="SymbolsAfter"/> the text after.
-/// Without a seed in the log: the title alone and no code line (<see cref="CodeLine"/> null).
+/// Without a seed in the log: the title alone and no code line (<see cref="CodeLine"/> null), unless the run saved a code of
+/// its own (<c>seedlessSaved</c>): then the title and that code's line, as for a seeded trial with a saved code.
 /// </summary>
 public sealed record LastTrialLine(string Summary, string? CodeLine, IReadOnlyList<string>? Symbols = null, string SymbolsAfter = "")
 {
-    public static LastTrialLine For(LastTrial last, AnswerTable table, DateTime now)
+    // Value equality on the symbols (a Beguile code is parsed anew on every call): an unchanged strip must compare equal, or the
+    // lobby redraws it and re-lends its button every second.
+    public bool Equals(LastTrialLine? other) =>
+        other is not null && Summary == other.Summary && CodeLine == other.CodeLine && SymbolsAfter == other.SymbolsAfter
+        && (ReferenceEquals(Symbols, other.Symbols) || (Symbols is not null && other.Symbols is not null && Symbols.SequenceEqual(other.Symbols)));
+
+    public override int GetHashCode()
+    {
+        var hash = HashCode.Combine(Summary, CodeLine, SymbolsAfter);
+        if (Symbols is not null) foreach (var symbol in Symbols) hash = HashCode.Combine(hash, symbol);
+        return hash;
+    }
+
+    public static LastTrialLine For(LastTrial last, AnswerTable table, DateTime now, AnswerEntry? seedlessSaved = null)
     {
         var trialId = last.State.TrialId!;
         var title = TrialCard.From(last.State, last.Network, now).Title;
-        if (last.State.Seed is not { } seed) return new LastTrialLine(title, null);
+        if (last.State.Seed is not { } seed)
+            return seedlessSaved is { } own && !PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(trialId)) ? WithCode(title, trialId, own.Code) : new LastTrialLine(title, null);
         var summary = WindowText.LastTrialSummary(title, SeedNumber.Label(seed));
         if (PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(trialId))) return new LastTrialLine(summary, WindowText.LastTrialNothingToShare);
         if (table.Find(trialId, seed) is not { } saved) return new LastTrialLine(summary, WindowText.LastTrialNoCode);
-        var code = CodeSummary.For(trialId, saved.Code);
+        return WithCode(summary, trialId, saved.Code);
+    }
+
+    static LastTrialLine WithCode(string summary, string trialId, string savedCode)
+    {
+        var code = CodeSummary.For(trialId, savedCode);
         if (code.Symbols is null) return new LastTrialLine(summary, WindowText.LastTrialCode(code.Text!));
         var (before, after) = WindowText.LastTrialCodeAround();
         return new LastTrialLine(summary, before, code.Symbols, after);

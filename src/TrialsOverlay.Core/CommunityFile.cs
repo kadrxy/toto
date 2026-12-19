@@ -8,14 +8,14 @@ namespace TrialsOverlay.Core;
 /// <summary>
 /// The community codes as the server last sent them, with the server's version of that answer, and what the server says
 /// about them (release 1.3.0, spec B and D): the metadata of each code (<see cref="MetaFor"/>), the contributors (most
-/// codes first) and the app owner's card. Codes without metadata (a cache from before 1.3.0) have none of these.
+/// codes first) and the app owner's card. Codes without metadata (a cache from before 1.3.0, or a seedless code) have none of these.
 /// <see cref="Version"/> is null when it is unknown (a format-1 cache): the next session check fetches the codes.
 /// </summary>
 public sealed record CommunityCodes(string? Version, AnswerTable Table)
 {
     // Keyed like the table (AnswerTable.KeyOf), only for keys the table holds.
-    ImmutableDictionary<(string Trial, string Seed), CodeMeta> MetaByKey { get; init; } =
-        ImmutableDictionary<(string Trial, string Seed), CodeMeta>.Empty;
+    ImmutableDictionary<(string Trial, string Seed, string Code), CodeMeta> MetaByKey { get; init; } =
+        ImmutableDictionary<(string Trial, string Seed, string Code), CodeMeta>.Empty;
 
     /// <summary>Everyone with an added code, most codes first (at most <see cref="OnlineJson.MaxContributors"/>).</summary>
     public IReadOnlyList<Contributor> Contributors { get; init; } = Array.Empty<Contributor>();
@@ -32,11 +32,12 @@ public sealed record CommunityCodes(string? Version, AnswerTable Table)
         IEnumerable<Contributor>? contributors = null, PlayerCard? owner = null)
     {
         var list = entries.ToArray();
-        var meta = ImmutableDictionary.CreateBuilder<(string Trial, string Seed), CodeMeta>();
+        var meta = ImmutableDictionary.CreateBuilder<(string Trial, string Seed, string Code), CodeMeta>();
         foreach (var (entry, m) in list)
         {
-            var key = AnswerTable.KeyOf(entry.Trial, entry.Seed);
-            if (m is null) meta.Remove(key);
+            var key = AnswerTable.KeyOf(entry);
+            // A seedless code has no votes and no source line: it keeps no metadata, whatever the server sent.
+            if (m is null || entry.IsSeedless) meta.Remove(key);
             else meta[key] = m;
         }
         return new CommunityCodes(version, AnswerTable.FromEntries(list.Select(x => x.Entry)))

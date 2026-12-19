@@ -1,6 +1,6 @@
 # TOTO: The Outlast Trials Overlay
 
-TOTO (The Outlast Trials Overlay) is a Windows companion app for The Outlast Trials. The source here is release 2.0.0, and
+TOTO (The Outlast Trials Overlay) is a Windows companion app for The Outlast Trials. The source here is release 2.0.1, and
 the window shows the name "The Outlast Trials Overlay".
 
 It shows the current trial's name, difficulty, modifiers, time, matchmaking region and the game's last ping to it, and
@@ -12,7 +12,7 @@ type a code without leaving the game.
 This is a fan-made tool. It is not affiliated with or endorsed by Red Barrels. The Outlast Trials and its art belong to
 Red Barrels; the game art the app displays is not in this repository.
 
-This repository is the source of release 2.0.0 (the app) and the server it talks to. It is published so that anyone
+This repository is the source of release 2.0.1 (the app) and the server it talks to. It is published so that anyone
 can read it and check what the program does.
 
 ## Screenshots
@@ -150,7 +150,7 @@ exe is put in place when the app closes, or at once with "Restart now". The code
 `src/TrialsOverlay.App/AutoUpdater.cs` and the update parts of `DataFolder.cs`.
 
 2.0.0 is signed with a new release key: the release signing key changed. Versions up to 1.4.0 embed the old public key,
-so they cannot check a 2.0.0 signature. If you are on 1.4.0, it shows a download bar: download 2.0.0 once by hand (see
+so they cannot check a 2.0.0 signature. If you are on 1.4.0, it shows a download bar: download the latest release once by hand (see
 below). From 2.0.0 on, updates are automatic again.
 
 ## Download
@@ -160,7 +160,7 @@ the app's self-update installs, and `TrialsOverlay.zip.sig` is its release signa
 `TrialsOverlay.exe` and sign in with Discord. Access is by invitation, so the window stays locked for an account the
 owner has not added; to ask for access, contact Kadrxy on Discord.
 
-Coming from 1.4.0: download the 2.0.0 zip once by hand (the app's download bar opens the page), unzip it over your old
+Coming from 1.4.0: download the latest zip once by hand (the app's download bar opens the page), unzip it over your old
 folder or into a new one, and run it. Your saved codes and settings stay: they live in `%LOCALAPPDATA%\TrialsOverlay\`.
 
 ## Requirements

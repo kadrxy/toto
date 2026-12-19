@@ -17,7 +17,7 @@ public static class TextFit
     /// </summary>
     public static TailFit Tail(string text, double budget, Func<string, double> measure)
     {
-        if (measure(text) <= budget) return new TailFit(text, false);
+        if (text.Length == 0 || measure(text) <= budget) return new TailFit(text, false);
         var starts = StringInfo.ParseCombiningCharacters(text);
         var best = starts.Length - 1;
         for (var i = starts.Length - 1; i >= 0; i--)

@@ -29,8 +29,6 @@ public sealed class IslandPresence
     /// <summary>The user hid the island with Ctrl+Shift+H.</summary>
     public bool UserHidden { get; private set; }
 
-    public void ShowAgain() => UserHidden = false;
-
     /// <summary>
     /// One tick: whether a game window is in front (<c>GameInFront</c>), whether the island is present at all (also in --preview) and
     /// whether it is shown (present and not hidden by the user); holds or releases the keys to match, quick entry included.

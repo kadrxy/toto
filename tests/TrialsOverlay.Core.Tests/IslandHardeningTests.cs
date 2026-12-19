@@ -50,6 +50,9 @@ public class IslandHardeningTests
 
     [Fact] public void Tail_NothingFitsKeepsTheLastElement() => Assert.Equal("…😀", TextFit.Tail("字😀", 1, Units).Text);
 
+    // Re-review minor: an empty text with a negative budget threw (no element to keep); it stays empty, untrimmed.
+    [Fact] public void Tail_EmptyTextNeverThrows() => Assert.Equal(new TailFit("", false), TextFit.Tail("", -1, Units));
+
     // Task 1 review minor 1: the area's top counts.
     [Fact] public void Fit_Place_UsesANonZeroAreaTop() =>
         Assert.Equal(214.0, IslandFit.Place(new ScreenRect(0, 300, 1920, 1080), 1.5, 400).Top);

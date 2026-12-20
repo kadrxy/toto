@@ -16,9 +16,9 @@ public class TrialStateTests
             .Apply(new PhaseChangedEvent(T(18, 26), "StageSuccess"));
         Assert.True(s.Active);
         Assert.Equal(("SMC_MT01", "Easy", "396396"), (s.TrialId, s.Difficulty, s.Seed));
-        // The game's clock starts at StageReady (the owner's log, 2026-12-19); StageStarted does not restart it.
-        Assert.Equal(T(10, 10), s.StartedAt);
-        Assert.Equal(T(18, 13), s.EndedAt);
+        // The clock starts when the player leaves the start capsule (StageStarted) and ends at the first phase after StageEnding.
+        Assert.Equal(T(10, 17), s.StartedAt);
+        Assert.Equal(T(18, 26), s.EndedAt);
         Assert.Equal(new[] { "Escalation", "TrappedDoors" }, s.Modifiers);
     }
     [Fact] public void PhaseBeforeReady_DoesNotStartOrEnd() { var s = TrialState.Inactive.Apply(Info()).Apply(new PhaseChangedEvent(T(10, 9), "WaitingForClientsPopulate")); Assert.Null(s.StartedAt); Assert.Null(s.EndedAt); }
@@ -183,38 +183,15 @@ public class TrialStateTests
         Assert.Equal("DTS_MT02", s.TrialId);
     }
 
-    // The owner's run of 2026-12-19 (OPP.log): the game showed 1:51 = StageReady to StageEnding, rounded.
+    // The owner's run of 2026-12-19 (OPP.log). The clock rules themselves are in TrialClockTests.
     static TrialState Owner(params string[] lines) => lines.Select(l => LogParser.Parse(l)!).Aggregate(TrialState.Inactive, (state, e) => state.Apply(e));
     const string OwnerInfo = "[2026.12.19-15.36.47:334][100]RB:  GameStageInfo changed. Program ID: programCHAIN, Trial ID: CHJ_MT02, Program difficulty: Hard, Stage: CourthouseJudicial, Mission: CHJ_MT02, Seed: 0, EffectiveNumberOfPlayers: 1\r\n";
     const string OwnerReadyPhase = "[2026.12.19-15.38.12:748][100]RB:  GamePhase changed to StageReady from WaitingForClientsPopulate.\r\n";
-    const string OwnerReady = "[2026.12.19-15.38.12:748][100]RB:  StageReady. Trial ID: CHJ_MT02, Stage: CourthouseJudicial, Mission: CHJ_MT02, Seed: 0, ENbPlayer: 1\r\n";
     const string OwnerStarted = "[2026.12.19-15.38.20:083][100]RB:  GamePhase changed to StageStarted from StageReady.\r\n";
     const string OwnerEnding = "[2026.12.19-15.40.03:709][100]RB:  GamePhase changed to StageEnding from StageStarted.\r\n";
     const string OwnerSuccess = "[2026.12.19-15.40.12:518][100]RB:  GamePhase changed to StageSuccess from StageEnding.\r\n";
 
-    [Fact] public void Clock_OwnerRun_ShowsOneFiftyOneAtStageEnding()
-    {
-        var s = Owner(OwnerInfo, OwnerReadyPhase, OwnerReady, OwnerStarted, OwnerEnding, OwnerSuccess);
-        Assert.Equal(new DateTime(2026, 12, 19, 15, 38, 12, 748), s.StartedAt);
-        Assert.Equal(new DateTime(2026, 12, 19, 15, 40, 3, 709), s.EndedAt);
-        Assert.Equal("1:51", OverlayText.FormatElapsed(s.EndedAt!.Value - s.StartedAt!.Value));
-    }
-
-    [Fact] public void Clock_StageStartedDoesNotEndOrRestartIt()
-    {
-        var s = Owner(OwnerInfo, OwnerReadyPhase, OwnerReady, OwnerStarted);
-        Assert.Equal(new DateTime(2026, 12, 19, 15, 38, 12, 748), s.StartedAt);
-        Assert.Null(s.EndedAt);
-    }
-
-    [Fact] public void Clock_NoReadyPhase_FallsBackToStageStarted()
-    {
-        var s = Owner(OwnerInfo, OwnerStarted, OwnerEnding);
-        Assert.Equal(new DateTime(2026, 12, 19, 15, 38, 20, 83), s.StartedAt);
-        Assert.Equal("1:44", OverlayText.FormatElapsed(s.EndedAt!.Value - s.StartedAt!.Value));
-    }
-
-    [Fact] public void Clock_LeftBeforeStageReady_NeverStarted()
+    [Fact] public void Clock_LeftBeforeStageStarted_NeverStarted()
     {
         var s = Owner(OwnerInfo, "[2026.12.19-15.37.00:000][100]RB:  GamePhase changed to WaitingForClientsPopulate from None.\r\n");
         Assert.Null(s.StartedAt);
@@ -227,9 +204,50 @@ public class TrialStateTests
     // The last trial's end mirrors the state's: the clock the strip shows is the same one.
     [Fact] public void Clock_LastTrialStripUsesTheSameClock()
     {
-        var before = Owner(OwnerInfo, OwnerReadyPhase, OwnerReady, OwnerStarted, OwnerEnding, OwnerSuccess);
+        var before = Owner(OwnerInfo, OwnerReadyPhase, OwnerStarted, OwnerEnding, OwnerSuccess);
         var last = LastTrialRules.Capture(null, before, new MapLoadEvent(new DateTime(2026, 12, 19, 15, 40, 40), MapKind.Lobby), NetworkInfo.Unknown)!;
         Assert.Equal(before.StartedAt, last.State.StartedAt);
         Assert.Equal(before.EndedAt, last.State.EndedAt);
+    }
+
+    // ---- the trial's outcome: set where the end phase sets EndedAt ----
+
+    static TrialState Started() => TrialState.Inactive.Apply(Info()).Apply(new PhaseChangedEvent(T(10, 17), "StageStarted", "StageReady")).Apply(new PhaseChangedEvent(T(18, 13), "StageEnding"));
+
+    [Fact] public void Outcome_StageSuccess_IsSuccess()
+    {
+        var s = Started().Apply(new PhaseChangedEvent(T(18, 26), "StageSuccess"));
+        Assert.Equal((T(18, 26), TrialOutcome.Success), (s.EndedAt, s.Outcome));
+    }
+
+    [Fact] public void Outcome_StageFail_IsFail()
+    {
+        var s = Started().Apply(new PhaseChangedEvent(T(18, 26), "StageFail"));
+        Assert.Equal((T(18, 26), TrialOutcome.Fail), (s.EndedAt, s.Outcome));
+    }
+
+    [Fact] public void Outcome_OtherEndPhase_IsNone()
+    {
+        var s = Started().Apply(new PhaseChangedEvent(T(18, 26), "ReturnToLobby"));
+        Assert.Equal((T(18, 26), TrialOutcome.None), (s.EndedAt, s.Outcome));
+    }
+
+    [Fact] public void Outcome_BeforeTheEnd_IsNone() => Assert.Equal(TrialOutcome.None, Started().Outcome);
+
+    [Fact] public void Outcome_NewRun_StartsNone()
+    {
+        var ended = Started().Apply(new PhaseChangedEvent(T(18, 26), "StageSuccess"));
+        Assert.Equal(TrialOutcome.None, ended.Apply(Info("TFW_MT02", "376376")).Outcome);
+        Assert.Equal(TrialOutcome.None, ended.Apply(new StageReadyEvent(T(20, 0), "TFW_MT02", "376376")).Outcome);
+    }
+
+    [Fact] public void Outcome_HuntRoundRestart_ClearsIt()
+    {
+        var round1 = Started().Apply(new PhaseChangedEvent(T(18, 26), "StageSuccess"));
+        Assert.Equal(TrialOutcome.Success, round1.Outcome);
+        var round2 = round1.Apply(new PhaseChangedEvent(T(20, 0), "StageStarted", "StageReady"));
+        Assert.Equal((TrialOutcome.None, (DateTime?)null), (round2.Outcome, round2.EndedAt));
+        var joined = round1.Apply(new PhaseChangedEvent(T(20, 0), "StageStarted", "Populating"));
+        Assert.Equal(TrialOutcome.None, joined.Outcome);
     }
 }

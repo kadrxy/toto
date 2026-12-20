@@ -332,9 +332,12 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
                 // matching gives that part (a typed digit is the player's, wherever the symbol is still to pick).
                 var held = CodeCandidates.DecoderBoxes(trialId, draft, code);
                 var trial = DecoderCode.For(trialId)!;
-                for (var p = 0; p < value.Parts.Count; p++)
+                // The parts in display order; `held` is indexed by the code's own part order.
+                var partIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+                for (var i = 0; i < value.Parts.Count; i++) partIndex[value.Parts[i].Symbol] = i;
+                foreach (var part in DecoderCode.DisplayParts(trial, value.Parts))
                 {
-                    var part = value.Parts[p];
+                    var p = partIndex[part.Symbol];
                     var box = held?[p] is { } b ? boxes[b] : null;
                     groups.Add((DecoderCode.IsPick(trial, part.Symbol) ? part.Symbol : null,
                         Enumerable.Range(0, 3).Select(i => (part.Digits[i].ToString(), box is not null && box.Digits[i] is not null)).ToList()));

@@ -10,7 +10,7 @@ public static class IslandModels
     /// state (its mode, and the F1 keycap while the key is held and the mode is closed).
     /// </summary>
     public static IslandModel? Build(LiveView live, AnswerStore store, IslandTimers timers, QuickEntry? quick, TrialState state,
-        NetworkInfo network, LastTrial? last, DateTime now, bool showsStart)
+        NetworkInfo network, LastTrial? last, DateTime now, bool showsStart, bool info = false)
     {
         var facts = live.RunFacts(last?.State.RunKey);
         var view = quick?.View;
@@ -22,6 +22,7 @@ public static class IslandModels
             LastRunEntry = facts.Saved,
             Quick = view,
             OpenKey = quick is { OpenKeyHeld: true } && view is null ? IslandKeys.OpenKeyName : null,
+            Info = info,
         };
         var model = IslandView.For(input);
         // The Found and Candidates cards are short-lived: once their content has shown for IslandTimers.ExpandFor, the Compact pill
@@ -35,6 +36,6 @@ public static class IslandModels
     /// fold clock (<see cref="IslandTimers.Expanded"/>) of a content starts when the island first draws it.
     /// </summary>
     public static IslandModel? Drawn(bool shown, LiveView live, AnswerStore store, IslandTimers timers, QuickEntry? quick, TrialState state,
-        NetworkInfo network, LastTrial? last, DateTime now, bool showsStart) =>
-        shown ? Build(live, store, timers, quick, state, network, last, now, showsStart) : null;
+        NetworkInfo network, LastTrial? last, DateTime now, bool showsStart, bool info = false) =>
+        shown ? Build(live, store, timers, quick, state, network, last, now, showsStart, info) : null;
 }

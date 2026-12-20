@@ -5,6 +5,9 @@ namespace TrialsOverlay.Core;
 /// <summary>The elapsed-time text of the trial card and the island.</summary>
 public static class OverlayText
 {
+    /// <summary>What the window's time field shows for a run with no clock (<see cref="TrialCard.HasTime"/> false): not a time.</summary>
+    public const string NoTime = "--";
+
     public static string FormatElapsed(TimeSpan elapsed)
     {
         // The game rounds its trial time to the nearest second (the owner's run: 110.96 s is 1:51), midpoint away from zero.

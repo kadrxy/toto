@@ -6,12 +6,36 @@ namespace TrialsOverlay.Core;
 /// code it shows as known, <see cref="Candidates"/> the archive codes that fit the draft.
 /// </summary>
 public sealed record CodeSnapshot(string? RunKey, string TrialId, string? Seed, bool Entry, string? Draft, string? KnownCode,
-    CandidateSet? Candidates);
+    CandidateSet? Candidates)
+{
+    /// <summary>The Decoder box the next digit goes into (the entry's active box, in box order); null for every other format and outside entry mode.</summary>
+    public int? ActiveBox { get; init; }
+}
 
 public enum IslandKind { Compact, Start, Found, Candidates, Saved, Lobby, Entry, RefEntry }
 
 /// <summary>One candidate row: the code, its compact seed label (or <see cref="WindowText.NoSeed"/>, then <see cref="LabelIsText"/>).</summary>
 public sealed record IslandRow(string Code, string Label, bool LabelIsText);
+
+/// <summary>One modifier of the info row: its id (the symbol follows it) and its label (the game term in the active language, upper case).</summary>
+public sealed record IslandModifier(string Id, string Label);
+
+/// <summary>
+/// The info row under the island (F2): the trial's map and difficulty (null where the card above already draws them) and its
+/// modifiers as the window's trial card labels them, and the end-of-trial result (grade and score; null before the game's scoring
+/// block). Compares by value.
+/// </summary>
+public sealed record IslandInfo(string? MapName, DifficultyBadge? Difficulty, IReadOnlyList<IslandModifier> Modifiers, TrialResult? Result = null)
+{
+    public bool Equals(IslandInfo? other) =>
+        other is not null && MapName == other.MapName && Equals(Difficulty, other.Difficulty) && Modifiers.SequenceEqual(other.Modifiers) && Equals(Result, other.Result);
+
+    public override int GetHashCode() => HashCode.Combine(MapName, Modifiers.Count, Result);
+
+    /// <summary>A score for the result chip: no group separator (a grouped "10,150" reads as 10.15 in Turkish), a minus stays a minus, the same in every language (like the other counts), no invisible format characters.</summary>
+    public static string ScoreText(int score) =>
+        Locales.WithoutFormatCharacters(score.ToString(System.Globalization.CultureInfo.InvariantCulture));
+}
 
 /// <summary>One island state and its texts. Equal models compare equal (the lists element by element), so an unchanged island is not redrawn.</summary>
 public sealed record IslandModel(IslandKind Kind, string Title)
@@ -23,8 +47,6 @@ public sealed record IslandModel(IslandKind Kind, string Title)
     public string? Photo { get; init; }
     public string? MapName { get; init; }
     public DifficultyBadge? Difficulty { get; init; }
-    public string? Region { get; init; }
-    public string? SeedLabel { get; init; }
     public string? Stamp { get; init; }
     public IReadOnlyList<IslandTile>? Tiles { get; init; }
     public string? CodeText { get; init; }
@@ -48,14 +70,24 @@ public sealed record IslandModel(IslandKind Kind, string Title)
     /// <summary>What an expanded Found or Candidates card shows (the found code, or the candidate codes): the island folds a card for good once its content has been shown for <see cref="IslandTimers.ExpandFor"/>.</summary>
     public string? ExpandKey { get; init; }
 
+    /// <summary>The Decoder box the next digit goes into, an index into <see cref="Tiles"/>; null when none is selected (every other format).</summary>
+    public int? SelectedTile { get; init; }
+
+    /// <summary>The info row under the content (F2); null when it is off or there is nothing to show. Never set on Entry and RefEntry.</summary>
+    public IslandInfo? Info { get; init; }
+
+    /// <summary>How the trial ended, on the Compact pill once the run has ended and on the Lobby (the last trial's); None everywhere else.</summary>
+    public TrialOutcome Outcome { get; init; }
+
     public bool Equals(IslandModel? other) =>
         other is not null && Kind == other.Kind && Title == other.Title && Time == other.Time && Live == other.Live
         && Chip == other.Chip && Heading == other.Heading && Photo == other.Photo && MapName == other.MapName
-        && Equals(Difficulty, other.Difficulty) && Region == other.Region && SeedLabel == other.SeedLabel && Stamp == other.Stamp
+        && Equals(Difficulty, other.Difficulty) && Stamp == other.Stamp
         && Same(Tiles, other.Tiles) && CodeText == other.CodeText && Same(Symbols, other.Symbols) && RefLine == other.RefLine
         && TrialId == other.TrialId && Draft == other.Draft && Same(Rows, other.Rows) && Hint == other.Hint
         && NoSeedChip == other.NoSeedChip && SavedChip == other.SavedChip && Notice == other.Notice && NoticeIsError == other.NoticeIsError
-        && RefText == other.RefText && OpenKey == other.OpenKey && ExpandKey == other.ExpandKey;
+        && RefText == other.RefText && OpenKey == other.OpenKey && ExpandKey == other.ExpandKey
+        && SelectedTile == other.SelectedTile && Equals(Info, other.Info) && Outcome == other.Outcome;
 
     public override int GetHashCode() => HashCode.Combine(Kind, Title);
 
@@ -84,6 +116,9 @@ public sealed record IslandInput(TrialState State, NetworkInfo Network, LastTria
 
     /// <summary>True when the Found or Candidates card has been shown long enough: the island draws the Compact pill instead (with the code line or the count chip).</summary>
     public bool Folded { get; init; }
+
+    /// <summary>The info row is on (F2).</summary>
+    public bool Info { get; init; }
 }
 
 public static class IslandView
@@ -92,9 +127,33 @@ public static class IslandView
     public static IslandModel? For(IslandInput input)
     {
         var model = Build(input);
-        return model is { Kind: IslandKind.Compact or IslandKind.Found or IslandKind.Candidates or IslandKind.Lobby }
-            ? model with { OpenKey = input.OpenKey }
-            : model;
+        if (model is { Kind: IslandKind.Compact or IslandKind.Found or IslandKind.Candidates or IslandKind.Lobby })
+            model = model with { OpenKey = input.OpenKey };
+        if (model is not null && input.Info && model.Kind is not (IslandKind.Entry or IslandKind.RefEntry))
+            model = model with { Info = InfoOf(input, model) };
+        return model is null ? null : model with { Outcome = OutcomeOf(input, model) };
+    }
+
+    // The outcome shows on the ended run's Compact pill and on the Lobby (the last trial's).
+    static TrialOutcome OutcomeOf(IslandInput input, IslandModel model) => model.Kind switch
+    {
+        IslandKind.Compact when input.State is { Active: true, EndedAt: not null } => input.State.Outcome,
+        IslandKind.Lobby => input.Last?.State.Outcome ?? TrialOutcome.None,
+        _ => TrialOutcome.None,
+    };
+
+    // The info row of the run on screen, else of the last trial (the lobby). The start card already draws the map and the
+    // difficulty, so it takes only the modifiers; nothing to show gives no row.
+    static IslandInfo? InfoOf(IslandInput input, IslandModel model)
+    {
+        var source = input.State is { Active: true, TrialId: not null } ? input.State : input.Last?.State;
+        if (source?.TrialId is not { } trialId) return null;
+        if (model.Kind == IslandKind.Saved && input.Saved is { } saved && !string.Equals(saved.Trial, trialId, StringComparison.OrdinalIgnoreCase)) return null;
+        var modifiers = source.Modifiers.Where(id => !ModifierNames.IsHidden(id)).Select(id => new IslandModifier(id, ModifierNames.Text(id))).ToArray();
+        var info = model.Kind == IslandKind.Start
+            ? new IslandInfo(null, null, modifiers, source.Result)
+            : new IslandInfo(MapNames.For(trialId), DifficultyBadge.For(source.Difficulty), modifiers, source.Result);
+        return info.MapName is null && info.Difficulty is null && modifiers.Length == 0 && info.Result is null ? null : info;
     }
 
     static IslandModel? Build(IslandInput input)
@@ -110,7 +169,7 @@ public static class IslandView
 
         if (input.Saved is { } saved) return SavedModel(saved, card) with { Live = live };
         if (input.Quick is { Kind: QuickKind.Ref } endRef) return RefEntry(input, state, input.Network, endRef);
-        var model = new IslandModel(IslandKind.Compact, card.Title) { Time = card.Elapsed, Live = live };
+        var model = new IslandModel(IslandKind.Compact, card.Title) { Time = card.TimeText, Live = live };
 
         if (input.Quick is { Kind: QuickKind.Code } quick && code is { Entry: true })
             return Entry(model, trialId, code, quick);
@@ -118,10 +177,8 @@ public static class IslandView
         if (input.ShowsStart)
             return model with
             {
-                // No time before the clock starts: "0:00" for a run that has not begun reads as a broken clock.
-                Time = state.StartedAt is null ? null : model.Time,
+                Time = null,
                 Kind = IslandKind.Start, Photo = card.Photo, MapName = card.MapName, Difficulty = card.Difficulty,
-                Region = card.Region, SeedLabel = state.Seed is { } seed ? SeedNumber.Label(seed) : "???",
             };
 
         if (code?.KnownCode is { } known)
@@ -174,6 +231,7 @@ public static class IslandView
         {
             Kind = IslandKind.Entry,
             Tiles = tiles,
+            SelectedTile = PuzzleCatalog.For(trialId) == PuzzleFormat.Decoder && code.ActiveBox is { } box && tiles is not null && box >= 0 && box < tiles.Count ? box : null,
             CodeText = tiles is null ? code.Draft ?? "" : null,
             Rows = rows,
             Chip = set is { Count: >= 1 } ? WindowText.Candidates(set.Count) : null,
@@ -191,7 +249,7 @@ public static class IslandView
         var notice = quick.RefInvalid ? WindowText.RefInvalid : quick.KeysTaken ? WindowText.QuickKeysTaken : null;
         return new IslandModel(IslandKind.RefEntry, card.Title)
         {
-            Heading = WindowText.LastTrialLabel, Time = card.Elapsed, RefText = quick.RefText,
+            Heading = WindowText.LastTrialLabel, Time = card.TimeText, RefText = quick.RefText,
             Notice = notice, NoticeIsError = quick.RefInvalid,
         };
     }
@@ -220,7 +278,7 @@ public static class IslandView
         {
             Heading = WindowText.IslandSaved, CodeText = c.Text, Symbols = c.Symbols,
             NoSeedChip = saved.IsSeedless ? WindowText.NoSeed : null,
-            Time = card?.Elapsed,
+            Time = card?.TimeText,
         };
     }
 
@@ -229,7 +287,7 @@ public static class IslandView
         var card = TrialCard.From(last.State, last.Network, input.Now);
         return new IslandModel(IslandKind.Lobby, card.Title)
         {
-            Heading = WindowText.LastTrialLabel, Time = card.Elapsed,
+            Heading = WindowText.LastTrialLabel, Time = card.TimeText,
             SavedChip = LastIsSaved(input, last) ? WindowText.IslandSavedChip : null,
         };
     }

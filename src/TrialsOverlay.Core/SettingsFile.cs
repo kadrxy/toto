@@ -23,6 +23,8 @@ public static class SettingsFile
             if (settings.Language is { } language) w.WriteString("language", language);
             w.WriteString("cursor", settings.Cursor == CursorChoice.System ? CursorSystem : CursorGame);
             w.WriteBoolean("island", settings.Island);
+            w.WriteBoolean("islandInfo", settings.IslandInfo);
+            w.WriteString("islandDesign", DesignName(settings.IslandDesign));
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -48,7 +50,7 @@ public static class SettingsFile
         if (root.ValueKind != JsonValueKind.Object) return AppSettings.Default;
         if (!root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String || format.GetString() != FormatName) return AppSettings.Default;
         if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1) return AppSettings.Default;
-        return new AppSettings(ReadDesign(root), ReadLanguage(root), ReadCursor(root), ReadIsland(root));
+        return new AppSettings(ReadDesign(root), ReadLanguage(root), ReadCursor(root), ReadIsland(root), ReadIslandInfo(root), ReadIslandDesign(root));
     }
 
     static DesignId ReadDesign(JsonElement root) =>
@@ -67,4 +69,26 @@ public static class SettingsFile
     /// <summary>A JSON bool; anything else (missing, a string, a number, null) is off.</summary>
     static bool ReadIsland(JsonElement root) =>
         root.TryGetProperty("island", out var island) && island.ValueKind == JsonValueKind.True;
+
+    /// <summary>A JSON bool; anything else (missing, a string, a number, null) is off.</summary>
+    static bool ReadIslandInfo(JsonElement root) =>
+        root.TryGetProperty("islandInfo", out var info) && info.ValueKind == JsonValueKind.True;
+
+    static string DesignName(IslandDesign design) => design switch
+    {
+        IslandDesign.Strip => "strip",
+        IslandDesign.Dossier => "dossier",
+        IslandDesign.Capsule => "capsule",
+        _ => "classic",
+    };
+
+    /// <summary>One of the four lower-case names, exactly; Classic for anything else (missing, another case, a number, null).</summary>
+    static IslandDesign ReadIslandDesign(JsonElement root) =>
+        root.TryGetProperty("islandDesign", out var design) && design.ValueKind == JsonValueKind.String ? design.GetString() switch
+        {
+            "strip" => IslandDesign.Strip,
+            "dossier" => IslandDesign.Dossier,
+            "capsule" => IslandDesign.Capsule,
+            _ => IslandDesign.Classic,
+        } : IslandDesign.Classic;
 }

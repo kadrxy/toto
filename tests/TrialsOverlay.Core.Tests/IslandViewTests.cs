@@ -51,15 +51,31 @@ public class IslandViewTests
         Assert.Equal((IslandKind.Compact, (string?)null), (m.Kind, m.Chip));
     }
 
-    [Fact] public void Start_ShowsTheCardFacts()
+    [Fact] public void Start_ShowsTheCardFactsWithNoRegionAndNoSeed()
     {
-        var s = Run(seed: "371371");
-        var m = IslandView.For(new IslandInput(s, Net, null, T0, null, Murder) { ShowsStart = true })!;
-        var card = TrialCard.From(s, Net, T0);
-        Assert.Equal((IslandKind.Start, card.Photo, card.MapName, card.Difficulty), (m.Kind, m.Photo, m.MapName, m.Difficulty));
-        Assert.Equal(("Avrupa (Orta)", "#371"), (m.Region, m.SeedLabel));
-        Assert.Equal("???", IslandView.For(new IslandInput(Run(), Net, null, T0, null, Murder) { ShowsStart = true })!.SeedLabel);
+        foreach (var seed in new[] { "371371", null })
+        {
+            var s = Run(seed: seed);
+            var m = IslandView.For(new IslandInput(s, Net, null, T0, null, Murder) { ShowsStart = true })!;
+            var card = TrialCard.From(s, Net, T0);
+            Assert.Equal((IslandKind.Start, card.Photo, card.MapName, card.Difficulty), (m.Kind, m.Photo, m.MapName, m.Difficulty));
+            Assert.Null(m.Time);
+            Assert.Equal(m, IslandView.For(new IslandInput(Run(seed: "999999"), Net, null, T0, null, Murder) { ShowsStart = true })!);
+        }
     }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(IslandKind.Compact, true)]
+    [InlineData(IslandKind.Start, true)]
+    [InlineData(IslandKind.Found, true)]
+    [InlineData(IslandKind.Candidates, true)]
+    [InlineData(IslandKind.Saved, true)]
+    [InlineData(IslandKind.Lobby, true)]
+    [InlineData(IslandKind.Entry, false)]
+    [InlineData(IslandKind.RefEntry, false)]
+    public void InfoKey_HasAVisibleRowOnlyWhereTheIslandDrawsOne(IslandKind? drawn, bool expected) =>
+        Assert.Equal(expected, IslandKeys.InfoRowVisible(drawn));
 
     [Fact] public void Found_OneCandidate_TilesStampRefLineAndChip()
     {
@@ -165,7 +181,7 @@ public class IslandViewTests
         var known = Run() with { StartedAt = null };
         Assert.True(IslandTimers.ShowsStart(known));
         Assert.True(IslandTimers.ShowsStart(known with { Seed = "371371" }));
-        Assert.False(IslandTimers.ShowsStart(known with { StartedAt = T0, ClockFromReady = true }));
+        Assert.False(IslandTimers.ShowsStart(known with { StartedAt = T0 }));
         Assert.False(IslandTimers.ShowsStart(known with { StartedAt = T0, EndedAt = T0.AddSeconds(30) }));
     }
 
@@ -175,7 +191,7 @@ public class IslandViewTests
         Assert.False(IslandTimers.ShowsStart(Run() with { StartedAt = null, TrialId = null }));
     }
 
-    [Fact] public void StartCard_OwnerLog_ShowsFromStageInfoToStageReady()
+    [Fact] public void StartCard_OwnerLog_ShowsFromStageInfoToStageStarted()
     {
         static TrialState Apply(TrialState s, string line) => s.Apply(LogParser.Parse(line)!);
         var s = TrialState.Inactive;
@@ -184,11 +200,12 @@ public class IslandViewTests
         Assert.True(IslandTimers.ShowsStart(s));
         s = Apply(s, "[2026.12.19-15.37.30:000][100]RB:  GamePhase changed to WaitingForClientsPopulate from None.\r\n");
         Assert.True(IslandTimers.ShowsStart(s));
+        // StageReady is the countdown inside the start capsule: the clock has not started, the card stays.
         s = Apply(s, "[2026.12.19-15.38.12:748][100]RB:  GamePhase changed to StageReady from WaitingForClientsPopulate.\r\n");
-        Assert.False(IslandTimers.ShowsStart(s));
+        Assert.True(IslandTimers.ShowsStart(s));
         s = Apply(s, "[2026.12.19-15.38.20:083][100]RB:  GamePhase changed to StageStarted from StageReady.\r\n");
         Assert.False(IslandTimers.ShowsStart(s));
-        // A run that leaves before StageReady clears the card; the next run shows it again.
+        // A run that leaves before StageStarted clears the card; the next run shows it again.
         var left = Apply(Apply(TrialState.Inactive, "[2026.12.19-16.00.00:000][100]RB:  GameStageInfo changed. Program ID: programCHAIN, Trial ID: CHJ_MT02, Program difficulty: Hard, Stage: CourthouseJudicial, Mission: CHJ_MT02, Seed: 0, EffectiveNumberOfPlayers: 1\r\n"), "[2026.12.19-16.00.10:000][100]RB:  GamePhase changed to None from WaitingForClientsPopulate.\r\n");
         Assert.True(IslandTimers.ShowsStart(left));
         left = left.Apply(new MapLoadEvent(new DateTime(2026, 12, 19, 16, 1, 0), MapKind.Lobby));
@@ -198,7 +215,7 @@ public class IslandViewTests
 
     // A run whose clock already runs when TOTO first sees it (started mid-run) shows no start card.
     [Fact] public void StartCard_RunFirstSeenWithItsClockRunning_ShowsNone() =>
-        Assert.False(IslandTimers.ShowsStart(Run() with { StartedAt = T0.AddMinutes(-2), ClockFromReady = true }));
+        Assert.False(IslandTimers.ShowsStart(Run() with { StartedAt = T0.AddMinutes(-2) }));
 
     [Fact] public void Start_IsTheCardWhileTheClockIsNotStarted()
     {
@@ -207,11 +224,11 @@ public class IslandViewTests
         Assert.Equal((IslandKind.Start, (string?)null), (m.Kind, m.Time));
     }
 
-    [Fact] public void Start_ShowsTheTimeOnceTheClockRuns()
+    [Fact] public void Start_CarriesNoTimeEvenWithARunningClock()
     {
         var s = Run(seed: "371371");
         var m = IslandView.For(new IslandInput(s, Net, null, T0, null, Murder) { ShowsStart = true })!;
-        Assert.Equal((IslandKind.Start, "2:00"), (m.Kind, m.Time));
+        Assert.Equal((IslandKind.Start, (string?)null), (m.Kind, m.Time));
     }
 
     [Fact] public void Timers_Saved_TwoSeconds()
@@ -341,5 +358,215 @@ public class IslandViewTests
         Assert.Contains("IslandTimers.ShowsStart(state)", text, StringComparison.Ordinal);
         Assert.DoesNotContain("timers.Tick(", text, StringComparison.Ordinal);
         Assert.DoesNotContain(".Observe(", text, StringComparison.Ordinal);
+    }
+
+    // ---- the info row (F2) ----
+
+    static TrialState WithMods(TrialState s, params string[] mods) => s with { Modifiers = ImmutableList.CreateRange(mods) };
+
+    static IslandModel? Info(TrialState s, CodeSnapshot? snap, AnswerTable table, LastTrial? last = null, bool on = true, bool start = false) =>
+        IslandView.For(new IslandInput(s, Net, last, T0, snap, table) { Info = on, ShowsStart = start });
+
+    [Fact] public void Info_Off_NoSection()
+    {
+        var s = WithMods(Run(), "ExitRush");
+        Assert.Null(Info(s, Snap(s, null, Murder), Murder, on: false)!.Info);
+    }
+
+    [Fact] public void Info_Run_MapDifficultyAndTheCardsModifierLabels()
+    {
+        var s = WithMods(Run(), "ExitRush", "Escalation", "TrappedDoors", "Bundle_NPC", "None");
+        var m = Info(s, Snap(s, null, Murder), Murder)!;
+        var card = TrialCard.From(s, Net, T0);
+        Assert.Equal(IslandKind.Compact, m.Kind);
+        Assert.Equal(card.MapName, m.Info!.MapName);
+        Assert.Equal(card.Difficulty, m.Info.Difficulty);
+        // The hidden markers stay out; the labels are the game terms in the active language, in log order.
+        Assert.Equal(new[] { ModifierNames.Text("ExitRush"), ModifierNames.Text("TrappedDoors") }, m.Info.Modifiers.Select(x => x.Label));
+    }
+
+    [Fact] public void Info_EveryKindButEntryAndRefEntryHasIt()
+    {
+        var s = WithMods(Run(), "ExitRush");
+        // Found (6_5 -> 625 only one candidate), Candidates, Saved, Compact.
+        var foundCard = Info(s, Snap(s, "6_5", Murder), Murder)!;
+        var candidatesCard = Info(s, Snap(s, "62_", Murder), Murder)!;
+        var compactCard = Info(s, Snap(s, null, Murder), Murder)!;
+        Assert.Equal((IslandKind.Found, IslandKind.Candidates, IslandKind.Compact), (foundCard.Kind, candidatesCard.Kind, compactCard.Kind));
+        Assert.NotNull(foundCard.Info);
+        Assert.NotNull(candidatesCard.Info);
+        Assert.NotNull(compactCard.Info);
+        var saved = IslandView.For(new IslandInput(s, Net, null, T0, null, Murder) { Info = true, Saved = E("RES_MT01", "", "266") })!;
+        Assert.Equal((IslandKind.Saved, true), (saved.Kind, saved.Info is not null));
+        var found = IslandView.For(new IslandInput(s, Net, null, T0, Snap(s, "6_5", Murder), Murder) { Info = true, Folded = true })!;
+        Assert.NotNull(found.Info);
+
+        var entry = IslandView.For(new IslandInput(s, Net, null, T0, Snap(s, "62_", Murder), Murder) { Info = true, Quick = new QuickView(QuickKind.Code, false, "", false) })!;
+        Assert.Equal((IslandKind.Entry, (IslandInfo?)null), (entry.Kind, entry.Info));
+        var last = Ended(null) with { State = WithMods(Ended(null).State, "ExitRush") };
+        var refEntry = IslandView.For(new IslandInput(TrialState.Inactive, Net, last, T0, null, Murder) { Info = true, Quick = new QuickView(QuickKind.Ref, false, "1", false) })!;
+        Assert.Equal((IslandKind.RefEntry, (IslandInfo?)null), (refEntry.Kind, refEntry.Info));
+    }
+
+    // The start card already draws the map and the difficulty: the info row adds only the modifiers there.
+    [Fact] public void Info_Start_OnlyTheModifiers()
+    {
+        var s = WithMods(Run(seed: "371371"), "ExitRush");
+        var m = Info(s, null, Murder, start: true)!;
+        Assert.Equal(IslandKind.Start, m.Kind);
+        Assert.Equal(((string?)null, (DifficultyBadge?)null), (m.Info!.MapName, m.Info.Difficulty));
+        Assert.Equal(new[] { ModifierNames.Text("ExitRush") }, m.Info.Modifiers.Select(x => x.Label));
+        Assert.Null(Info(Run(seed: "371371"), null, Murder, start: true)!.Info);
+    }
+
+    [Fact] public void Info_LobbyUsesTheLastTrial()
+    {
+        var last = new LastTrial(WithMods(Run(seed: "371371") with { EndedAt = T0.AddMinutes(-1) }, "TrappedDoors"), Net);
+        var m = Info(TrialState.Inactive, null, Murder, last)!;
+        Assert.Equal(IslandKind.Lobby, m.Kind);
+        Assert.Equal(MapNames.For("RES_MT01"), m.Info!.MapName);
+        Assert.Equal(new[] { ModifierNames.Text("TrappedDoors") }, m.Info.Modifiers.Select(x => x.Label));
+    }
+
+    [Fact] public void Info_NothingToShow_NoSection()
+    {
+        var s = Run() with { Difficulty = "Undefined", TrialId = "UNKNOWN_MT99" };
+        Assert.Null(Info(s, null, AnswerTable.Empty)!.Info);
+    }
+
+    [Fact] public void Info_ComparesByValue()
+    {
+        var a = new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A"), new IslandModifier("B", "B") });
+        var b = new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A"), new IslandModifier("B", "B") });
+        Assert.Equal(a, b);
+        var s = WithMods(Run(), "ExitRush");
+        Assert.Equal(Info(s, null, Murder), Info(s, null, Murder));
+        Assert.NotEqual(Info(s, null, Murder), Info(s, null, Murder, on: false));
+    }
+
+    // ---- the result chip (grade and score) ----
+
+    static TrialState Ending(TrialState s, TrialResult? result) => s with { EndedAt = T0.AddSeconds(-5), Result = result };
+
+    [Fact] public void Result_EndPhaseOfARunWithAResult_IsTheInfoRowsResult()
+    {
+        var s = Ending(WithMods(Run(), "ExitRush"), new TrialResult("A-", 10150));
+        var m = Info(s, Snap(s, null, Murder), Murder)!;
+        Assert.Equal(new TrialResult("A-", 10150), m.Info!.Result);
+        Assert.Equal(new[] { ModifierNames.Text("ExitRush") }, m.Info.Modifiers.Select(x => x.Label));
+    }
+
+    [Fact] public void Result_LobbyShowsTheLastTrialsResult()
+    {
+        var last = new LastTrial(Ending(WithMods(Run(seed: "371371"), "TrappedDoors"), new TrialResult("B+", -250)), Net);
+        var m = Info(TrialState.Inactive, null, Murder, last)!;
+        Assert.Equal(IslandKind.Lobby, m.Kind);
+        Assert.Equal(new TrialResult("B+", -250), m.Info!.Result);
+    }
+
+    [Fact] public void Result_RunBeforeItsEnd_HasNone()
+    {
+        var s = WithMods(Run(), "ExitRush");
+        Assert.Null(Info(s, Snap(s, null, Murder), Murder)!.Info!.Result);
+    }
+
+    [Fact] public void Result_AloneIsStillARow()
+    {
+        var s = Ending(Run() with { Difficulty = "Undefined", TrialId = "UNKNOWN_MT99" }, new TrialResult("S", 0));
+        var m = Info(s, null, AnswerTable.Empty)!;
+        Assert.Equal((new TrialResult("S", 0), (string?)null, 0), (m.Info!.Result, m.Info.MapName, m.Info.Modifiers.Count));
+    }
+
+    [Fact] public void Result_NeverOnEntryOrRefEntry()
+    {
+        var s = Ending(WithMods(Run(), "ExitRush"), new TrialResult("A", 1));
+        var entry = IslandView.For(new IslandInput(s, Net, null, T0, Snap(s, "62_", Murder), Murder) { Info = true, Quick = new QuickView(QuickKind.Code, false, "", false) })!;
+        Assert.Null(entry.Info);
+        var last = new LastTrial(s, Net);
+        var refEntry = IslandView.For(new IslandInput(TrialState.Inactive, Net, last, T0, null, Murder) { Info = true, Quick = new QuickView(QuickKind.Ref, false, "1", false) })!;
+        Assert.Null(refEntry.Info);
+    }
+
+    [Fact] public void Result_ComparesByValue()
+    {
+        var a = new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }, new TrialResult("A-", 5));
+        Assert.Equal(a, new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }, new TrialResult("A-", 5)));
+        Assert.NotEqual(a, new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }, new TrialResult("A-", 6)));
+        Assert.NotEqual(a, new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }, null));
+        Assert.NotEqual(a, new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }));
+    }
+
+    [Theory]
+    [InlineData(10150, "10150")]
+    [InlineData(0, "0")]
+    [InlineData(-1250, "-1250")]
+    public void Result_ScoreText_InvariantGroupingAMinusStaysAMinus(int score, string text) =>
+        Assert.Equal(text, IslandInfo.ScoreText(score));
+
+    // ---- the Decoder's selected box ----
+
+    [Fact] public void Entry_DecoderSelectedTileFollowsTheSnapshot()
+    {
+        var s = Run("CHJ_MT02");
+        var quick = new QuickView(QuickKind.Code, false, "", false);
+        IslandModel? Entry(int? active) =>
+            IslandView.For(new IslandInput(s, Net, null, T0, Snap(s, null, AnswerTable.Empty) with { ActiveBox = active }, AnswerTable.Empty) { Quick = quick });
+        Assert.Equal(3, Entry(3)!.SelectedTile);
+        Assert.Equal(0, Entry(0)!.SelectedTile);
+        Assert.Null(Entry(null)!.SelectedTile);
+        // A box the tiles do not have is no selection.
+        Assert.Null(Entry(9)!.SelectedTile);
+        Assert.NotEqual(Entry(1), Entry(2));
+    }
+
+    [Fact] public void Entry_OtherFormatsSelectNoTile()
+    {
+        var s = Run();
+        var m = IslandView.For(new IslandInput(s, Net, null, T0, Snap(s, "6__", Murder) with { ActiveBox = 1 }, Murder) { Quick = new QuickView(QuickKind.Code, false, "", false) })!;
+        Assert.Null(m.SelectedTile);
+    }
+
+    // ---- the outcome and the modifiers' ids ----
+
+    [Fact] public void Info_Modifiers_CarryIdAndLabel()
+    {
+        var s = WithMods(Run(), "ExitRush", "Escalation", "TrappedDoors");
+        var m = Info(s, Snap(s, null, Murder), Murder)!;
+        Assert.Equal(new[] { new IslandModifier("ExitRush", ModifierNames.Text("ExitRush")), new IslandModifier("TrappedDoors", ModifierNames.Text("TrappedDoors")) }, m.Info!.Modifiers);
+    }
+
+    [Fact] public void Info_LowerCaseInvasion_IsHidden()
+    {
+        var s = WithMods(Run(), "invasion_global", "ESCALATION", "bundle_npc", "we_bundle_x", "ExitRush");
+        Assert.Equal(new[] { "ExitRush" }, Info(s, Snap(s, null, Murder), Murder)!.Info!.Modifiers.Select(x => x.Id));
+    }
+
+    [Theory] [InlineData(TrialOutcome.Success)] [InlineData(TrialOutcome.Fail)] [InlineData(TrialOutcome.None)]
+    public void EndedCompact_CarriesOutcome(TrialOutcome outcome)
+    {
+        var s = Run() with { EndedAt = T0.AddSeconds(-5), Outcome = outcome };
+        var m = For(s, Snap(s, null, Murder), Murder)!;
+        Assert.Equal((IslandKind.Compact, outcome), (m.Kind, m.Outcome));
+    }
+
+    [Theory] [InlineData(TrialOutcome.Success)] [InlineData(TrialOutcome.Fail)]
+    public void Lobby_CarriesOutcome(TrialOutcome outcome)
+    {
+        var last = new LastTrial(Run(seed: "371371") with { EndedAt = T0.AddMinutes(-1), Outcome = outcome }, Net);
+        var m = For(TrialState.Inactive, null, Murder, last)!;
+        Assert.Equal((IslandKind.Lobby, outcome), (m.Kind, m.Outcome));
+    }
+
+    [Fact] public void Running_OutcomeNone()
+    {
+        var s = Run() with { Outcome = TrialOutcome.Success };   // a stale value on a run that has not ended is never shown
+        Assert.Equal(TrialOutcome.None, For(s, Snap(s, null, Murder), Murder)!.Outcome);
+    }
+
+    [Fact] public void Outcome_IsPartOfModelEquality()
+    {
+        var a = new IslandModel(IslandKind.Compact, "T") { Outcome = TrialOutcome.Success };
+        Assert.NotEqual(a, a with { Outcome = TrialOutcome.Fail });
+        Assert.Equal(a, a with { });
     }
 }

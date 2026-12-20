@@ -125,7 +125,7 @@ public partial class Design5Layout : UserControl, ILiveLayout
         RegionText.Text = card.Region;
         PingText.Text = card.Ping is { } ping ? "· " + ping : "";
         PingText.Visibility = card.Ping is null ? Visibility.Collapsed : Visibility.Visible;
-        TimeText.Text = card.Elapsed;
+        TimeText.Text = card.TimeText ?? OverlayText.NoTime;
     }
 
     static void Label(StackPanel host, string text) =>

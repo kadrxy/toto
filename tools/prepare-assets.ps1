@@ -1,6 +1,6 @@
 param([string]$Publish = 'publish')
 
-# Copies the bundled fonts, the locale files and ONLY the game art the app can request next to the published exe.
+# Copies the bundled fonts, the locale files, THIRD-PARTY-NOTICES.txt and ONLY the game art the app can request next to the published exe.
 # Never touches <Publish>/TrialsOverlay.exe or server.txt.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -69,6 +69,10 @@ foreach ($f in $fonts) { Copy-Item -LiteralPath $f.FullName -Destination $fontDs
 
 $locales = @(Get-ChildItem -Path $localeSrc -Filter '*.json' -File)
 foreach ($f in $locales) { Copy-Item -LiteralPath $f.FullName -Destination $localeDst -Force }
+
+# Lucide's ISC notice for the modifier symbols (THIRD-PARTY-NOTICES.txt at the repo root) goes next to the art.
+$notices = Join-Path $root 'THIRD-PARTY-NOTICES.txt'
+Copy-Item -LiteralPath $notices -Destination (Join-Path $Publish 'assets') -Force
 
 $copied = 0
 $missing = @()

@@ -26,7 +26,7 @@ public static class LastTrialRules
         };
         if (!ends) return last;
         // The trial's own end phase when it has one, else the moment the log left it, else its start.
-        return new LastTrial(before with { EndedAt = before.EndedAt ?? e.Time ?? before.StartedAt }, network);
+        return new LastTrial(before with { EndedAt = before.EndedAt ?? e.Time ?? before.StartedAt, Ending = false }, network);
     }
 
     /// <summary>

@@ -45,9 +45,10 @@ public sealed class DecoderDisplay : UserControl, ILookable, IShapeable, ILangua
         stations.Clear();
         if (DecoderCode.For(trialId) is not { } trial || !DecoderCode.TryParse(trialId, code, out var value)) return;
         var gap = trial.Pad == DecoderPad.Row ? 14 : 20;
-        for (var i = 0; i < value.Parts.Count; i++)
+        var parts = DecoderCode.DisplayParts(trial, value.Parts);
+        for (var i = 0; i < parts.Count; i++)
         {
-            var part = value.Parts[i];
+            var part = parts[i];
             var station = new DecoderStation(trial.Stations[i].Place, false) { Margin = new Thickness(i == 0 ? 0 : gap, 0, 0, 0) };
             station.Show(part.Symbol, part.Digits.Select(c => (int?)(c - '0')).ToArray(), false, null, false);
             station.SetLook(look);

@@ -164,7 +164,10 @@ public sealed class CodeSection
     public CodeSnapshot? Snapshot =>
         store is null || trialId.Length == 0 || IsNone
             ? null
-            : new CodeSnapshot(RunKey, trialId, seed, entryMode, entryMode ? input?.Draft : null, entryMode ? null : known?.Code, candidates);
+            : new CodeSnapshot(RunKey, trialId, seed, entryMode, entryMode ? input?.Draft : null, entryMode ? null : known?.Code, candidates)
+            {
+                ActiveBox = entryMode && input is DecoderInput decoder ? decoder.ActiveBox : null,
+            };
 
     /// <summary>Raised after every successful own save (seeded, seedless or Düzelt) with the entry saved.</summary>
     public event Action<AnswerEntry>? Saved;
@@ -391,6 +394,14 @@ public sealed class CodeSection
     public bool HandleQuickKey(Key key)
     {
         if (!entryMode || input is null) return false;
+        // Tab is quick entry's own key: a Decoder moves to its next box (the window's Tab, focus between controls, never comes here).
+        if (key == Key.Tab)
+        {
+            if (input is not DecoderInput decoder) return false;
+            decoder.NextBox();
+            InputChanged?.Invoke();
+            return true;
+        }
         if (input is not FreeTextInput box) return HandleKey(key, ModifierKeys.None);
         if (key is Key.Enter or Key.Return) TrySave();
         else box.TypeKey(key);

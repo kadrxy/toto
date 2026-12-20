@@ -128,10 +128,11 @@ public class CodeFormatTests
         Assert.False(PuzzleCatalog.Parses("RE_Trial", "anything")); Assert.False(PuzzleCatalog.Parses("ORS_MT01", "anything"));
         Assert.True(PuzzleCatalog.Parses("mhs_mt01", "Triangle 438 · Skull 345 · Sun 574")); Assert.False(PuzzleCatalog.Parses("MHS_MT01", "Taç 1, Kupa 5"));
     }
-    [Fact] public void Summary_Decoder_IsStoredText()
+    [Fact] public void Summary_Decoder_IsDisplayOrderText()
     {
-        const string text = "Skull 598 · Spiral 756 · Triangle 745 · Star 462 · Sun 923";
-        Assert.Equal(text, CodeSummary.For("CHJ_MT02", text).Text);
+        // The stored text is canonical; the summary is what the screens show (CHJ_MT02: Spiral, Skull, Triangle, Sun, Star).
+        Assert.Equal("Spiral 756 · Skull 598 · Triangle 745 · Sun 923 · Star 462", CodeSummary.For("CHJ_MT02", "Skull 598 · Spiral 756 · Triangle 745 · Star 462 · Sun 923").Text);
+        Assert.Equal("Triangle 438 · Skull 345 · Sun 574", CodeSummary.For("MHS_MT01", "Triangle 438 · Skull 345 · Sun 574").Text);
     }
     [Fact] public void Murder_Parse() { Assert.True(MurderCode.TryParse(" 266 ", out var d)); Assert.Equal(new[] { 2, 6, 6 }, d); Assert.Equal("266", MurderCode.Format(d)); }
     [Theory] [InlineData("26")] [InlineData("2666")] [InlineData("2a6")] [InlineData(null)]

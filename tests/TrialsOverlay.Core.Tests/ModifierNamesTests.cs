@@ -36,4 +36,7 @@ public class ModifierNamesTests
     public void IsHidden_RebirthMarkersAndBundles(string id) => Assert.True(ModifierNames.IsHidden(id));
     [Theory] [InlineData("MirrorWorld")] [InlineData("NOJaeger")] [InlineData("LimitedIntel")]
     public void IsHidden_RealModifiersShown(string id) => Assert.False(ModifierNames.IsHidden(id));
+
+    [Theory] [InlineData("invasion_global")] [InlineData("ESCALATION")] [InlineData("bundle_npc")] [InlineData("we_bundle_x")]
+    public void IsHidden_IgnoresCase(string id) => Assert.True(ModifierNames.IsHidden(id));
 }

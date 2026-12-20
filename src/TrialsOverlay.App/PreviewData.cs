@@ -173,6 +173,26 @@ public static class PreviewData
             new AnswerStore(table, _ => null));
     }
 
+    /// <summary>
+    /// What every island-design miniature in Ayarlar > Tasarım draws: an ended Sentence the Prosecuted run (CHJ_MT02, Davalıyı Cezalandır; Adliye, Giriş; 2:59, A- 10200, success)
+    /// with the info row on (map, difficulty, Easy Mode and Large Gifts symbols). Built fresh so it speaks the active language.
+    /// </summary>
+    public static IslandModel IslandSample()
+    {
+        var started = new DateTime(2026, 12, 6, 14, 0, 0);
+        var ended = started + TimeSpan.FromSeconds(179);
+        var state = Trial("CHJ_MT02", "Easy", null, started) with
+        {
+            EndedAt = ended,
+            Modifiers = ImmutableList.Create("EasyMode", "LargeGiftsSecondaryObj"),
+            Result = new TrialResult("A-", 10200),
+            Outcome = TrialOutcome.Success,
+            RunStart = started,
+        };
+        var input = new IslandInput(state, Network, null, ended + TimeSpan.FromSeconds(3), null, AnswerTable.Empty) { Info = true };
+        return IslandView.For(input) ?? throw new InvalidOperationException("the island sample has no model.");
+    }
+
     /// <summary>The app owner's card for the Geliştirici badge (release 1.3.0).</summary>
     public static readonly PlayerCard Owner = new("Kadrxy 620km/h", 38, 12, 45);
 

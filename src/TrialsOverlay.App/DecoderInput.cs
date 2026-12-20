@@ -165,6 +165,14 @@ public sealed class DecoderInput : UserControl, ICodeInput, ILookable, IShapeabl
         Refresh();
     }
 
+    /// <summary>Moves to the next box in box order, wrapping (quick entry's Tab). Draws the move; the digits and <see cref="Changed"/> stay as they are.</summary>
+    public bool NextBox()
+    {
+        var moved = entry.NextBox();
+        Refresh();
+        return moved;
+    }
+
     /// <summary>Picks <paramref name="symbol"/> for a station (a click on a choice or on a symbol key).</summary>
     public void PickSymbol(string symbol) => Apply(entry.PickSymbol(symbol));
 

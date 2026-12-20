@@ -7,8 +7,8 @@ namespace TrialsOverlay.Core;
 public sealed record CodeSummary(string? Text, IReadOnlyList<string>? Symbols)
 {
     /// <summary>
-    /// Beguile codes that parse become symbols, Win the Truth codes that parse become their round digits;
-    /// every other code (text formats, trials without a code, unparsed text) stays as stored.
+    /// Beguile codes that parse become symbols, Win the Truth codes that parse become their round digits, a Decoder code
+    /// that parses is written in display order (<see cref="DecoderCode.DisplayText"/>); every other code (text formats, trials without a code, unparsed text) stays as stored.
     /// </summary>
     public static CodeSummary For(string trialId, string code)
     {
@@ -18,6 +18,8 @@ public sealed record CodeSummary(string? Text, IReadOnlyList<string>? Symbols)
                 return new CodeSummary(null, symbols);
             case PuzzleFormat.Truth when TruthCode.TryParse(code, out var value):
                 return new CodeSummary(TruthCode.Summary(value), null);
+            case PuzzleFormat.Decoder:
+                return new CodeSummary(DecoderCode.DisplayText(trialId, code), null);
             default:
                 return new CodeSummary(code, null);
         }

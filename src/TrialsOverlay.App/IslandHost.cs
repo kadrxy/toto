@@ -9,7 +9,7 @@ namespace TrialsOverlay.App;
 /// feeds it <see cref="IslandView.For"/> from the tick's facts and the window's read-only <see cref="CodeSnapshot"/>, places it on
 /// the game's monitor, and shows it only while the game is in front (<c>--preview</c>: also without the game). It never takes
 /// focus. The game is in front only while a game window is and the log's scene is not closed (<see cref="IslandPresence"/> asks
-/// <see cref="OverlayVisibility.ShouldShow"/>); Ctrl+Shift+H and quick entry's F1 are held only then, a press that arrives after the game
+/// <see cref="OverlayVisibility.ShouldShow"/>); Ctrl+Shift+H, F2 (the info row) and quick entry's F1 are held only then, a press that arrives after the game
 /// left the front is dropped, and every key is released when the island hides, the setting turns off, the gate closes or the app ends.
 /// </summary>
 internal sealed class IslandHost : IDisposable
@@ -19,6 +19,7 @@ internal sealed class IslandHost : IDisposable
     readonly Func<bool> gateOpen;
     readonly bool preview;
     readonly Func<ScreenRect> windowMonitorPx;
+    readonly Func<bool, string?> saveInfo;
     readonly IslandTimers timers = new();
 
     OverlayWindow? window;
@@ -27,11 +28,19 @@ internal sealed class IslandHost : IDisposable
     readonly RedrawGate redraw;
     bool enabled;
     bool disposed;
+    // The info row's setting (F2); it follows the setting file at start and whatever F2 made of it since.
+    bool info;
+    // The pill's design (Ayarlar > Tasarım).
+    IslandDesign design;
     // The newest tick, kept for an immediate redraw (a snapshot change, a save, the hide key).
     (TrialState State, NetworkInfo Network, LastTrial? Last, DateTime Now, bool ShowsStart, GameScene Scene)? tick;
 
-    public IslandHost(LiveView live, AnswerStore store, Func<bool> gateOpen, bool preview, Func<ScreenRect> windowMonitorPx)
+    public IslandHost(LiveView live, AnswerStore store, Func<bool> gateOpen, bool preview, Func<ScreenRect> windowMonitorPx,
+        bool info = false, Func<bool, string?>? saveInfo = null, IslandDesign design = IslandDesign.Classic)
     {
+        this.design = design;
+        this.info = info;
+        this.saveInfo = saveInfo ?? (_ => null);
         this.live = live;
         this.store = store;
         this.gateOpen = gateOpen;
@@ -62,10 +71,15 @@ internal sealed class IslandHost : IDisposable
         try
         {
             window = new OverlayWindow();
+            window.Island.Design = design;
             hotkeys = new HotkeyManager(window.EnsureHwnd(), OnKey);
             var quick = new QuickEntry(hotkeys, live);
             quick.Changed += Redraw;
-            presence = new IslandPresence(hotkeys, quick, preview);
+            presence = new IslandPresence(hotkeys, quick, preview, info, on =>
+            {
+                info = on;
+                return saveInfo(on);
+            });
         }
         catch (InvalidOperationException)
         {
@@ -74,6 +88,14 @@ internal sealed class IslandHost : IDisposable
             enabled = false;
             return;
         }
+        redraw.Draw();
+    }
+
+    /// <summary>The design pick: the pill draws the current model again at once.</summary>
+    public void SetDesign(IslandDesign value)
+    {
+        design = value;
+        if (window is not null) window.Island.Design = value;
         redraw.Draw();
     }
 
@@ -119,6 +141,7 @@ internal sealed class IslandHost : IDisposable
         if (tick is not { } t) return;
         if (!enabled || window is null || hotkeys is null || presence is null || !gateOpen())
         {
+            if (presence is not null) presence.Drawn = null;
             Release();
             window?.HideOverlay();
             return;
@@ -129,7 +152,8 @@ internal sealed class IslandHost : IDisposable
 
         // The presence decided the keys first: quick entry's mode (or the F1 keycap) is part of the model. A mode needs a code on
         // screen, so a null model never hides a mode that should stay. A hidden island builds no model: its fold clock waits.
-        var model = IslandModels.Drawn(shown, live, store, timers, presence.Quick, t.State, t.Network, t.Last, t.Now, t.ShowsStart);
+        var model = IslandModels.Drawn(shown, live, store, timers, presence.Quick, t.State, t.Network, t.Last, t.Now, t.ShowsStart, presence.Info);
+        presence.Drawn = model?.Kind;
         if (model is null)
         {
             window.HideOverlay();

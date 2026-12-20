@@ -10,8 +10,10 @@ public enum DecoderPad { Vault, Row }
 public sealed record DecoderBoxSpec(string? Place, string? Symbol, IReadOnlyList<string> Choices);
 
 /// <summary>
-/// A Decoder trial: its boxes, the fewest parts a code holds (also the fewest boxes an entry shows), the canonical part
-/// order, the box the entry starts in and how the pad behaves.
+/// A Decoder trial: its boxes (<see cref="Stations"/>, in the order every screen shows them), the fewest parts a code holds
+/// (also the fewest boxes an entry shows), the canonical part order (<see cref="Order"/>: only the stored code text, the server's
+/// and the archive's code, uses it; screens use <see cref="DecoderCode.DisplayParts"/>), the box the entry starts in and how the
+/// pad behaves.
 /// </summary>
 public sealed record DecoderTrial(string TrialId, IReadOnlyList<DecoderBoxSpec> Stations, int MinParts, IReadOnlyList<string> Order,
     int StartBox, bool DimsUsedDigits, DecoderPad Pad, bool PicksInRow);
@@ -45,7 +47,7 @@ public static class DecoderCode
                 new DecoderBoxSpec("TrainDepot", null, Picks) },
             3, new[] { Triangle, Skull, Spiral, Sun, Star }, 0, true, DecoderPad.Vault, false),
         new("CHJ_MT02",
-            new[] { Fixed(Skull), Fixed(Spiral), Fixed(Triangle), Fixed(Star), Fixed(Sun) },
+            new[] { Fixed(Spiral), Fixed(Skull), Fixed(Triangle), Fixed(Sun), Fixed(Star) },
             5, new[] { Skull, Spiral, Triangle, Star, Sun }, 2, true, DecoderPad.Row, false),
         new("MH_Trial",
             new[] { Fixed(Eye), Pick(), Pick(), Pick() },
@@ -111,6 +113,31 @@ public static class DecoderCode
         }
         value = new DecoderValue(parts.OrderBy(p => IndexOf(trial, p.Symbol)).ToArray());
         return true;
+    }
+
+    /// <summary>
+    /// The parts in the order the screens show them: the order of the trial's stations (a part of a symbol no station fixes
+    /// goes where the first pick station is), the canonical order breaking ties. The stored code text keeps its canonical order
+    /// (<see cref="Format"/>); everything that draws a code uses this.
+    /// </summary>
+    public static IReadOnlyList<DecoderPart> DisplayParts(DecoderTrial trial, IEnumerable<DecoderPart> parts) =>
+        parts.OrderBy(p => StationOf(trial, p.Symbol)).ThenBy(p => IndexOf(trial, p.Symbol)).ToArray();
+
+    /// <summary>The code as the screens write it: its parts in display order joined by <c> · </c>; the text as given when it does not parse.</summary>
+    public static string DisplayText(string trialId, string code) =>
+        For(trialId) is { } trial && TryParse(trialId, code, out var value)
+            ? string.Join(Joiner, DisplayParts(trial, value.Parts).Select(p => p.Symbol + " " + p.Digits))
+            : code;
+
+    static int StationOf(DecoderTrial trial, string symbol)
+    {
+        var pick = trial.Stations.Count;
+        for (var i = 0; i < trial.Stations.Count; i++)
+        {
+            if (trial.Stations[i].Symbol == symbol) return i;
+            if (trial.Stations[i].Symbol is null && pick == trial.Stations.Count) pick = i;
+        }
+        return pick;
     }
 
     public static string Format(DecoderTrial trial, IEnumerable<DecoderPart> parts) =>

@@ -21,10 +21,15 @@ public static partial class LogParser
             var m = StageReadyRegex().Match(line);
             if (m.Success) return new StageReadyEvent(ParseTimestamp(line), m.Groups["t"].Value, SeedOf(m), PlayersOf(m));
         }
+        if (line.Contains("Server GamePhase changed to ", StringComparison.Ordinal))
+        {
+            var note = ServerNoteRegex().Match(line);
+            if (note.Success) return new ServerPhaseNoteEvent(ParseTimestamp(line), note.Groups["p"].Value);
+        }
         if (line.Contains("GamePhase changed to ", StringComparison.Ordinal))
         {
             var m = PhaseRegex().Match(line);
-            if (m.Success) return new PhaseChangedEvent(ParseTimestamp(line), m.Groups["p"].Value);
+            if (m.Success) return new PhaseChangedEvent(ParseTimestamp(line), m.Groups["p"].Value, m.Groups["f"].Success ? m.Groups["f"].Value : null);
         }
         if (line.Contains("Variator Active: ", StringComparison.Ordinal))
         {
@@ -57,6 +62,7 @@ public static partial class LogParser
                 return new QosPingEvent(ParseTimestamp(line), ping.Groups["id"].Value.ToLowerInvariant(),
                     ping.Groups["res"].Value == "Success" ? int.Parse(ping.Groups["ms"].Value, CultureInfo.InvariantCulture) : null);
         }
+        if (line.Contains("Scoring: ", StringComparison.Ordinal) && ParseScoring(line) is { } scoring) return scoring;
         if (line.Contains("Player Init Replicated", StringComparison.Ordinal))
         {
             // Only the local player's own line (spec D), never another player's: "[local]" right after the category and
@@ -71,6 +77,24 @@ public static partial class LogParser
             }
         }
 
+        return null;
+    }
+
+    // The end-of-trial scoring block (after StageEnding): a start line, a line per player (profile id, grade id and value) and under
+    // it a line per scored item (Hunt also has a "Round n" line per round, which is no event). Only what the result needs is read.
+    static LogEvent? ParseScoring(string line)
+    {
+        var start = ScoringStartRegex().Match(line);
+        if (start.Success) return new ScoringStartEvent(ParseTimestamp(line), start.Groups["t"].Value, start.Groups["m"].Value);
+        var player = ScoringPlayerRegex().Match(line);
+        if (player.Success)
+        {
+            if (!double.TryParse(player.Groups["v"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) return null;
+            return new ScoringPlayerEvent(ParseTimestamp(line), player.Groups["id"].Value.ToLowerInvariant(), player.Groups["g"].Value, value);
+        }
+        var item = ScoringItemRegex().Match(line);
+        if (item.Success && int.TryParse(item.Groups["s"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var score))
+            return new ScoringItemEvent(ParseTimestamp(line), item.Groups["k"].Value, score);
         return null;
     }
 
@@ -105,7 +129,11 @@ public static partial class LogParser
     [GeneratedRegex(@"StageReady\. Trial ID: (?<t>[^,]+)(?:,.*?Seed: (?<s>[^,\s]*))?(?:.*?, ENbPlayer: (?<n>[0-9]{1,2}))?")]
     private static partial Regex StageReadyRegex();
 
-    [GeneratedRegex(@"GamePhase changed to (?<p>\w+)")]
+    [GeneratedRegex(@"Server GamePhase changed to (?<p>\w+) but forcing populating state")]
+    private static partial Regex ServerNoteRegex();
+
+    // "Server GamePhase changed to X but forcing populating state." is the server's note, not this client's phase change.
+    [GeneratedRegex(@"(?<!Server )GamePhase changed to (?<p>\w+)(?: from (?<f>\w+))?")]
     private static partial Regex PhaseRegex();
 
     [GeneratedRegex(@"Current: (?<id>[A-Za-z0-9-]+)\s*$")]
@@ -116,6 +144,15 @@ public static partial class LogParser
 
     [GeneratedRegex(@"Variator Active: (?<n>\S+)")]
     private static partial Regex VariatorRegex();
+
+    [GeneratedRegex(@"RB:\s+Scoring: End of trial (?<p>\S+) (?<t>\S+), mode (?<m>\S+)")]
+    private static partial Regex ScoringStartRegex();
+
+    [GeneratedRegex(@"RB:\s+Scoring:\s+Player (?<name>.+), profile (?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}), Team[0-9]+, grade (?<g>\w+) \((?<v>-?[0-9]+(?:\.[0-9]+)?)\)\s*\z")]
+    private static partial Regex ScoringPlayerRegex();
+
+    [GeneratedRegex(@"RB:\s+Scoring:\s+(?<k>\w+) "".*"" x[0-9]+, score (?<s>-?[0-9]+) \[")]
+    private static partial Regex ScoringItemRegex();
 
     // "RB:  [local] Player Init Replicated. Player Id = <name> [<tag>] [<profile id>],  Player Slot = <n>, IsLocallyControlled = Yes".
     // The name is everything before the last " [tag] [id]" (names may hold brackets).

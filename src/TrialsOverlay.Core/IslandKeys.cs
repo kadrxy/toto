@@ -1,7 +1,7 @@
 namespace TrialsOverlay.Core;
 
 /// <summary>
-/// The island's system-wide hotkeys: ids and keys. Ctrl+Shift+H hides the island, F1 opens quick entry, and while the mode is open
+/// The island's system-wide hotkeys: ids and keys. Ctrl+Shift+H hides the island, F2 toggles its info row, F1 opens quick entry, and while the mode is open
 /// the format's keys are registered under <c>0x100 + virtual key</c>. Every quick key is plain (no modifier but no-repeat).
 /// </summary>
 public static class IslandKeys
@@ -19,7 +19,14 @@ public static class IslandKeys
     public const uint OpenKey = 0x70;
     public const string OpenKeyName = "F1";
 
-    public const uint Back = 0x08, Enter = 0x0D, Escape = 0x1B, Space = 0x20;
+    /// <summary>F2 shows and hides the island's info row (the trial's map, difficulty and modifiers); held exactly while <see cref="HideId"/> is.</summary>
+    public const int InfoId = 3;
+    public const uint InfoKey = 0x71;
+
+    /// <summary>Whether F2 has a row to show or hide: only while the island draws a card that carries one (not with no model, not Entry or RefEntry).</summary>
+    public static bool InfoRowVisible(IslandKind? drawn) => drawn is not null and not (IslandKind.Entry or IslandKind.RefEntry);
+
+    public const uint Back = 0x08, Tab = 0x09, Enter = 0x0D, Escape = 0x1B, Space = 0x20;
 
     const int ModeIdBase = 0x100;
 
@@ -31,7 +38,7 @@ public static class IslandKeys
 
     /// <summary>
     /// The keys quick entry takes while it is open, each followed by Back, Enter and Esc: the format's own keys (a Murder or fixed-symbol Decoder
-    /// code takes digits; Broadcast the letters A-O and the digits 1-5; free text letters, digits and Space) or, for a REF number, digits.
+    /// code takes digits, a Decoder also Tab; Broadcast the letters A-O and the digits 1-5; free text letters, digits and Space) or, for a REF number, digits.
     /// A trial that needs clicks to finish a code (Beguile, Win the Truth, the no-code panel, a Decoder with a symbol pick) has none.
     /// </summary>
     public static IReadOnlyList<uint> ModeKeys(QuickKind kind, string trialId)
@@ -42,8 +49,13 @@ public static class IslandKeys
         else
             switch (PuzzleCatalog.For(trialId))
             {
-                case PuzzleFormat.Murder or PuzzleFormat.Decoder:
+                case PuzzleFormat.Murder:
                     AddDigits(keys);
+                    break;
+                case PuzzleFormat.Decoder:
+                    // Tab moves to the next box (the entry's own cursor move).
+                    AddDigits(keys);
+                    keys.Add(Tab);
                     break;
                 case PuzzleFormat.Broadcast:
                     AddRange(keys, 0x41, 15);

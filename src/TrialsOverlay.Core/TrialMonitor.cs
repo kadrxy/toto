@@ -4,6 +4,7 @@ namespace TrialsOverlay.Core;
 public sealed class TrialMonitor
 {
     readonly LogTailer tailer;
+    readonly ScoringTally scoring = new();
 
     public TrialMonitor(LogTailer tailer) => this.tailer = tailer;
 
@@ -48,6 +49,7 @@ public sealed class TrialMonitor
             State = TrialState.Inactive;
             Network = NetworkInfo.Unknown;
             Scene = GameScene.Starting;
+            scoring.Clear();
         }
         foreach (var line in result.Lines)
             if (LogParser.Parse(line) is { } e)
@@ -55,6 +57,9 @@ public sealed class TrialMonitor
                 if (e is LocalPlayerEvent { Player: var player } && player != LocalPlayer) LocalPlayer = player;
                 LastTrial = LastTrialRules.Capture(LastTrial, State, e, Network);
                 State = State.Apply(e);
+                if (e is ScoringStartEvent started) { if (State.Active && string.Equals(State.TrialId, started.TrialId, StringComparison.OrdinalIgnoreCase)) scoring.Start(started); else scoring.Clear(); }
+                else if (e is MapLoadEvent or GameExitEvent or StageInfoEvent) scoring.Clear();
+                else if (scoring.Add(e)) State = State.WithResult(scoring.For(LocalPlayer?.ProfileId));
                 Network = Network.Apply(e);
                 Scene = Scene.Apply(e);
             }

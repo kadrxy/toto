@@ -27,11 +27,25 @@ public sealed class LastTrialTests : TempLogTestBase
     [Fact] public void EndPhase_FreezesAtEndPhaseTime()
     {
         var (last, _, _) = Feed(Info(), new PhaseChangedEvent(T1, "StageStarted"), new PhaseChangedEvent(T2, "StageEnding"),
-            new MapLoadEvent(T3, MapKind.Lobby));
+            new PhaseChangedEvent(T2.AddSeconds(9), "StageSuccess"), new MapLoadEvent(T3, MapKind.Lobby));
         Assert.NotNull(last);
         Assert.Equal(("RES_MT01", "296296"), (last!.State.TrialId, last.State.Seed));
         Assert.Equal(T1, last.State.StartedAt);
-        Assert.Equal(T2, last.State.EndedAt);
+        Assert.Equal(T2.AddSeconds(9), last.State.EndedAt);   // the first phase after StageEnding, not StageEnding itself
+    }
+
+    [Theory] [InlineData("StageSuccess", TrialOutcome.Success)] [InlineData("StageFail", TrialOutcome.Fail)] [InlineData("ReturnToLobby", TrialOutcome.None)]
+    public void EndPhase_KeepsTheOutcomeInTheCapturedLastTrial(string phase, TrialOutcome outcome)
+    {
+        var (last, _, _) = Feed(Info(), new PhaseChangedEvent(T1, "StageStarted"), new PhaseChangedEvent(T2, "StageEnding"),
+            new PhaseChangedEvent(T2.AddSeconds(9), phase), new MapLoadEvent(T3, MapKind.Lobby));
+        Assert.Equal(outcome, last!.State.Outcome);
+    }
+
+    [Fact] public void LeftMidRun_HasNoOutcome()
+    {
+        var (last, _, _) = Feed(Info(), new PhaseChangedEvent(T1, "StageStarted"), new MapLoadEvent(T3, MapKind.Lobby));
+        Assert.Equal(TrialOutcome.None, last!.State.Outcome);
     }
 
     [Fact] public void LeftMidRun_FreezesAtLeavingEvent()
@@ -202,6 +216,7 @@ public sealed class LastTrialTests : TempLogTestBase
     const string StageInfoLine = "[2026.12.04-13.07.45:001][374]RB:  GameStageInfo changed. Program ID: programCHAIN, Trial ID: PSB_MT02, Program difficulty: Hard, Stage: PoliceStationBasement, Mission: PSB_MT02, Seed: 685685, EffectiveNumberOfPlayers: 4\r\n";
     const string StartedLine = "[2026.12.04-13.10.17:610][336]RB:  GamePhase changed to StageStarted from StageReady.\r\n";
     const string EndingLine = "[2026.12.04-13.18.13:000][336]RB:  GamePhase changed to StageEnding from StageStarted.\r\n";
+    const string SuccessLine = "[2026.12.04-13.18.22:000][336]RB:  GamePhase changed to StageSuccess from StageEnding.\r\n";
     const string LobbyLine = "[2026.12.04-13.18.42:000][1]LogLoad: LoadMap: 203.0.113.10:7781/Game/Maps/Lobby/Lobby_Persistent?Source=x\r\n";
 
     [Fact] public void Monitor_LastTrial_SurvivesRotation()
@@ -211,12 +226,12 @@ public sealed class LastTrialTests : TempLogTestBase
         Assert.True(m.Poll());
         Assert.Null(m.LastTrial);
 
-        Append(EndingLine + LobbyLine);
+        Append(EndingLine + SuccessLine + LobbyLine);
         Assert.True(m.Poll());
         var last = m.LastTrial;
         Assert.NotNull(last);
         Assert.Equal(("PSB_MT02", "685685"), (last!.State.TrialId, last.State.Seed));
-        Assert.Equal(new DateTime(2026, 12, 4, 13, 18, 13), last.State.EndedAt);
+        Assert.Equal(new DateTime(2026, 12, 4, 13, 18, 22), last.State.EndedAt);
         Assert.False(m.State.Active);
         Assert.Equal(GameScene.Lobby, m.Scene);
 
@@ -257,8 +272,12 @@ public sealed class LastTrialTests : TempLogTestBase
 
     [Fact] public void Rotation_EndsAtEndPhaseElseStart()
     {
-        var (_, ended, network) = Feed(Info(), new PhaseChangedEvent(T1, "StageStarted"), new PhaseChangedEvent(T2, "StageEnding"));
-        Assert.Equal(T2, LastTrialRules.CaptureAtRotation(null, ended, network)!.State.EndedAt);
+        var (_, ended, network) = Feed(Info(), new PhaseChangedEvent(T1, "StageStarted"), new PhaseChangedEvent(T2, "StageEnding"),
+            new PhaseChangedEvent(T2.AddSeconds(9), "StageSuccess"));
+        Assert.Equal(T2.AddSeconds(9), LastTrialRules.CaptureAtRotation(null, ended, network)!.State.EndedAt);
+        // StageEnding alone is no end: a run cut off right after it ends like a running one.
+        var (_, ending, _) = Feed(Info(), new PhaseChangedEvent(T1, "StageStarted"), new PhaseChangedEvent(T2, "StageEnding"));
+        Assert.Equal(T1, LastTrialRules.CaptureAtRotation(null, ending, network)!.State.EndedAt);
         var (_, running, _) = Feed(Info(), new PhaseChangedEvent(T1, "StageStarted"));
         Assert.Equal(T1, LastTrialRules.CaptureAtRotation(null, running, network)!.State.EndedAt);
         var (_, loading, _) = Feed(Info());

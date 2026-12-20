@@ -24,6 +24,17 @@ public static class IslandFit
         return clipped.Width > 0 && clipped.Height > 0 ? clipped : monitorPx;
     }
 
+    /// <summary>
+    /// The window's width or height (DIPs) for a pill extent of <paramref name="extentDip"/>: whole device pixels with at least one to spare.
+    /// The window lays the pill out in exactly its client size; in a window of exactly the extent the title's column gets its width rounded
+    /// down to a device pixel and the title ends in an ellipsis with room to spare (RenderPreview <c>ISLAND-CHECK window-control</c> shows it).
+    /// </summary>
+    public static double WindowSize(double extentDip, double scale)
+    {
+        if (!(scale > 0)) scale = 1;
+        return (Math.Ceiling(extentDip * scale - 1e-9) + 1) / scale;
+    }
+
     /// <summary>The pill's left and top in DIPs (pixels divided by <paramref name="scale"/>): centred on the area, <see cref="Top"/> below its top.</summary>
     public static (double Left, double Top) Place(ScreenRect areaPx, double scale, double widthDip)
     {

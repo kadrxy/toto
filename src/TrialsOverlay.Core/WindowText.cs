@@ -174,9 +174,31 @@ public static class WindowText
     public static string CandidatesMore => Strings.Current.Get(nameof(CandidatesMore));
     public static string NoSeed => Strings.Current.Get(nameof(NoSeed));
     public static string IslandSetting => Strings.Current.Get(nameof(IslandSetting));
+    public static string IslandDesignClassic => Strings.Current.Get(nameof(IslandDesignClassic));
+    public static string IslandDesignStrip => Strings.Current.Get(nameof(IslandDesignStrip));
+    public static string IslandDesignDossier => Strings.Current.Get(nameof(IslandDesignDossier));
+    public static string IslandDesignCapsule => Strings.Current.Get(nameof(IslandDesignCapsule));
+
+    /// <summary>The name of one floating-island design (the picker's card).</summary>
+    public static string IslandDesignName(IslandDesign design) => design switch
+    {
+        IslandDesign.Strip => IslandDesignStrip,
+        IslandDesign.Dossier => IslandDesignDossier,
+        IslandDesign.Capsule => IslandDesignCapsule,
+        _ => IslandDesignClassic,
+    };
+
     public static string IslandHint => Strings.Current.Get(nameof(IslandHint));
     public static string IslandSaved => Strings.Current.Get(nameof(IslandSaved));
     public static string IslandSavedChip => Strings.Current.Get(nameof(IslandSavedChip));
+    public static string IslandSheetGrade => Strings.Current.Get(nameof(IslandSheetGrade));
+    public static string IslandSheetTime => Strings.Current.Get(nameof(IslandSheetTime));
+    public static string IslandSheetScore => Strings.Current.Get(nameof(IslandSheetScore));
+    public static string IslandSheetCode => Strings.Current.Get(nameof(IslandSheetCode));
+    public static string IslandSheetCandidates => Strings.Current.Get(nameof(IslandSheetCandidates));
+    public static string IslandSheetDone => Strings.Current.Get(nameof(IslandSheetDone));
+    public static string IslandSheetFailed => Strings.Current.Get(nameof(IslandSheetFailed));
+    public static string IslandSheetLast => Strings.Current.Get(nameof(IslandSheetLast));
     public static string QuickKeysTaken => Strings.Current.Get(nameof(QuickKeysTaken));
     public static string RefPrompt => Strings.Current.Get(nameof(RefPrompt));
     public static string RefPlaceholder => Strings.Current.Get(nameof(RefPlaceholder));

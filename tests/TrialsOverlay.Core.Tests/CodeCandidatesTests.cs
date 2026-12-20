@@ -134,9 +134,9 @@ public class CodeCandidatesTests
             E("CHJ_MT02", "2002", "Skull 235 · Spiral 111 · Triangle 222 · Star 333 · Sun 444"),
             E("CHJ_MT02", "3003", "Skull 215 · Spiral 999 · Triangle 222 · Star 333 · Sun 444"));
         Assert.Equal(3, CodeCandidates.Match("CHJ_MT02", null, table)!.Count);
-        Assert.Equal(new[] { 1001, 2002, 3003 }, CodeCandidates.Match("CHJ_MT02", "Skull 2_5 · Spiral ___ · Triangle ___ · Star ___ · Sun ___", table)!
+        Assert.Equal(new[] { 1001, 2002, 3003 }, CodeCandidates.Match("CHJ_MT02", "Spiral ___ · Skull 2_5 · Triangle ___ · Sun ___ · Star ___", table)!
             .Candidates.Select(e => int.Parse(e.Seeds[0])).ToArray());
-        Assert.Equal(new[] { 1001, 2002 }, CodeCandidates.Match("CHJ_MT02", "Skull 2_5 · Spiral 11_ · Triangle ___ · Star ___ · Sun ___", table)!
+        Assert.Equal(new[] { 1001, 2002 }, CodeCandidates.Match("CHJ_MT02", "Spiral 11_ · Skull 2_5 · Triangle ___ · Sun ___ · Star ___", table)!
             .Candidates.Select(e => int.Parse(e.Seeds[0])).ToArray());
     }
 
@@ -197,8 +197,9 @@ public class CodeCandidatesTests
     [Fact]
     public void DecoderBoxes_FixedSymbols_EveryPartHasItsBox()
     {
-        Assert.Equal(new int?[] { 0, 1, 2, 3, 4 },
-            CodeCandidates.DecoderBoxes("CHJ_MT02", "Skull 736 · Spiral 48_ · Triangle ___ · Star ___ · Sun ___",
+        // The draft's boxes are in station order (Spiral, Skull, Triangle, Sun, Star), the code's parts in stored order.
+        Assert.Equal(new int?[] { 1, 0, 2, 4, 3 },
+            CodeCandidates.DecoderBoxes("CHJ_MT02", "Spiral 48_ · Skull 736 · Triangle ___ · Sun ___ · Star ___",
                 "Skull 736 · Spiral 486 · Triangle 139 · Star 861 · Sun 470"));
     }
 

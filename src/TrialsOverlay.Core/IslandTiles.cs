@@ -22,8 +22,8 @@ public static class IslandTiles
                 }, null, null);
             case PuzzleFormat.Broadcast when BroadcastCode.TryParse(code, out var pairs):
                 return new IslandCode(BroadcastCode.Format(pairs).Split(' ').Select(t => new IslandTile(t, null)).ToArray(), null, null);
-            case PuzzleFormat.Decoder when DecoderCode.TryParse(trialId, code, out var value):
-                return new IslandCode(value.Parts.Select(p => new IslandTile(p.Digits, WindowText.DecoderSymbol(p.Symbol))).ToArray(), null, null);
+            case PuzzleFormat.Decoder when DecoderCode.For(trialId) is { } shown && DecoderCode.TryParse(trialId, code, out var value):
+                return new IslandCode(DecoderCode.DisplayParts(shown, value.Parts).Select(p => new IslandTile(p.Digits, WindowText.DecoderSymbol(p.Symbol))).ToArray(), null, null);
             default:
                 return From(CodeSummary.For(trialId, code));
         }

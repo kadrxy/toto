@@ -128,7 +128,7 @@ public partial class Design7Layout : UserControl, ILiveLayout
         var dotWithRegion = card.Ping is not null && Strings.Current.RightToLeft;
         RegionText.Text = dotWithRegion ? card.Region + " · " : card.Region;
         PingText.Text = card.Ping is { } ping ? (dotWithRegion ? ping : " · " + ping) : "";
-        TimeText.Text = card.Elapsed;
+        TimeText.Text = card.TimeText ?? OverlayText.NoTime;
     }
 
     /// <summary>

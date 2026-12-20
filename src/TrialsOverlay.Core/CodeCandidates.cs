@@ -101,12 +101,12 @@ public static class CodeCandidates
     }
 
     /// <summary>
-    /// The code as the candidate card writes it: Broadcast and Murder as stored, Decoder its digits in canonical order
-    /// joined by single spaces, Beguile as stored. The code as given when it does not parse.
+    /// The code as the candidate card writes it: Broadcast and Murder as stored, Decoder its digits in display order
+    /// (<see cref="DecoderCode.DisplayParts"/>) joined by single spaces, Beguile as stored. The code as given when it does not parse.
     /// </summary>
     public static string Short(string trialId, string code) =>
-        PuzzleCatalog.For(trialId) == PuzzleFormat.Decoder && DecoderCode.TryParse(trialId, code, out var value)
-            ? string.Join(' ', value.Parts.Select(p => p.Digits))
+        PuzzleCatalog.For(trialId) == PuzzleFormat.Decoder && DecoderCode.For(trialId) is { } trial && DecoderCode.TryParse(trialId, code, out var value)
+            ? string.Join(' ', DecoderCode.DisplayParts(trial, value.Parts).Select(p => p.Digits))
             : code;
 
     /// <summary>

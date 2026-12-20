@@ -127,6 +127,15 @@ public partial class App : Application
             _settings = _settings with { Design = d };
             return SaveSettings();
         });
+        window.Shell.Settings.BindIslandDesign(_settings.IslandDesign, d =>
+        {
+            // The overlay's pill redraws at once; the pick is saved like every other (--preview writes nothing).
+            _island?.SetDesign(d);
+            var (next, error) = IslandDesignPick.Apply(_settings, d, preview, DataFolder.SaveSettings);
+            _settings = next;
+            if (error is null) window.Shell.Settings.ClearSaveErrors();
+            return error;
+        });
         var language = _settings.Language ?? Locales.ForUiCulture(CultureInfo.CurrentUICulture.Name);
         window.Shell.Settings.BindGeneral(language, _settings.Cursor, _settings.Island,
             id =>
@@ -156,7 +165,12 @@ public partial class App : Application
         {
             var bounds = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle).Bounds;
             return new ScreenRect(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
-        });
+        }, _settings.IslandInfo, on =>
+        {
+            // F2 toggled the info row: one settings object, saved like every other pick.
+            _settings = _settings with { IslandInfo = on };
+            return SaveSettings();
+        }, _settings.IslandDesign);
 
         if (preview)
         {

@@ -31,7 +31,8 @@ public class QuickEntryTests
     {
         var digits = Keys(0x30, 10).Concat(Keys(0x60, 10)).ToArray();
         Assert.Equal(digits.Concat(Common), IslandKeys.ModeKeys(QuickKind.Code, "RES_MT01"));
-        Assert.Equal(digits.Concat(Common), IslandKeys.ModeKeys(QuickKind.Code, "CHJ_MT02"));
+        // A Decoder also takes Tab: it moves to the next box (R2b). No other format does.
+        Assert.Equal(digits.Append(0x09u).Concat(Common), IslandKeys.ModeKeys(QuickKind.Code, "CHJ_MT02"));
         // A Decoder trial that needs a symbol pick to finish a code needs clicks (R2): no quick keys.
         Assert.Empty(IslandKeys.ModeKeys(QuickKind.Code, "MHS_MT01"));
         Assert.Empty(IslandKeys.ModeKeys(QuickKind.Code, "MH_Trial"));
@@ -43,10 +44,23 @@ public class QuickEntryTests
     }
 
     [Fact]
+    public void ModeKeys_OnlyADecoderTakesTab()
+    {
+        Assert.Equal(0x09u, IslandKeys.Tab);
+        foreach (var trial in new[] { "RES_MT01", "TSR_MT01", "PF_Trial" })
+            Assert.DoesNotContain(IslandKeys.Tab, IslandKeys.ModeKeys(QuickKind.Code, trial));
+        Assert.DoesNotContain(IslandKeys.Tab, IslandKeys.ModeKeys(QuickKind.Ref, "CHJ_MT02"));
+        Assert.Contains(IslandKeys.Tab, IslandKeys.ModeKeys(QuickKind.Code, "CHJ_MT02"));
+        Assert.Equal(0x109, IslandKeys.IdOf(IslandKeys.Tab));
+    }
+
+    [Fact]
     public void Ids_RoundTrip_AndNeverCollide()
     {
         Assert.Equal((0x130, (uint?)0x30u, (uint?)null), (IslandKeys.IdOf(0x30), IslandKeys.KeyOf(0x130), IslandKeys.KeyOf(IslandKeys.OpenId)));
         Assert.Equal((0x70u, "F1", 2, 1), (IslandKeys.OpenKey, IslandKeys.OpenKeyName, IslandKeys.OpenId, IslandKeys.HideId));
+        Assert.Equal((0x71u, 3), (IslandKeys.InfoKey, IslandKeys.InfoId));
+        Assert.NotEqual(IslandKeys.InfoKey, IslandKeys.OpenKey);
         foreach (var (kind, trial) in new[] { (QuickKind.Code, "RES_MT01"), (QuickKind.Code, "TSR_MT01"), (QuickKind.Code, "PF_Trial"), (QuickKind.Ref, "RES_MT01") })
             foreach (var vk in IslandKeys.ModeKeys(kind, trial))
             {
@@ -164,8 +178,8 @@ public class QuickEntryTests
     public void QuickPath_ReadsNoKeyboardState()
     {
         var app = Path.Combine(SafetyGuardTests.RepoRoot(), "src", "TrialsOverlay.App");
-        foreach (var file in new[] { "CodeSection.cs", "RefEntry.cs", "QuickEntry.cs", "IslandHost.cs", "FreeTextInput.xaml.cs", "IslandPill.cs",
-            "MurderInput.xaml.cs", "BroadcastInput.xaml.cs", "DecoderInput.cs", "IslandModels.cs", "RedrawGate.cs", "HotkeyManager.cs" })
+        foreach (var file in new[] { "CodeSection.cs", "RefEntry.cs", "QuickEntry.cs", "IslandHost.cs", "FreeTextInput.xaml.cs", "IslandPill.cs", "IslandSkins.cs", "StripSkin.cs", "SymbolCell.cs",
+            "MurderInput.xaml.cs", "BroadcastInput.xaml.cs", "DecoderInput.cs", "IslandModels.cs", "IslandPresence.cs", "RedrawGate.cs", "HotkeyManager.cs" })
         {
             var text = File.ReadAllText(Path.Combine(app, file));
             Assert.DoesNotContain("Keyboard.Modifiers", text);

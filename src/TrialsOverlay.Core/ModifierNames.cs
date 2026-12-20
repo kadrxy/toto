@@ -5,7 +5,7 @@ namespace TrialsOverlay.Core;
 /// <summary>Turns internal modifier ids into the upper-case labels shown on the trial card.</summary>
 public static class ModifierNames
 {
-    static readonly HashSet<string> HiddenIds = new(StringComparer.Ordinal)
+    static readonly HashSet<string> HiddenIds = new(StringComparer.OrdinalIgnoreCase)
     {
         "Escalation", "ExtractEscapePlan", "None", "HudImmersion_Escalation", "Invasion_Global", "RebirthVariator", "RebirthMysteryVariator",
     };
@@ -21,8 +21,8 @@ public static class ModifierNames
     static readonly Regex Spaces = new(" {2,}", RegexOptions.CultureInvariant);
 
     public static bool IsHidden(string id) =>
-        HiddenIds.Contains(id) || id.StartsWith(HiddenPrefix, StringComparison.Ordinal)
-        || id.StartsWith(BundlePrefix, StringComparison.Ordinal);
+        HiddenIds.Contains(id) || id.StartsWith(HiddenPrefix, StringComparison.OrdinalIgnoreCase)
+        || id.StartsWith(BundlePrefix, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The modifier's game term in the active language, upper-cased with its culture; else <see cref="Display"/>.</summary>
     public static string Text(string id)

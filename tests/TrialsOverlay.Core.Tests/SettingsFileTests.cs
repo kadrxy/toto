@@ -104,4 +104,56 @@ public class SettingsFileTests
         var s = SettingsFile.Parse(U(json));
         Assert.Equal((false, DesignId.Design6), (s.Island, s.Design));
     }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void Settings_IslandInfo_RoundTrip(bool on) =>
+        Assert.Equal(on, SettingsFile.Parse(SettingsFile.Serialize(AppSettings.Default with { IslandInfo = on })).IslandInfo);
+
+    [Fact]
+    public void Settings_IslandInfo_DefaultOff_AndWritten()
+    {
+        Assert.False(AppSettings.Default.IslandInfo);
+        Assert.Contains("\"islandInfo\": true", Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default with { IslandInfo = true })));
+    }
+
+    [Theory]
+    [InlineData("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6}")]
+    [InlineData("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6,\"islandInfo\":\"true\"}")]
+    [InlineData("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6,\"islandInfo\":1}")]
+    [InlineData("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6,\"islandInfo\":null}")]
+    public void Settings_IslandInfo_MissingOrInvalid_IsOff_AndKeepsTheRest(string json)
+    {
+        var s = SettingsFile.Parse(U(json));
+        Assert.Equal((false, DesignId.Design6), (s.IslandInfo, s.Design));
+    }
+
+    [Fact]
+    public void Settings_IslandInfo_IsIndependentOfIsland()
+    {
+        var s = SettingsFile.Parse(SettingsFile.Serialize(AppSettings.Default with { Island = true, IslandInfo = false }));
+        Assert.Equal((true, false), (s.Island, s.IslandInfo));
+    }
+
+    // ---- the island's design ----
+
+    [Fact] public void IslandDesign_MissingIsClassic() =>
+        Assert.Equal(IslandDesign.Classic, SettingsFile.Parse(U("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6}")).IslandDesign);
+
+    [Theory, InlineData(IslandDesign.Strip, "strip"), InlineData(IslandDesign.Dossier, "dossier"), InlineData(IslandDesign.Capsule, "capsule"), InlineData(IslandDesign.Classic, "classic")]
+    public void IslandDesign_RoundTrips(IslandDesign design, string written)
+    {
+        var bytes = SettingsFile.Serialize(AppSettings.Default with { IslandDesign = design });
+        Assert.Contains("\"islandDesign\": \"" + written + "\"", Encoding.UTF8.GetString(bytes));
+        Assert.Equal(design, SettingsFile.Parse(bytes).IslandDesign);
+    }
+
+    [Theory]
+    [InlineData("\"Strip\"")] [InlineData("\"\"")] [InlineData("3")] [InlineData("null")] [InlineData("true")] [InlineData("\"bogus\"")]
+    public void IslandDesign_InvalidIsClassic(string value)
+    {
+        var s = SettingsFile.Parse(U("{\"format\":\"trials-overlay-settings\",\"version\":1,\"design\":6,\"island\":true,\"islandDesign\":" + value + "}"));
+        Assert.Equal((IslandDesign.Classic, DesignId.Design6, true), (s.IslandDesign, s.Design, s.Island));
+    }
+
+    [Fact] public void IslandDesign_DefaultIsClassic() => Assert.Equal(IslandDesign.Classic, AppSettings.Default.IslandDesign);
 }

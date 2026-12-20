@@ -303,7 +303,7 @@ public class DecoderEntryTests
     public void Load_StartsAtFirstIncompleteFromStartBox()
     {
         var e = Chj();
-        e.LoadDraft("Skull 736 · Spiral 48_ · Triangle 139 · Star ___ · Sun ___");
+        e.LoadDraft("Spiral 48_ · Skull 736 · Triangle 139 · Sun ___ · Star ___");
         Assert.Equal(3, e.ActiveBox);
         Assert.Equal(0, e.ActiveSlot);
     }
@@ -333,7 +333,7 @@ public class DecoderEntryTests
     [Theory]
     [InlineData("MHS_MT01", "Triangle 123 · Skull 45_ · Sun ___")]
     [InlineData("MHS_MT01", "Triangle 123 · Skull ___ · _ 7__")]
-    [InlineData("CHJ_MT02", "Skull 736 · Spiral 48_ · Triangle 139 · Star ___ · Sun ___")]
+    [InlineData("CHJ_MT02", "Spiral 48_ · Skull 736 · Triangle 139 · Sun ___ · Star ___")]
     [InlineData("MH_Trial", "Eye 615 · Skull 482 · _ 20_ · Sun ___")]
     [InlineData("MH_Trial", "Eye 61_ · _ ___ · Spiral ___")]
     public void Draft_RoundTripsThroughLoadDraft(string id, string draft)
@@ -343,5 +343,40 @@ public class DecoderEntryTests
         var again = new DecoderEntry(T(id), T(id).MinParts);
         Assert.True(again.LoadDraft(e.Draft));
         Assert.Equal(e.Draft, again.Draft);
+    }
+
+    // Tab in quick entry: the next box in box order, wrapping from the last to the first (the entry's own cursor move).
+    [Fact]
+    public void NextBox_MovesToTheNextBoxAndWraps()
+    {
+        var e = Chj();
+        var seen = new List<int> { e.ActiveBox };
+        for (var i = 0; i < e.Boxes; i++)
+        {
+            Assert.True(e.NextBox());
+            seen.Add(e.ActiveBox);
+        }
+        Assert.Equal(new[] { 2, 3, 4, 0, 1, 2 }, seen);
+    }
+
+    [Fact]
+    public void NextBox_LandsOnTheFirstEmptySlotOfTheBox()
+    {
+        var e = Chj();
+        e.SelectSlot(3, 0);
+        Digits(e, 7);
+        e.SelectSlot(2, 0);
+        Assert.True(e.NextBox());
+        Assert.Equal((3, 1), (e.ActiveBox, e.ActiveSlot));
+    }
+
+    [Fact]
+    public void NextBox_ChangesNoDigit()
+    {
+        var e = Chj();
+        Digits(e, 4, 5);
+        var draft = e.Draft;
+        e.NextBox();
+        Assert.Equal(draft, e.Draft);
     }
 }

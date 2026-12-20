@@ -122,6 +122,17 @@ public sealed class DecoderEntry
         return true;
     }
 
+    /// <summary>
+    /// Makes the next box in box order active (its first empty slot, else its first slot, as <see cref="SelectBox"/>), wrapping from
+    /// the last box to the first. True when the active slot changed.
+    /// </summary>
+    public bool NextBox()
+    {
+        var before = cursor.Active;
+        SelectBox((ActiveBox + 1) % Boxes);
+        return cursor.Active != before;
+    }
+
     public void SelectSlot(int box, int slot)
     {
         if (box >= 0 && box < Boxes && slot is >= 0 and <= 2) cursor.Select(box * 3 + slot);

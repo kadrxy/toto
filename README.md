@@ -1,6 +1,6 @@
 # TOTO: The Outlast Trials Overlay
 
-TOTO (The Outlast Trials Overlay) is a Windows companion app for The Outlast Trials. The source here is release 2.0.1, and
+TOTO (The Outlast Trials Overlay) is a Windows companion app for The Outlast Trials. The source here is release 2.1.0, and
 the window shows the name "The Outlast Trials Overlay".
 
 It shows the current trial's name, difficulty, modifiers, time, matchmaking region and the game's last ping to it, and
@@ -12,7 +12,7 @@ type a code without leaving the game.
 This is a fan-made tool. It is not affiliated with or endorsed by Red Barrels. The Outlast Trials and its art belong to
 Red Barrels; the game art the app displays is not in this repository.
 
-This repository is the source of release 2.0.1 (the app) and the server it talks to. It is published so that anyone
+This repository is the source of release 2.1.0 (the app) and the server it talks to. It is published so that anyone
 can read it and check what the program does.
 
 ## Screenshots
@@ -64,6 +64,9 @@ The island is off by default. Turn it on in Settings > General (the game must ru
 - It shows the trial, a start card before the trial begins, the code you found or the candidates (as a larger card for
   8 seconds, then as a small pill), and a short "saved" card. It shows no ping.
 - It hides and shows again with Ctrl+Shift+H.
+- It comes in four designs: Classic, Strip, Capsule and Dossier. Pick one in Settings > Design; the change shows at once.
+- F2 shows or hides a row with the trial's modifiers as small symbols and, once the trial is over, the grade and score.
+  The row is off by default and F2 does nothing while the island is hidden.
 
 ### Quick entry (F1)
 
@@ -73,7 +76,7 @@ saves it, Esc closes it, and it closes by itself after 8 seconds without a key. 
 of a trial without a seed, F1 opens the REF field instead. Puzzles that need a symbol picked with the mouse have no quick
 entry; use the window for those.
 
-The keys work through `RegisterHotKey` only (F1, Ctrl+Shift+H, and the short quick-entry keys while quick entry is
+The keys work through `RegisterHotKey` only (F1, F2, Ctrl+Shift+H, and the short quick-entry keys while quick entry is
 open). They are registered only while the game is in front and released at once when quick entry closes, when you hide
 the island, when the game leaves the front or when the app closes. Nothing is sent to the game. If another program already
 holds a key, the island says so in one line.

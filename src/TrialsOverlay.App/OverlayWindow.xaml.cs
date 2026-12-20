@@ -76,10 +76,11 @@ public partial class OverlayWindow : Window
     void Resize()
     {
         if (_extent.Width <= 0 || _extent.Height <= 0) return;
-        Width = _extent.Width;
-        Height = _extent.Height;
+        var width = IslandFit.WindowSize(_extent.Width, _scale);
+        Width = width;
+        Height = IslandFit.WindowSize(_extent.Height, _scale);
         if (_area is not { } area) return;
-        var (left, top) = IslandFit.Place(area, _scale, _extent.Width);
+        var (left, top) = IslandFit.Place(area, _scale, width);
         Left = left;
         Top = top;
     }

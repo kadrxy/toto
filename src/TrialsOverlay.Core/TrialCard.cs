@@ -4,7 +4,7 @@ namespace TrialsOverlay.Core;
 
 /// <summary>What the trial view shows. <see cref="Seed"/> and <see cref="SeedShort"/> are null without a seed in the log.</summary>
 public sealed record TrialCard(string Title, string? MapName, string? Photo, DifficultyBadge? Difficulty,
-    string? Seed, string? SeedShort, string Region, string? Ping, string Elapsed)
+    string? Seed, string? SeedShort, string Region, string? Ping, string? Elapsed)
 {
     /// <summary>
     /// True when the seed row stands for the piece candidates of a seedless run (spec 2026-12-18-piece-candidates):
@@ -12,6 +12,12 @@ public sealed record TrialCard(string Title, string? MapName, string? Photo, Dif
     /// (<see cref="WindowText.Candidates"/>), language text that flows as the language does. False for a real seed label.
     /// </summary>
     public bool SeedShortIsText { get; init; }
+
+    /// <summary>False for a run that joined in progress (<see cref="TrialState.NoClock"/>): it shows no time at all.</summary>
+    public bool HasTime => Elapsed is not null;
+
+    /// <summary>The time to show, or null when the run has no clock (the same as <see cref="Elapsed"/>).</summary>
+    public string? TimeText => Elapsed;
 
     /// <summary>True when the seed row shows the REF field instead of its seed (the host fills it, <see cref="TakesRef"/>).</summary>
     public bool RefEditable { get; init; }
@@ -62,6 +68,6 @@ public sealed record TrialCard(string Title, string? MapName, string? Photo, Dif
             SeedNumber.ShortLabel(seed),
             network.RegionId is { } region ? RegionNames.Display(region) : WindowText.Unknown,
             network.PingMs is { } ping ? string.Create(CultureInfo.InvariantCulture, $"{ping} ms") : null,
-            OverlayText.FormatElapsed(elapsed));
+            state.NoClock ? null : OverlayText.FormatElapsed(elapsed));
     }
 }

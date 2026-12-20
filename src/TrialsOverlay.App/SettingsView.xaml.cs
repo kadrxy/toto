@@ -79,6 +79,15 @@ public partial class SettingsView : UserControl
     public void BindDesign(DesignId current, Func<DesignId, string?> pick) => DesignPageView.Bind(current, pick);
 
     /// <summary>
+    /// Builds the island row of the Tasarım page: one card per floating-island design with a live miniature.
+    /// <paramref name="pick"/> applies and saves a choice and returns an error text or null.
+    /// </summary>
+    public void BindIslandDesign(IslandDesign current, Func<IslandDesign, string?> pick) => DesignPageView.BindIsland(current, pick);
+
+    /// <summary>The Tasarım page (the render harness reads its island cards).</summary>
+    public DesignPage Design => DesignPageView;
+
+    /// <summary>
     /// Builds the Genel page: the language grid, the two cursor cards and the Yüzen ada switch (<paramref name="island"/>: on).
     /// Each callback applies and saves a pick and returns a save error or null; the pick shows at once either way, and an
     /// error shows under its section.
@@ -90,7 +99,7 @@ public partial class SettingsView : UserControl
     /// <summary>Hides every save-error line: settings are saved whole, so a successful save also persisted any field whose own save had failed.</summary>
     public void ClearSaveErrors()
     {
-        DesignPageView.ShowError(null);
+        DesignPageView.ClearErrors();
         GeneralPageView.ShowErrors(null, null, null);
     }
 

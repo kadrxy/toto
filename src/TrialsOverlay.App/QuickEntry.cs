@@ -5,21 +5,22 @@ namespace TrialsOverlay.App;
 
 /// <summary>
 /// Quick entry (spec "Quick entry"): while the game is in front and the island shows a code to type (or a REF: the end screen of
-/// a seedless run, or the lobby a seedless last trial), F1 opens a short mode that registers the format's keys as system-wide
+/// a seedless run, or the lobby a seedless last trial), the quick key (F1 by default) opens a short mode that registers the format's keys as system-wide
 /// hotkeys through <see cref="IHotkeys"/> and feeds each press into the same code-section path a window key takes. It reads no
 /// keyboard state (every key goes in with no modifier), moves no focus and sends nothing to the game. Esc, a save, 8 seconds
-/// without a key, a change of run or the island hiding close it, and every key the mode registered goes back at once. F1 itself
+/// without a key, a change of run or the island hiding close it, and every key the mode registered goes back at once. The quick key itself
 /// is held only while the mode could be opened.
 /// </summary>
 public sealed class QuickEntry : IDisposable
 {
     readonly IHotkeys keys;
-    readonly LiveView live;
+    LiveView live;
     readonly List<int> modeIds = new();
 
-    QuickContext? context;     // what F1 is held for (null: nothing to type)
+    QuickContext? context;     // what the quick key is held for (null: nothing to type)
     bool openHeld;
-    bool openTried;            // F1 was tried in this context: a failed try is not repeated (R7)
+    KeyChord openChord = KeyBindings.Default.Quick;
+    bool openTried;            // the quick key was tried in this context: a failed try is not repeated (R7)
     QuickContext? mode;        // the open mode's context (null: closed)
     bool keysTaken;
     DateTime lastKeyAt;
@@ -34,15 +35,34 @@ public sealed class QuickEntry : IDisposable
     /// <summary>What the island draws for the open mode; null while it is closed.</summary>
     public QuickView? View => mode is { } m ? new QuickView(m.Kind, keysTaken, live.Ref.Text, live.Ref.ShowsInvalid) : null;
 
-    /// <summary>True while F1 is registered (the island then shows its keycap).</summary>
+    /// <summary>True while the quick key is registered (the island then shows its keycap).</summary>
     public bool OpenKeyHeld => openHeld;
+
+    /// <summary>The chord that opens the mode: <see cref="KeyBindings.Default"/>'s quick chord until <see cref="SetOpenKey"/>.</summary>
+    public KeyChord OpenChord => openChord;
+
+    /// <summary>
+    /// The quick key is another chord. Held: it goes back and the new chord is registered once (a refused one is not retried until the key is next held);
+    /// not held: the next <see cref="Update"/> tries it once. The mode keys and an open mode are never touched.
+    /// </summary>
+    public void SetOpenKey(KeyChord chord)
+    {
+        if (chord == openChord) return;
+        openChord = chord;
+        if (openHeld)
+        {
+            keys.Unregister(IslandKeys.OpenId);
+            openHeld = keys.Register(IslandKeys.OpenId, chord.Modifiers, chord.Key);
+        }
+        else openTried = false;
+    }
 
     /// <summary>Raised when what <see cref="View"/> shows changed without the code section saying so (a REF digit, the mode opening or closing).</summary>
     public event Action? Changed;
 
     /// <summary>
     /// One tick. <paramref name="islandShown"/> is true while the island is drawn (the game in front, not hidden by the user, the
-    /// gate open). The mode closes when its context is gone or another, or after <see cref="QuickRules.Idle"/>; F1 follows the context.
+    /// gate open). The mode closes when its context is gone or another, or after <see cref="QuickRules.Idle"/>; the quick key follows the context.
     /// </summary>
     public void Update(bool islandShown, TrialState state, LastTrial? last, DateTime now)
     {
@@ -58,11 +78,11 @@ public sealed class QuickEntry : IDisposable
         if (context is not null && !openHeld && !openTried)
         {
             openTried = true;
-            openHeld = keys.Register(IslandKeys.OpenId, IslandKeys.ModNoRepeat, IslandKeys.OpenKey);
+            openHeld = keys.Register(IslandKeys.OpenId, openChord.Modifiers, openChord.Key);
         }
     }
 
-    /// <summary>A registered key was pressed. True when it was this mode's (or F1's).</summary>
+    /// <summary>A registered key was pressed. True when it was this mode's (or the quick key's).</summary>
     public bool Press(int id, DateTime now, bool gameInFront)
     {
         // A press that arrives after the game left the front (the gap before the next tick) is not ours: the keys go back, the key is dropped.
@@ -96,13 +116,26 @@ public sealed class QuickEntry : IDisposable
         return true;
     }
 
-    /// <summary>The island is going away (switch off, gate closed, app exit): the mode closes and F1 goes back.</summary>
+    /// <summary>The island is going away (switch off, gate closed, app exit): the mode closes and the quick key goes back.</summary>
     public void ReleaseAll()
     {
         Close();
         ReleaseOpenKey();
         context = null;
         openTried = false;
+    }
+
+    /// <summary>
+    /// Follows the window's new Canlı durum (a theme switch replaced the shell, <see cref="ShellSetup.Rebuild"/>): an open mode closes
+    /// (every mode key goes back) and a save on the old view no longer closes anything. F1 stays as the next tick leaves it.
+    /// </summary>
+    public void UseLive(LiveView next)
+    {
+        if (ReferenceEquals(live, next)) return;
+        Close();
+        live.CodeSaved -= OnSaved;
+        live = next;
+        next.CodeSaved += OnSaved;
     }
 
     public void Dispose()

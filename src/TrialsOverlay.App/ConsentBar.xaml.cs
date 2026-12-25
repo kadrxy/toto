@@ -24,6 +24,7 @@ public partial class ConsentBar : UserControl
     public ConsentBar()
     {
         InitializeComponent();
+        NoticeMark.Source = RailGlyphs.Icon(PageGlyphs.Info);
         ApplyLanguage();
     }
 
@@ -42,6 +43,16 @@ public partial class ConsentBar : UserControl
     {
         _due = false;
         Place();
+    }
+
+    /// <summary>
+    /// Gives <paramref name="other"/> whether the consent is due (a theme switch, <see cref="ShellSetup.Carry"/>); whether it waits
+    /// behind the update bar stays the other shell's own.
+    /// </summary>
+    public void CopyTo(ConsentBar other)
+    {
+        if (_due) other.ShowBar();
+        else other.HideBar();
     }
 
     /// <summary>The update bar shows (<paramref name="held"/>) or hides: one bar at a time, the update bar first.</summary>

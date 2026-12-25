@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NOTE_LIMITS } from '../lib/notes.js';
 import { textOf } from './fake-sql.js';
 
 vi.mock('@neondatabase/serverless', () => ({ neon: vi.fn() }));
@@ -10,30 +11,10 @@ interface Stmt {
   values: unknown[];
 }
 
-/** A tiny model of the tables the seed touches, driven by the statement texts of one transaction. */
-interface World {
-  devices: { discord_id: string; revoked: boolean }[];
-  allowed: Set<string>;
-  meta: Map<string, string>;
-}
-
-function apply(world: World, list: Stmt[]): void {
-  for (const s of list) {
-    if (s.text.startsWith('INSERT INTO allowed')) {
-      if (!world.meta.has(s.values[0] as string)) for (const d of world.devices) if (!d.revoked) world.allowed.add(d.discord_id);
-    } else if (s.text.startsWith('INSERT INTO meta')) {
-      if (!world.meta.has(s.values[0] as string)) world.meta.set(s.values[0] as string, 'now');
-    }
-  }
-}
-
-/** A cold start: a fresh module instance, one ensureSchema, its transaction applied to the world. */
-async function coldStart(world: World): Promise<{ list: Stmt[]; transaction: ReturnType<typeof vi.fn> }> {
+/** A cold start: a fresh module instance and one ensureSchema (called twice, the second is a no-op). */
+async function coldStart(): Promise<{ list: Stmt[]; transaction: ReturnType<typeof vi.fn> }> {
   vi.resetModules();
-  const transaction = vi.fn(async (list: Stmt[]) => {
-    apply(world, list);
-    return [];
-  });
+  const transaction = vi.fn(async (_list: Stmt[]) => []);
   const q = Object.assign((strings: TemplateStringsArray, ...values: unknown[]) => ({ text: textOf(strings), values }), { transaction });
   vi.mocked(neon).mockReturnValue(q as never);
   const db = await import('../lib/db.js');
@@ -47,8 +28,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('ensureSchema', () => {
   it('adds votes, allowed and meta inside the advisory-locked transaction', async () => {
-    const world: World = { devices: [], allowed: new Set(), meta: new Map() };
-    const { list, transaction } = await coldStart(world);
+    const { list, transaction } = await coldStart();
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(list[0].text).toBe('SELECT pg_advisory_xact_lock(727274)');
     const at = (start: string) => list.findIndex((s) => s.text.startsWith(start));
@@ -73,54 +53,95 @@ describe('ensureSchema', () => {
     ]) {
       expect(profile).toContain(`ADD COLUMN IF NOT EXISTS ${column}`);
     }
-
-    const seed = list[at('INSERT INTO allowed')];
-    const mark = list[at('INSERT INTO meta')];
-    expect(seed.text).toContain('SELECT DISTINCT discord_id FROM devices');
-    expect(seed.text).toContain('WHERE revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM meta WHERE key = $)');
-    expect(seed.values).toEqual(['allowlist_seeded']);
-    expect(mark.text).toContain('ON CONFLICT (key) DO NOTHING');
-    expect(mark.values).toEqual(['allowlist_seeded']);
-    // Tables first, then the seed, then its marker.
-    expect(at('CREATE TABLE IF NOT EXISTS meta')).toBeLessThan(at('INSERT INTO allowed'));
-    expect(at('INSERT INTO allowed')).toBeLessThan(at('INSERT INTO meta'));
   });
 
-  it('seeds the active devices once; later cold starts leave the list alone', async () => {
-    const world: World = {
-      devices: [
-        { discord_id: '11111', revoked: false },
-        { discord_id: '11111', revoked: false },
-        { discord_id: '22222', revoked: true },
-        { discord_id: '33333', revoked: false },
-      ],
-      allowed: new Set(),
-      meta: new Map(),
-    };
-    await coldStart(world);
-    expect([...world.allowed].sort()).toEqual(['11111', '33333']);
-    expect(world.meta.has('allowlist_seeded')).toBe(true);
-
-    // The owner takes 33333 away and a new device signs in; the next cold start must not re-add either.
-    world.allowed.delete('33333');
-    world.devices.push({ discord_id: '44444', revoked: false });
-    await coldStart(world);
-    expect([...world.allowed].sort()).toEqual(['11111']);
+  it('adds app_version to devices right after the devices table', async () => {
+    const { list } = await coldStart();
+    const at = (start: string) => list.findIndex((s) => s.text.startsWith(start));
+    expect(at('ALTER TABLE devices')).toBe(at('CREATE TABLE IF NOT EXISTS devices') + 1);
+    expect(list[at('ALTER TABLE devices')].text).toBe('ALTER TABLE devices ADD COLUMN IF NOT EXISTS app_version TEXT');
   });
 
-  it('a preview deployment writes neither the seed nor its marker', async () => {
-    vi.stubEnv('VERCEL_ENV', 'preview');
-    const world: World = { devices: [{ discord_id: '11111', revoked: false }], allowed: new Set(), meta: new Map() };
-    const { list } = await coldStart(world);
-    expect(list.some((s) => s.text.startsWith('INSERT INTO allowed'))).toBe(false);
-    expect(list.some((s) => s.text.startsWith('INSERT INTO meta'))).toBe(false);
-    expect(list.some((s) => s.text.startsWith('CREATE TABLE IF NOT EXISTS allowed'))).toBe(true);
-    expect(world.allowed.size).toBe(0);
-    expect(world.meta.size).toBe(0);
+  it('adds game_pending to users with the other profile columns', async () => {
+    const { list } = await coldStart();
+    const users = list.find((s) => s.text.startsWith('ALTER TABLE users'))!.text;
+    expect(users).toContain('ADD COLUMN IF NOT EXISTS game_pending BOOLEAN NOT NULL DEFAULT false');
+  });
 
-    // Production (and a local run without VERCEL_ENV) seeds as before.
-    vi.stubEnv('VERCEL_ENV', 'production');
-    await coldStart(world);
-    expect([...world.allowed]).toEqual(['11111']);
+  it('puts the first roadmap items in right after the notes table, only while no note was ever stored', async () => {
+    const { list } = await coldStart();
+    const at = (start: string) => list.findIndex((s) => s.text.startsWith(start));
+    expect(at('INSERT INTO notes')).toBe(at('CREATE TABLE IF NOT EXISTS notes') + 1);
+    const seed = list[at('INSERT INTO notes')];
+    expect(seed.text).toContain('WHERE NOT (SELECT is_called FROM notes_id_seq)');
+    const items = JSON.parse(seed.values[0] as string) as Record<string, string | number>[];
+    expect(items.map((i) => i.position)).toEqual([1, 2, 3, 4]);
+    // Every item has both languages and stays inside the limits a note written in the app has.
+    for (const i of items) {
+      expect(['planned', 'doing']).toContain(i.state);
+      for (const key of ['title', 'title_en', 'text_tr', 'text_en']) {
+        const value = i[key] as string;
+        expect(value).toBe(value.trim());
+        expect(value.length).toBeGreaterThan(0);
+        expect(value.length).toBeLessThanOrEqual(key.startsWith('title') ? NOTE_LIMITS.title : NOTE_LIMITS.roadmapText);
+      }
+    }
+  });
+
+  it('seeds no contributor: nothing inserts into allowed or meta, nothing removes an allowed row', async () => {
+    for (const env of [undefined, 'production', 'preview']) {
+      vi.unstubAllEnvs();
+      vi.stubEnv('DATABASE_URL', 'postgres://user@localhost/test');
+      if (env) vi.stubEnv('VERCEL_ENV', env);
+      const { list } = await coldStart();
+      // The table is still created (an existing row keeps the permission); no statement writes to it or to meta.
+      expect(list.some((s) => s.text.startsWith('CREATE TABLE IF NOT EXISTS allowed')), String(env)).toBe(true);
+      expect(list.filter((s) => /\ballowed\b/.test(s.text) && !s.text.startsWith('CREATE TABLE IF NOT EXISTS allowed')), String(env)).toEqual([]);
+      expect(list.filter((s) => /^(INSERT INTO|DELETE FROM|UPDATE|TRUNCATE|DROP)/.test(s.text) && /\b(allowed|meta)\b/.test(s.text)), String(env)).toEqual([]);
+    }
+  });
+
+  it('an existing allowed row survives re-running the schema', async () => {
+    // The model: the rows of `allowed`, changed only by an INSERT or DELETE statement on it.
+    const allowed = new Set(['11111']);
+    vi.resetModules();
+    const transaction = vi.fn(async (list: Stmt[]) => {
+      for (const s of list) {
+        if (s.text.startsWith('INSERT INTO allowed')) allowed.add('seeded');
+        if (/^(DELETE FROM|TRUNCATE|DROP TABLE) allowed/.test(s.text)) allowed.clear();
+      }
+      return [];
+    });
+    const q = Object.assign((strings: TemplateStringsArray, ...values: unknown[]) => ({ text: textOf(strings), values }), { transaction });
+    vi.mocked(neon).mockReturnValue(q as never);
+    for (let i = 0; i < 2; i++) {
+      vi.resetModules();
+      const db = await import('../lib/db.js');
+      await db.ensureSchema();
+    }
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect([...allowed]).toEqual(['11111']);
+  });
+
+  it('creates the rate_hits table right after downloads', async () => {
+    const { list } = await coldStart();
+    const at = (start: string) => list.findIndex((s) => s.text.startsWith(start));
+    expect(at('CREATE TABLE IF NOT EXISTS rate_hits')).toBe(at('CREATE TABLE IF NOT EXISTS downloads') + 1);
+    expect(list[at('CREATE TABLE IF NOT EXISTS rate_hits')].text).toBe(
+      'CREATE TABLE IF NOT EXISTS rate_hits ( discord_id TEXT NOT NULL, bucket TEXT NOT NULL, window_start TIMESTAMPTZ NOT NULL, ' +
+        'hits INTEGER NOT NULL, PRIMARY KEY (discord_id, bucket, window_start))',
+    );
+  });
+
+  it('creates the notes table after meta', async () => {
+    const { list } = await coldStart();
+    const at = (start: string) => list.findIndex((s) => s.text.startsWith(start));
+    expect(at('CREATE TABLE IF NOT EXISTS notes')).toBe(at('CREATE TABLE IF NOT EXISTS meta') + 1);
+    expect(list[at('CREATE TABLE IF NOT EXISTS notes')].text).toBe(
+      "CREATE TABLE IF NOT EXISTS notes ( id SERIAL PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('roadmap', 'murkoff')), " +
+        "title TEXT, title_en TEXT, text_tr TEXT NOT NULL DEFAULT '', text_en TEXT, " +
+        "state TEXT CHECK (state IN ('planned', 'doing')), who TEXT, source TEXT, date DATE, position INTEGER NOT NULL, " +
+        'created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())',
+    );
   });
 });

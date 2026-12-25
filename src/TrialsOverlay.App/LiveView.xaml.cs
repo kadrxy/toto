@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -9,9 +10,10 @@ namespace TrialsOverlay.App;
 
 /// <summary>
 /// The Canlı durum tab: scene text (with the last trial's strip under it), or the trial card with its code section,
-/// drawn by the active design's layout. The trial card is the live trial, or the last trial when the player opened it
+/// drawn by the active design's layout, or in a view built under the Modern theme by <see cref="ModernLayout"/> whatever the
+/// design (the design id is kept for Outlast). The trial card is the live trial, or the last trial when the player opened it
 /// from the strip. The logic (what to show, the code key gate, the keys) lives here and in <see cref="CodeSection"/>,
-/// once for every design.
+/// once for every layout.
 /// </summary>
 public partial class LiveView : UserControl
 {
@@ -20,8 +22,9 @@ public partial class LiveView : UserControl
     readonly LastTrialButtons buttons;
     readonly RefEntry refEntry;
     ILiveLayout layout;
-    ILiveLayout? fullPage;     // the layout drawn scaled under a bar, whose page FullPageHost stands in for (UseFullPage)
+    ILiveLayout? fullPage;     // the layout whose own page FullPageHost stands in for (UseFullPage)
     double leftRoom;           // the room left of the scaled layout in a page no wider than it (MeasureOverride), else 0
+    Size room;                 // the live page's room at the last measure (a design switch reads it: Install)
     AnswerStore? store;
     LiveContent? lastScene;
     LastTrialLine? lastLine;   // the strip shown with lastScene
@@ -34,11 +37,23 @@ public partial class LiveView : UserControl
     LiveContent? sceneNow;     // the newest scene input, for Geri
     LastTrial? lastNow;
     DateTime timeNow;
+    MatchSummary? matchSummary; // the newest one given (ShowSummary), shown with its own trial's strip
     Window? keyWindow;
     bool listensToKeys = true;
+    // Built under the Modern theme: ModernLayout draws every design (Ruling: read once, as DesignPage does; a theme switch builds a new
+    // shell, and with it a new view).
+    readonly bool modern;
 
-    public LiveView()
+    /// <summary>A view in the theme installed now (<see cref="AppThemes.Active"/>): its shell's, which installs its theme before it builds.</summary>
+    public LiveView() : this(AppThemes.Active) { }
+
+    /// <summary>
+    /// A view drawn in <paramref name="theme"/>'s way: the shell's own, or Outlast for the Tasarım page's design miniatures, which exist
+    /// only on an Outlast shell and draw their designs whatever theme a shell built later installed.
+    /// </summary>
+    internal LiveView(AppTheme theme)
     {
+        modern = theme == AppTheme.Modern;
         InitializeComponent();
         section = new CodeSection(this);
         section.CandidatesChanged += () =>
@@ -81,10 +96,54 @@ public partial class LiveView : UserControl
     /// </summary>
     public (string? RefSeed, AnswerEntry? Saved) RunFacts(string? runKey) => (section.Runs.SeedFor(runKey), section.Runs.SavedFor(runKey));
 
+    /// <summary>The summary last given to <see cref="ShowSummary"/>, which a theme rebuild takes over.</summary>
+    public MatchSummary? Summary => matchSummary;
+
+    /// <summary>
+    /// The last match's results (null: none). Modern's lobby shows them under the last trial's strip while they are that trial's; no
+    /// Outlast layout draws them. Cheap to call every tick.
+    /// </summary>
+    public void ShowSummary(MatchSummary? summary)
+    {
+        matchSummary = summary;
+        DrawSummary();
+    }
+
+    void DrawSummary()
+    {
+        if (layout is not ModernLayout page) return;
+        var shown = page.ShowsScene && lineTrial?.State.TrialId is { } trial
+            && string.Equals(trial, matchSummary?.TrialId, StringComparison.OrdinalIgnoreCase);
+        page.ShowSummary(shown ? matchSummary : null);
+    }
+
     CodeSnapshot? raisedSnapshot;
+
+    /// <summary>
+    /// The photo of the card the layout shows while it shows a trial, the live one or the last trial view (<see cref="TrialCard.Photo"/>,
+    /// null for a trial without one); null in a scene and with nothing shown. The shell's ambient light follows it.
+    /// </summary>
+    public string? Photo => layout.ShowsTrial ? lastCard?.Photo : null;
+
+    /// <summary>
+    /// Raised when <see cref="Photo"/> differs from the one last raised, and at the first check (a shell that took over another's light
+    /// learns this view's own); checked where <see cref="SnapshotChanged"/> is, before it.
+    /// </summary>
+    public event Action? PhotoChanged;
+
+    string? raisedPhoto;
+    bool photoRaised;
 
     void CheckSnapshot()
     {
+        DrawSummary();
+        var photo = Photo;
+        if (!photoRaised || photo != raisedPhoto)
+        {
+            photoRaised = true;
+            raisedPhoto = photo;
+            PhotoChanged?.Invoke();
+        }
         var now = Snapshot;
         if (Equals(now, raisedSnapshot)) return;
         raisedSnapshot = now;
@@ -100,9 +159,10 @@ public partial class LiveView : UserControl
     // The design's layout has a fixed size (1120 x 684, the page under the title bar). The update or consent bar above the
     // page leaves less: the layout then scales down to the room, uniformly and never up (LiveFit), and when it fits it is
     // drawn untouched (no transform), so every page without a bar keeps its pixels (final review M3, review S2d-r2 I1).
-    // Scaled, only its content shrinks: its page goes full size behind it (UseFullPage).
+    // Scaled, only its content shrinks; scaled or in a larger live page, its page goes across the live page behind it (UseFullPage).
     protected override Size MeasureOverride(Size constraint)
     {
+        room = constraint;
         var view = LayoutHost.Children.Count == 1 ? LayoutHost.Children[0] as FrameworkElement : null;
         var scale = view is null ? 1 : LiveFit.Scale(constraint.Width, constraint.Height, view.Width, view.Height);
         if (scale == 1)
@@ -113,7 +173,7 @@ public partial class LiveView : UserControl
         {
             LayoutHost.LayoutTransform = new ScaleTransform(scale, scale);
         }
-        UseFullPage(scale < 1 ? layout : null);
+        UseFullPage(PageGivesWay(view, scale) ? layout : null);
         // The scaled layout is centred: in a page no wider than it (the normal window) the room at each side, in its own
         // units, lets design 6's info column still reach the page's left edge. A wider (maximized) page keeps it floating.
         leftRoom = view is not null && scale < 1 && constraint.Width <= view.Width + 0.5
@@ -124,17 +184,27 @@ public partial class LiveView : UserControl
     }
 
     // A scaled layout's own page would shrink with it and leave strips of the shell's page art at the page's edges (the
-    // owner's report, 2026-12-08). So while <scaled> is the active layout drawn scaled, its own page is hidden and the
-    // page is drawn behind it over the whole live page: its full page copy (design 7's desk), or none where the shell's
-    // page art is the design's page (designs 5 and 6). Null: the layout fits, its own page shows and the host is empty.
-    void UseFullPage(ILiveLayout? scaled)
+    // owner's report, 2026-12-08), and in a larger live page (maximized) its 1120 x 684 page would sit in it as a box (the live
+    // feedback of 2026-12-24, ruling L21). So while <target> is the active layout and its page gives way (PageGivesWay), its own
+    // page is hidden and the page is drawn behind it across the live page: its full page copy (design 7's desk), or none where
+    // the shell's page art is the design's page (designs 5 and 6). Null: the live page is the layout's size (the normal window with no bar),
+    // its own page shows and the host is empty.
+    void UseFullPage(ILiveLayout? target)
     {
-        if (ReferenceEquals(scaled, fullPage)) return;
+        if (ReferenceEquals(target, fullPage)) return;
         fullPage?.ShowPage(true);
-        fullPage = scaled;
-        FullPageHost.Child = scaled?.CreateFullPage();
-        scaled?.ShowPage(false);
+        fullPage = target;
+        FullPageHost.Child = target?.CreateFullPage();
+        target?.ShowPage(false);
     }
+
+    // Whether the layout <view>'s own page gives way to the full page: it is drawn scaled down under a bar, or the live page (the
+    // room at the last measure) is wider or taller than it by more than half a pixel.
+    bool PageGivesWay(FrameworkElement? view, double scale) =>
+        view is not null && (scale < 1 || Free(room.Width, view.Width) || Free(room.Height, view.Height));
+
+    // Whether a page <size> long leaves room beside it in a live page <length> long.
+    static bool Free(double length, double size) => double.IsFinite(length) && double.IsFinite(size) && length > size + 0.5;
 
     /// <summary>The active design.</summary>
     public DesignId Design { get; private set; } = Designs.Default;
@@ -163,22 +233,33 @@ public partial class LiveView : UserControl
     }
 
     /// <summary>
-    /// Connects the vote row under a community code (spec B): <paramref name="gateOpen"/> tells whether the online gate
-    /// is open now, <paramref name="vote"/> takes a press as (trial, seed, the shown code, the pressed vote). Without it
-    /// the row never shows (the picker's miniatures). See <see cref="CodeSection.UseVotes"/>.
+    /// Lets the view go when its shell is replaced (<see cref="ShellView.Release"/>): the code section stops following the shared
+    /// store and drafts, and the view stops listening to the window's keys. The view is not shown again.
     /// </summary>
-    public void UseVotes(Func<bool> gateOpen, Action<string, string, string, CodeVote> vote) => section.UseVotes(gateOpen, vote);
+    public void Release()
+    {
+        section.Release();
+        ListensToKeys = false;
+    }
+
+    /// <summary>
+    /// Connects the vote row under a community code (spec B): <paramref name="votesShow"/> tells whether the vote row
+    /// may show now (the gate is open and the session is a contributor), <paramref name="vote"/> takes a press as (trial,
+    /// seed, the shown code, the pressed vote). Without it the row never shows (the picker's miniatures). See <see cref="CodeSection.UseVotes"/>.
+    /// </summary>
+    public void UseVotes(Func<bool> votesShow, Action<string, string, string, CodeVote> vote) => section.UseVotes(votesShow, vote);
 
     /// <summary>
     /// Switches to <paramref name="design"/> at once: the new layout shows the last card or scene text, and the code
     /// section's parts move into it. Never restarts the code section, so typed input, Düzelt and an error line stay.
-    /// An unknown value means the default design.
+    /// An unknown value means the default design. Under Modern the design is only kept (Ruling: the id keeps Outlast's
+    /// design): the one <see cref="ModernLayout"/> stays.
     /// </summary>
     public void SetDesign(DesignId design)
     {
         if (!Designs.All.Contains(design)) design = Designs.Default;
         if (design == Design) return;
-        Replace(CreateLayout(design));
+        if (!modern) Replace(CreateLayout(design));
         Design = design;
     }
 
@@ -201,10 +282,11 @@ public partial class LiveView : UserControl
     // Puts next in place of the active layout, showing what the active one shows (the scene text read afresh).
     void Replace(ILiveLayout next)
     {
-        if (layout.ShowsTrial && lastCard is { } card) next.ShowTrial(card, lastDifficulty, backShown ? buttons.Lend(buttons.Back) : null, LendRef(card, next));
-        else if (layout.ShowsScene && lastScene is { } scene) next.ShowScene(scene.Text ?? "", lastLine, buttons.Lend(buttons.Open));
+        if (layout.ShowsTrial && lastCard is { } card) next.ShowTrial(card, lastDifficulty, backShown ? buttons.Lend(buttons.Back, next.Code.Look) : null, LendRef(card, next));
+        else if (layout.ShowsScene && lastScene is { } scene) next.ShowScene(scene.Text ?? "", lastLine, buttons.Lend(buttons.Open, next.Code.Look));
         else next.ShowNothing();
         layout = Install(next);
+        DrawSummary();
     }
 
     /// <summary>
@@ -296,7 +378,7 @@ public partial class LiveView : UserControl
         if (content == lastScene && line == lastLine && !layout.ShowsTrial) return;
         lastScene = content;
         lastLine = line;
-        if (content.Kind == LiveKind.SceneText) layout.ShowScene(content.Text ?? "", line, buttons.Lend(buttons.Open));
+        if (content.Kind == LiveKind.SceneText) layout.ShowScene(content.Text ?? "", line, buttons.Lend(buttons.Open, layout.Code.Look));
         else layout.ShowNothing();
     }
 
@@ -326,7 +408,7 @@ public partial class LiveView : UserControl
         lastCard = card;
         lastDifficulty = state.Difficulty;
         backShown = back;
-        layout.ShowTrial(card, state.Difficulty, back ? buttons.Lend(buttons.Back) : null, LendRef(card, layout));
+        layout.ShowTrial(card, state.Difficulty, back ? buttons.Lend(buttons.Back, layout.Code.Look) : null, LendRef(card, layout));
     }
 
     // The REF field opened, took a digit or closed: the layout draws the same card again (it reads the field's state to make
@@ -334,7 +416,7 @@ public partial class LiveView : UserControl
     void RedrawTrial()
     {
         if (layout.ShowsTrial && lastCard is { } card)
-            layout.ShowTrial(card, lastDifficulty, backShown ? buttons.Lend(buttons.Back) : null, LendRef(card, layout));
+            layout.ShowTrial(card, lastDifficulty, backShown ? buttons.Lend(buttons.Back, layout.Code.Look) : null, LendRef(card, layout));
     }
 
     // The REF entry for a card that takes one (a seedless run of a code trial), in the layout's look; null otherwise, so the
@@ -399,13 +481,15 @@ public partial class LiveView : UserControl
         LayoutHost.Children.Clear();
         LayoutHost.Children.Add(next.View);
         section.UseLayout(next.Code);
-        // A design or language switch under a bar keeps the scale (it is on LayoutHost) and may need no new measure here.
-        UseFullPage(LayoutScale < 1 ? next : null);
+        // A design or language switch under a bar or in a larger live page keeps the scale (it is on LayoutHost) and may need no
+        // new measure here; the new layout's page gives way in the room it is in.
+        UseFullPage(PageGivesWay(next.View, LayoutScale) ? next : null);
         next.ReachLeft(LayoutScale < 1 ? leftRoom : 0);
         return next;
     }
 
-    static ILiveLayout CreateLayout(DesignId design) => design switch
+    // The layout of <design>; under Modern the one ModernLayout, whatever the design.
+    ILiveLayout CreateLayout(DesignId design) => modern ? new ModernLayout() : design switch
     {
         DesignId.Design6 => new Design6Layout(),
         DesignId.Design7 => new Design7Layout(),
@@ -457,29 +541,46 @@ public partial class LiveView : UserControl
 
     void OnWindowKey(object sender, KeyEventArgs e)
     {
-        if (!IsVisible) return;
-        if (HandleKey(e.Key)) e.Handled = true;
+        if (IsVisible && TakesWindowKey(e.Key, e.IsRepeat, Keyboard.FocusedElement)) e.Handled = true;
     }
 
     /// <summary>
-    /// A key of the window (what the window's key path calls). False unless the layout shows a trial. An open REF field takes
-    /// every key; else the first typing key of a free-text entry moves focus into the box (the event then stays unhandled, so
-    /// the text input that follows goes to the box), and the code section handles the key.
+    /// The window's key path for one key down (<paramref name="repeat"/>: a held key's auto-repeat) while <paramref name="focused"/> has
+    /// the keyboard: true when the path takes the key, so the focused element never sees it. Enter or Space on a button outside this view
+    /// is left to that button (<see cref="LeavesKey"/>); any other key goes to <see cref="HandleKey"/>. A held Enter that saves nothing
+    /// (a save takes a fresh press) is still taken while the layout shows a trial, so a button in this view the mouse focused (Temizle,
+    /// a pick) is not clicked once per repeat.
     /// </summary>
-    public bool HandleKey(Key key)
+    public bool TakesWindowKey(Key key, bool repeat, object? focused) =>
+        !LeavesKey(key, focused) && (HandleKey(key, repeat) || repeat && key == Key.Enter && layout.ShowsTrial);
+
+    /// <summary>
+    /// True when the window's key path leaves <paramref name="key"/> to the focused element: Enter or Space while
+    /// <paramref name="focused"/> is a button outside this view (a rail item a keyboard user moved to opens its page and the
+    /// key never reaches the code section). Any other key or focus goes the usual way.
+    /// </summary>
+    public bool LeavesKey(Key key, object? focused) =>
+        key is Key.Enter or Key.Space && focused is ButtonBase button && !IsAncestorOf(button);
+
+    /// <summary>
+    /// A key of the window (what the window's key path calls; <paramref name="repeat"/>: the auto-repeat of a held key). False
+    /// unless the layout shows a trial, and for a held Enter: a save (or a REF) takes a fresh press, so an Enter held on the
+    /// rail's Canlı durum item, which hands the keyboard to the window, saves nothing. An open REF field takes every other
+    /// key; else the code section handles the key (held digits and Backspace type as before).
+    /// </summary>
+    public bool HandleKey(Key key, bool repeat = false)
     {
-        var taken = TakeKey(key);
+        var taken = TakeKey(key, repeat);
         CheckSnapshot();
         return taken;
     }
 
-    bool TakeKey(Key key)
+    bool TakeKey(Key key, bool repeat)
     {
-        if (!layout.ShowsTrial) return false;
+        if (!layout.ShowsTrial || repeat && key == Key.Enter) return false;
         // The window's path is the only place that reads the keyboard's modifiers; quick entry's passes none.
         var modifiers = Keyboard.Modifiers;
         if (refEntry.IsOpen) return refEntry.HandleKey(key, modifiers);
-        section.FocusTypingBox(key, modifiers);
         return section.HandleKey(key, modifiers);
     }
 

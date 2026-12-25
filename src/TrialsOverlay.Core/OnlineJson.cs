@@ -69,12 +69,7 @@ public static class OnlineJson
         {
             "pending" => new LoginPoll(PollStatus.Pending),
             "expired" => new LoginPoll(PollStatus.Expired),
-            "denied" => new LoginPoll(PollStatus.Denied, Denial: Str(root, "reason") switch
-            {
-                "no-role" or "not-member" => LoginDenial.NoRole,
-                "cancelled" => LoginDenial.Cancelled,
-                _ => LoginDenial.Error,
-            }),
+            "denied" => new LoginPoll(PollStatus.Denied, Denial: Str(root, "reason") == "cancelled" ? LoginDenial.Cancelled : LoginDenial.Error),
             "ok" => Str(root, "token") is { } token && TokenPattern.IsMatch(token) && User(root) is { } user
                 ? new LoginPoll(PollStatus.Ok, token, user)
                 : null,
@@ -83,8 +78,10 @@ public static class OnlineJson
     }
 
     /// <summary>
-    /// <c>GET /api/session</c>. Signed out and no role only when the server itself says so (401 / 403 with its own JSON);
-    /// any other answer, a proxy page included, is <see cref="SessionStatus.Offline"/>.
+    /// <c>GET /api/session</c>. Signed out only when the server itself says so (401 with its own JSON); any other answer, a
+    /// proxy page and a 403 included, is <see cref="SessionStatus.Offline"/>. An ok answer also carries
+    /// <see cref="SessionResult.Contributor"/> (only a JSON true) and <see cref="SessionResult.Profile"/> (only a valid
+    /// profile link, normalised; anything else is null and the answer stays ok).
     /// </summary>
     public static SessionResult Session(int status, ReadOnlySpan<byte> body)
     {
@@ -95,15 +92,22 @@ public static class OnlineJson
             {
                 if (User(root) is not { } user) return null;
                 var codes = Str(root, "codesVersion") is { } v && VersionPattern.IsMatch(v) ? v : null;
-                return new SessionResult(SessionStatus.Ok, user, Latest(root), codes);
+                var contributor = root.TryGetProperty("contributor", out var c) && c.ValueKind == JsonValueKind.True;
+                return new SessionResult(SessionStatus.Ok, user, Latest(root), codes, contributor, SessionProfile(root));
             }
-            if (ok.ValueKind != JsonValueKind.False) return null;
-            var reason = Str(root, "reason");
-            if (status == 401 && reason == "signed-out") return new SessionResult(SessionStatus.SignedOut, null, null, null);
-            if (status == 403 && reason == "no-role") return new SessionResult(SessionStatus.NoRole, null, null, null);
+            if (status == 401 && ok.ValueKind == JsonValueKind.False && Str(root, "reason") == "signed-out")
+                return new SessionResult(SessionStatus.SignedOut, null, null, null);
             return null;
         });
         return parsed ?? SessionResult.Offline;
+    }
+
+    // The answer's saved profile link, normalised; null for anything else. Text that is not well-formed (a lone surrogate
+    // escape makes GetString throw) drops this one field, not the whole answer.
+    static string? SessionProfile(JsonElement root)
+    {
+        try { return ProfileLink.Normalize(Str(root, "profile")); }
+        catch (InvalidOperationException) { return null; }
     }
 
     /// <summary>The longest name on a player card (the server cuts names to 64 as well).</summary>
@@ -116,9 +120,9 @@ public static class OnlineJson
     const int MaxCardNumber = 999;
 
     /// <summary>
-    /// <c>GET /api/codes</c>: the community codes with their metadata, the contributors and the owner, or null. Invalid
+    /// <c>GET /api/codes</c>: the community codes with their metadata and the contributors, or null. Invalid
     /// entries are skipped; an entry without a <c>savedAt</c> gets <paramref name="now"/>. A bad metadata field drops only
-    /// that entry's metadata (the code stays), a bad <c>contributors</c> gives none, a bad <c>owner</c> gives null.
+    /// that entry's metadata (the code stays), a bad <c>contributors</c> gives none; an <c>owner</c> field is ignored.
     /// </summary>
     public static CommunityCodes? Codes(int status, ReadOnlySpan<byte> body, DateTimeOffset now)
     {
@@ -200,12 +204,137 @@ public static class OnlineJson
         });
     }
 
+    /// <summary>The profile link to store, or <c>""</c> to clear it (<c>POST /api/session</c>): <c>{"profile":"…"}</c>. The
+    /// caller sends only a link <see cref="ProfileLink.Normalize"/> accepted, or the empty text.</summary>
+    public static byte[] ProfileBody(string profile) => Write(w => w.WriteString("profile", profile));
+
+    /// <summary>
+    /// <c>POST /api/session</c> with a profile link: 200 <c>{"ok":true,"profile":link|null}</c> is saved with the link the
+    /// server now holds (a link that is not a valid one makes the answer <see cref="ProfileSaveStatus.Offline"/>);
+    /// 400 <c>invalid</c> and 401 <c>signed-out</c> only when the server itself says so (<c>{"ok":false,"reason":...}</c>);
+    /// anything else is <see cref="ProfileSaveStatus.Offline"/>.
+    /// </summary>
+    public static ProfileSave ProfileSave(int status, ReadOnlySpan<byte> body) => Read<ProfileSave?>(body, MaxSmallBytes, root =>
+    {
+        if (!root.TryGetProperty("ok", out var ok)) return null;
+        if (status == 200)
+        {
+            if (ok.ValueKind != JsonValueKind.True || !root.TryGetProperty("profile", out var p)) return null;
+            if (p.ValueKind == JsonValueKind.Null) return new ProfileSave(ProfileSaveStatus.Saved, null);
+            return p.ValueKind == JsonValueKind.String && ProfileLink.Normalize(p.GetString()) is { } link
+                ? new ProfileSave(ProfileSaveStatus.Saved, link)
+                : null;
+        }
+        if (ok.ValueKind != JsonValueKind.False) return null;
+        return (status, Str(root, "reason")) switch
+        {
+            (400, "invalid") => new ProfileSave(ProfileSaveStatus.Invalid, null),
+            (401, "signed-out") => new ProfileSave(ProfileSaveStatus.SignedOut, null),
+            _ => null,
+        };
+    }) ?? new ProfileSave(ProfileSaveStatus.Offline, null);
+
+    /// <summary>The most bytes of a notes answer (<c>GET /api/codes?op=notes</c>).</summary>
+    public const int MaxNotesBytes = 2 * 1024 * 1024;
+
+    /// <summary>
+    /// <c>GET /api/codes?op=notes</c>: 200 <c>{"ok":true,"notes":[...]}</c> gives the notes of each kind in the server's
+    /// order; a note that breaks a field rule (<see cref="Note"/>) is left out, and so is every note of a kind after its
+    /// first <see cref="NoteRules.MaxPerKind"/>. Null for any failure (another status, not ok, no notes array, not JSON,
+    /// over <see cref="MaxNotesBytes"/>).
+    /// </summary>
+    public static NoteList? Notes(int status, ReadOnlySpan<byte> body)
+    {
+        if (status != 200) return null;
+        return Read(body, MaxNotesBytes, root =>
+        {
+            if (!root.TryGetProperty("ok", out var ok) || ok.ValueKind != JsonValueKind.True) return null;
+            if (!root.TryGetProperty("notes", out var notes) || notes.ValueKind != JsonValueKind.Array) return null;
+            var roadmap = new List<NoteItem>();
+            var murkoff = new List<NoteItem>();
+            foreach (var item in notes.EnumerateArray())
+            {
+                if (Note(item) is not { } note) continue;
+                var list = note.Kind == NoteKind.Roadmap ? roadmap : murkoff;
+                if (list.Count < NoteRules.MaxPerKind) list.Add(note);
+            }
+            return new NoteList(roadmap.ToArray(), murkoff.ToArray());
+        });
+    }
+
+    static readonly Regex DatePattern = new(@"^[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// One note of the wire shape (<c>{id, kind, title, titleEn, text, textEn, state, who, source, date}</c>), or null when it
+    /// breaks a rule of G5 (<see cref="NoteRules"/>): every string field is normalised first (CRLF and CR to LF, trimmed;
+    /// an optional field that is absent, null or empty is null), then checked for its kind: a roadmap item needs a title
+    /// and a state (<c>planned</c>, <c>doing</c>), its text may be empty, and it has no who, source or date; a Murkoff note
+    /// needs a text, who and a date (<c>YYYY-MM-DD</c>, a real day in 2000-2099) and has no title or state. A field of the
+    /// wrong JSON type, a lone surrogate or a refused character drops the note; nothing throws.
+    /// </summary>
+    internal static NoteItem? Note(JsonElement item)
+    {
+        try
+        {
+            if (item.ValueKind != JsonValueKind.Object || Whole(item, "id", 1, int.MaxValue) is not { } id) return null;
+            switch (Str(item, "kind"))
+            {
+                case "roadmap":
+                    if (!Field(item, "title", NoteRules.MaxTitle, false, out var title) || title is null) return null;
+                    if (!Field(item, "titleEn", NoteRules.MaxTitle, false, out var titleEn)) return null;
+                    if (!Field(item, "text", NoteRules.MaxRoadmapText, false, out var roadText)) return null;
+                    if (!Field(item, "textEn", NoteRules.MaxRoadmapText, false, out var roadTextEn)) return null;
+                    NoteState? state = Str(item, "state") switch { "planned" => NoteState.Planned, "doing" => NoteState.Doing, _ => null };
+                    if (state is null || !Absent(item, "who") || !Absent(item, "source") || !Absent(item, "date")) return null;
+                    return new NoteItem(id, NoteKind.Roadmap, title, titleEn, roadText ?? "", roadTextEn, state, null, null, null);
+                case "murkoff":
+                    if (!Field(item, "text", NoteRules.MaxMurkoffText, true, out var text) || text is null) return null;
+                    if (!Field(item, "textEn", NoteRules.MaxMurkoffText, true, out var textEn)) return null;
+                    if (!Field(item, "who", NoteRules.MaxWho, false, out var who) || who is null) return null;
+                    if (!Field(item, "source", NoteRules.MaxSource, false, out var source)) return null;
+                    if (!Field(item, "date", 10, false, out var day) || Day(day) is not { } date) return null;
+                    if (!Absent(item, "title") || !Absent(item, "titleEn") || !Absent(item, "state")) return null;
+                    return new NoteItem(id, NoteKind.Murkoff, null, null, text, textEn, null, who, source, date);
+                default:
+                    return null;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // A string with a lone surrogate escape cannot be read: that note goes, the others stay.
+            return null;
+        }
+    }
+
+    // A string field after normalising (NoteRules.Normalize): absent, JSON null or empty after it is null (true); otherwise
+    // at most max UTF-16 units of clean text (true with the value); a value of another JSON type or a broken rule is false.
+    static bool Field(JsonElement item, string name, int max, bool multiLine, out string? value)
+    {
+        value = null;
+        if (!item.TryGetProperty(name, out var p) || p.ValueKind == JsonValueKind.Null) return true;
+        if (p.ValueKind != JsonValueKind.String) return false;
+        var text = NoteRules.Normalize(p.GetString()!);
+        if (text.Length == 0) return true;
+        if (text.Length > max || !NoteRules.IsClean(text, multiLine)) return false;
+        value = text;
+        return true;
+    }
+
+    // A field the note's kind does not have: absent, null or empty (after normalising) only.
+    static bool Absent(JsonElement item, string name) => Field(item, name, 0, false, out _);
+
+    // YYYY-MM-DD of a real day in 2000-2099, or null.
+    static DateOnly? Day(string? text) =>
+        text is not null && DatePattern.IsMatch(text)
+        && DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)
+        && day.Year is >= 2000 and <= 2099 ? day : null;
+
     // A whole JSON number (no fraction, no exponent), or null.
     static long? Int(JsonElement obj, string name) =>
         obj.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt64(out var value) ? value : null;
 
     // The /api/codes shape, which community.bin keeps too: the entries of the answers-file shape (trial, seed, code;
-    // difficulty and savedAt optional) with their metadata (by, up, down, mine, own), the contributors and the owner. Null
+    // difficulty and savedAt optional) with their metadata (by, up, down, mine, own), and the contributors. Null
     // without an entries array or with too many entries.
     internal static CommunityCodes? Community(JsonElement root, string? version, DateTimeOffset now)
     {
@@ -214,7 +343,7 @@ public static class OnlineJson
         var valid = new List<(AnswerEntry, CodeMeta?)>();
         foreach (var item in entries.EnumerateArray())
             if (AnswerFile.TryReadEntry(item, now, out var entry)) valid.Add((entry, Meta(item)));
-        return CommunityCodes.Create(version, valid, Contributors(root), root.TryGetProperty("owner", out var owner) ? Card(owner) : null);
+        return CommunityCodes.Create(version, valid, Contributors(root));
     }
 
     // An entry's metadata: up and down (whole numbers from 0) are required, mine ("up" / "down"), by (a card) and own (a
@@ -314,7 +443,7 @@ public static class OnlineJson
         }
     }
 
-    static byte[] Write(Action<Utf8JsonWriter> fields)
+    internal static byte[] Write(Action<Utf8JsonWriter> fields)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var w = new Utf8JsonWriter(buffer))

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { codesVersion, creditedIds, judgeContribution, mergeCommunity, pickBaseEntries, pickCredits } from '../lib/community.js';
 import { devicesToRevoke } from '../lib/devices.js';
 import * as msg from '../lib/messages.js';
-import { bearer, cleanName, escapeHtml, hashToken, newToken, pickName, randomHex128, safeDiscordName, versionFromTag } from '../lib/security.js';
+import { bearer, cleanName, escapeHtml, hashToken, newToken, pickName, randomHex128, versionFromTag } from '../lib/security.js';
 import { envPresence, overallOk, REQUIRED_ENV } from '../lib/health.js';
 import { trialName } from '../lib/trials.js';
 import { validContribution, validDevice, validWithdrawal } from '../lib/validate.js';
@@ -171,7 +171,6 @@ describe('messages', () => {
     expect(msg.msgAdded('123456789012345678', 'PF_Trial', '8008', '4601')).toBe('<@123456789012345678> added a code: Locksock The Warden #8 -> `4601`');
     expect(msg.msgConflict('123456789012345678', 'XX_Unknown', '1001', 'a', 'b')).toBe('<@123456789012345678> sent a different code: XX_Unknown #1 -> `a` (stored: `b`)');
     expect(msg.msgLogin('123456789012345678', 2)).toBe('<@123456789012345678> giriş yaptı (2/2 cihaz)');
-    expect(msg.msgDeniedNotAllowed('123456789012345678', 'Ali')).toBe('<@123456789012345678> (Ali) giriş denedi: izin yok');
     expect(msg.msgAllowed('111111111111111111', '123456789012345678')).toBe('<@111111111111111111> <@123456789012345678> için izin verdi');
     expect(msg.msgDisallowed('111111111111111111', '123456789012345678')).toBe('<@111111111111111111> <@123456789012345678> için izni aldı');
     expect(msg.msgWithdrew('123456789012345678', 'PF_Trial', '8008')).toBe('<@123456789012345678> withdrew their code: Locksock The Warden #8');
@@ -205,7 +204,7 @@ describe('security helpers', () => {
     expect(bearer('Basic abc')).toBeNull();
     expect(bearer(null)).toBeNull();
   });
-  it('name priority and discord-safe names', () => {
+  it('name priority and clean names', () => {
     expect(pickName('Nick', 'Global', 'user')).toBe('Nick');
     expect(pickName(null, 'Global', 'user')).toBe('Global');
     expect(pickName('', '', 'user')).toBe('user');
@@ -218,9 +217,6 @@ describe('security helpers', () => {
     expect(cleanName('Kad\u2028rxy\u2029 620\r\nkm/h', 32)).toBe('Kadrxy 620km/h');
     expect(pickName(null, '\u2028\u2029', 'user')).toBe('user');
     expect(cleanName(5, 32)).toBe('');
-    expect(safeDiscordName('**@everyone** `x`')).toBe('everyone x');
-    expect(safeDiscordName('[Giris](https://evil.example)')).toBe('Girishttps://evil.example');
-    expect(safeDiscordName('# BIG <x>')).toBe(' BIG x');
   });
   it('version from tag', () => {
     expect(versionFromTag('v1.2.3')).toBe('1.2.3');

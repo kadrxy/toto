@@ -64,9 +64,10 @@ public sealed record LastTrialLine(string Summary, string? CodeLine, IReadOnlyLi
         var trialId = last.State.TrialId!;
         var title = TrialCard.From(last.State, last.Network, now).Title;
         if (last.State.Seed is not { } seed)
-            return seedlessSaved is { } own && !PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(trialId)) ? WithCode(title, trialId, own.Code) : new LastTrialLine(title, null);
+            return seedlessSaved is { } own && !PuzzleCatalog.ShowsPanel(trialId, null, table) ? WithCode(title, trialId, own.Code) : new LastTrialLine(title, null);
         var summary = WindowText.LastTrialSummary(title, SeedNumber.Label(seed));
-        if (PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(trialId))) return new LastTrialLine(summary, WindowText.LastTrialNothingToShare);
+        // The panel's rule: a no-code trial, or a Soon trial without a stored code for the seed (with one, its code line as for any known code).
+        if (PuzzleCatalog.ShowsPanel(trialId, seed, table)) return new LastTrialLine(summary, WindowText.LastTrialNothingToShare);
         if (table.Find(trialId, seed) is not { } saved) return new LastTrialLine(summary, WindowText.LastTrialNoCode);
         return WithCode(summary, trialId, saved.Code);
     }

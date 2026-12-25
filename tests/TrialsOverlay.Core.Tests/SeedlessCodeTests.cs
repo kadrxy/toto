@@ -185,11 +185,14 @@ public class SeedlessCodeTests
         Assert.Null(s.MetaFor("PF_Trial", ""));
     }
 
-    [Fact] public void Stats_CountSeededOnly()
+    // A seedless code is one code of its trial on İstatistik (the owner, 2026-12-24: "seed girilmese bile sen kaydet").
+    [Fact] public void Stats_CountSeedlessCodesToo()
     {
         var stats = CodeStats.For(AnswerTable.Empty.Put(E("RES_MT01", "296296", "714")).Put(E("RES_MT01", "", "266")).Put(E("PF_Trial", "", "x")));
-        Assert.Equal(1, stats.Total);
-        Assert.Equal(1, stats.Rows.Single().Count);
+        Assert.Equal(3, stats.Total);
+        Assert.Equal(2, stats.Rows.Single(r => r.TrialId == "RES_MT01").Count);
+        Assert.Equal(1, stats.Rows.Single(r => r.TrialId == "PF_Trial").Count);
+        Assert.DoesNotContain("RES_MT01", stats.Missing);
     }
 
     [Fact] public void Candidates_SeedlessJoinThePool_SeededFirst_ThenByCode()

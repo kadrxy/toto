@@ -1,7 +1,7 @@
 namespace TrialsOverlay.Core;
 
 /// <summary>Where a Discord sign-in stands after one poll.</summary>
-public enum LoginStep { Pending, SignedIn, NoRole, Cancelled, Offline, Expired }
+public enum LoginStep { Pending, SignedIn, Cancelled, Offline, Expired }
 
 /// <summary>Why a self-update download stopped: the network (no info, a missing chunk), a failed check (the digest,
 /// the signature, the staging) or an unexpected exception.</summary>
@@ -44,12 +44,7 @@ public static class OnlineFlow
             case PollStatus.Ok when poll.Token is not null && poll.User is not null:
                 return LoginStep.SignedIn;
             case PollStatus.Denied:
-                return poll.Denial switch
-                {
-                    LoginDenial.NoRole => LoginStep.NoRole,
-                    LoginDenial.Cancelled => LoginStep.Cancelled,
-                    _ => LoginStep.Offline,
-                };
+                return poll.Denial == LoginDenial.Cancelled ? LoginStep.Cancelled : LoginStep.Offline;
             case PollStatus.Expired:
                 return LoginStep.Expired;
             default:
@@ -61,10 +56,6 @@ public static class OnlineFlow
     /// (a nickname may have changed); the token and the device stay.</summary>
     public static SessionData AfterOk(SessionData session, SessionResult result, DateTime nowUtc) =>
         session.WithLastOk(nowUtc) with { User = result.User ?? session.User };
-
-    /// <summary>The session to keep after a definite "no role" answer: the offline grace is over (only a new ok answer
-    /// opens the app again), so a restart without network stays locked.</summary>
-    public static SessionData AfterNoRole(SessionData session) => session.WithLastOk(DateTime.UnixEpoch);
 
     /// <summary>True when the community codes must be fetched: nothing is cached, the server named no version, or the
     /// two versions differ.</summary>
@@ -103,6 +94,28 @@ public static class OnlineFlow
     /// <summary>Whether a vote on the code of a run with <paramref name="seed"/> may go to the server: only a real log
     /// seed (a seedless code gets no votes).</summary>
     public static bool MayVote(string seed) => SeedNumber.Short(seed) is > 0;
+
+    /// <summary>
+    /// Whether a contribution or a withdrawal goes to the server: <paramref name="contributor"/> is the flag of the
+    /// session's last ok answer, null before the first one (the server decides then). Only a known non-contributor keeps
+    /// its codes local.
+    /// </summary>
+    public static bool Writes(bool? contributor) => contributor != false;
+
+    /// <summary>Whether the vote row shows: the gate is open and the session is known to be a contributor (a vote is a
+    /// write, and a person who cannot write sees no row).</summary>
+    public static bool ShowsVotes(bool open, bool? contributor) => open && contributor == true;
+
+    /// <summary>The profile field's text as the save reads it: empty or white space clears the saved link
+    /// (<c>""</c> goes to the server); a link <see cref="ProfileLink.Normalize"/> accepts is sent in its normal form;
+    /// anything else is refused.</summary>
+    public static ProfileInput ReadProfileInput(string? text)
+    {
+        if (text is null || JsText.Trim(text).Length == 0) return new ProfileInput(ProfileInputKind.Clear, "");
+        return ProfileLink.Normalize(text) is { } link
+            ? new ProfileInput(ProfileInputKind.Send, link)
+            : new ProfileInput(ProfileInputKind.Invalid, "");
+    }
 
     /// <summary>
     /// The consent bar (review I1): a session signed in under the 1.2.0 text (<see cref="SessionData.SharesProfile"/>

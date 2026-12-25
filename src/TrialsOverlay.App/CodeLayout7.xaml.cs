@@ -49,10 +49,10 @@ public partial class CodeLayout7 : UserControl, ICodeLayout
     /// <summary>Raised when <see cref="WantsCompactHeader"/> changes (in <see cref="Arrange"/>).</summary>
     public event EventHandler? WantsCompactHeaderChanged;
 
-    public void Arrange(CodeParts parts, bool known, PuzzleFormat format)
+    public void Arrange(CodeParts parts, bool known, bool noCode)
     {
         NoCodeHost.Child = null;
-        var none = PuzzleCatalog.ShowsPanel(format);
+        var none = noCode;
         var codeArea = none ? Visibility.Collapsed : Visibility.Visible;
         CodeLabel.Visibility = codeArea;
         Fit.Visibility = codeArea;

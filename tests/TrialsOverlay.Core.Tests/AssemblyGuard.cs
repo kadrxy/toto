@@ -59,9 +59,12 @@ internal static class AssemblyGuard
         // Self-update (release 1.2.0, spec "Guard changes"), each limited to AppScopedTypes and tied to one type:
         "System.IO.Compression", // DataFolder: the release zip, read in memory (System.IO.Compression.ZipFile stays out)
         "System.Security.Cryptography", // AutoUpdater: the SHA-256 of the downloaded zip and its release signature
+        // Start with Windows (plan 2026-12-23 keys and background, Task 5), limited to AppScopedTypes and tied to one type:
+        "Microsoft.Win32.Registry", // StartupEntry: the current user's Run value
     };
 
-    // The types the App may use from the self-update references (anything else from those assemblies is reported).
+    // The types the App may use from the scoped references above, self-update's and the registry's (anything else from those assemblies
+    // is reported).
     internal static readonly IReadOnlyDictionary<string, string[]> AppScopedTypes = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["System.IO.Compression"] = new[]
@@ -75,6 +78,8 @@ internal static class AssemblyGuard
             "System.Security.Cryptography.SHA256", "System.Security.Cryptography.ECDsa", "System.Security.Cryptography.AsymmetricAlgorithm",
             "System.Security.Cryptography.HashAlgorithmName",
         },
+        // StartupEntry: Registry.CurrentUser and the RegistryKey it opens (the Run key and its one value).
+        ["Microsoft.Win32.Registry"] = new[] { "Microsoft.Win32.Registry", "Microsoft.Win32.RegistryKey" },
     };
 
     // Types whose members are usable only when tied exactly (an "Owner.Member" entry, no wildcard): any other member of
@@ -82,15 +87,22 @@ internal static class AssemblyGuard
     internal static readonly string[] ExactlyTiedTypes =
     {
         "System.Security.Cryptography.SHA256", "System.Security.Cryptography.ECDsa", "System.Security.Cryptography.AsymmetricAlgorithm",
+        "Microsoft.Win32.Registry", "Microsoft.Win32.RegistryKey",
     };
 
     // The only overload (parameter types as the signature decoder spells them) a reference to these members may use.
-    // ECDsa.Create(string) would create a type by name (CryptoConfig), so only the parameterless Create.
+    // ECDsa.Create(string) would create a type by name (CryptoConfig), so only the parameterless Create. Each registry method is pinned to the
+    // overload StartupEntry uses (OpenSubKey(string) opens read-only, SetValue with a kind can write another value type, GetValue with a default
+    // hides a missing value; none of them is needed).
     internal static readonly IReadOnlyDictionary<string, string[]> PinnedOverloads = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["System.Security.Cryptography.SHA256.HashData"] = new[] { "System.Byte[]" },
         ["System.Security.Cryptography.ECDsa.Create"] = Array.Empty<string>(),
         ["System.Security.Cryptography.ECDsa.VerifyData"] = new[] { "System.Byte[]", "System.Byte[]", "System.Security.Cryptography.HashAlgorithmName" },
+        ["Microsoft.Win32.RegistryKey.OpenSubKey"] = new[] { "System.String", "System.Boolean" },
+        ["Microsoft.Win32.RegistryKey.GetValue"] = new[] { "System.String" },
+        ["Microsoft.Win32.RegistryKey.SetValue"] = new[] { "System.String", "System.Object" },
+        ["Microsoft.Win32.RegistryKey.DeleteValue"] = new[] { "System.String", "System.Boolean" },
     };
 
     internal static readonly string[] CoreAllowedReferences =
@@ -119,7 +131,8 @@ internal static class AssemblyGuard
     // DataFolder is the one reviewed write path (spec "Rule 7, reworded"): besides the two write APIs, every FileStream
     // constructor (all overloads share the name ..ctor) and OpenFile on the file-dialog family (a dialog hands out a
     // writable stream), DPAPI and the zip reader. ServiceClient is the one network path, LinkOpener and Relauncher the
-    // two process starts (Arguments for Relauncher only), AutoUpdater the one SHA-256 and signature user (exact members).
+    // two process starts (Arguments for Relauncher only), AutoUpdater the one SHA-256 and signature user (exact members), StartupEntry the one
+    // registry user (exact members: the field Registry.CurrentUser and the four RegistryKey methods on the Run key).
     internal static readonly IReadOnlyDictionary<string, string[]> AppTiedMembers = new Dictionary<string, string[]>
     {
         ["TrialsOverlay.App.DataFolder"] = new[]
@@ -153,6 +166,11 @@ internal static class AssemblyGuard
         {
             "System.Diagnostics.Process.Start", "System.Diagnostics.ProcessStartInfo..ctor",
             "System.Diagnostics.ProcessStartInfo.set_FileName", "System.Diagnostics.ProcessStartInfo.set_UseShellExecute",
+        },
+        ["TrialsOverlay.App.StartupEntry"] = new[]
+        {
+            "Microsoft.Win32.Registry.CurrentUser", "Microsoft.Win32.RegistryKey.OpenSubKey", "Microsoft.Win32.RegistryKey.GetValue",
+            "Microsoft.Win32.RegistryKey.SetValue", "Microsoft.Win32.RegistryKey.DeleteValue",
         },
     };
 
@@ -335,7 +353,8 @@ internal static class AssemblyGuard
                     result.Add($"{asm}: file-system write API {owner}.{name}");
 
                 // A banned type that is allowed (Process, ProcessStartInfo) and an exactly tied type (SHA256, ECDsa,
-                // AsymmetricAlgorithm) are usable only through exactly tied members.
+                // AsymmetricAlgorithm, Registry, RegistryKey) are usable only through exactly tied members (a field such as Registry.LocalMachine
+                // is a member reference too).
                 if ((BannedTypes.Contains(owner, StringComparer.Ordinal) || ExactlyTiedTypes.Contains(owner, StringComparer.Ordinal))
                     && !(allowedFileWriteMembers != null && allowedFileWriteMembers.Values.Any(v => v.Contains(owner + "." + name, StringComparer.Ordinal))))
                     result.Add($"{asm}: reference to forbidden member {owner}.{name}");
@@ -399,8 +418,9 @@ internal static class AssemblyGuard
         return ns.Length == 0 ? name : ns + "." + name;
     }
 
-    // Decodes every method body and reports each call/callvirt/newobj/ldftn/ldvirtftn to an allowlisted write member
-    // whose caller (outermost enclosing type) is not the allowed one. using static, aliases and comments cannot hide a call here.
+    // Decodes every method body and reports each call/callvirt/newobj/ldftn/ldvirtftn to a tied member, and each field load or store
+    // (ldsfld, ldfld, ...) of a tied field (Registry.CurrentUser), whose caller (outermost enclosing type) is not the allowed one. using static,
+    // aliases and comments cannot hide a call here.
     static void CallerViolations(PEReader pe, MetadataReader reader, string asm, IReadOnlyDictionary<string, string[]> allowed, List<string> result)
     {
         var members = allowed.Values.SelectMany(v => v).ToArray();
@@ -424,7 +444,8 @@ internal static class AssemblyGuard
         }
     }
 
-    /// <summary>Decodes an IL body and returns the metadata token of every method operand (call, callvirt, newobj, ldftn, ...).
+    /// <summary>Decodes an IL body and returns the metadata token of every method operand (call, callvirt, newobj, ldftn, ...) and every field
+    /// operand (ldsfld, ldfld, ldsflda, stsfld, ...).
     /// Fails closed: a reserved opcode, a negative or oversized switch count or a truncated operand is added to <paramref name="errors"/>
     /// and decoding of that body stops there (the file-write guard cannot vouch for the rest of it).</summary>
     internal static List<int> MethodTokens(byte[] il, string where, List<string> errors)
@@ -462,7 +483,7 @@ internal static class AssemblyGuard
             }
             var size = OperandSize(operandType);
             if (i + size > il.Length) { errors.Add($"truncated IL operand in {where} (cannot verify file-write calls)"); break; }
-            if (operandType == OperandType.InlineMethod) tokens.Add(BitConverter.ToInt32(il, i));
+            if (operandType is OperandType.InlineMethod or OperandType.InlineField) tokens.Add(BitConverter.ToInt32(il, i));
             i += size;
         }
         return tokens;

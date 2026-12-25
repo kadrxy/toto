@@ -42,6 +42,13 @@ public class LocalPlayerTests
     [Fact] public void Parse_LocalLine_WithoutTimestamp() =>
         Assert.Null(Assert.IsType<LocalPlayerEvent>(LogParser.Parse(Local("Moth")[Ts.Length..])).Time);
 
+    [Fact] public void The_local_line_carries_its_slot_and_nothing_else_changes()
+    {
+        var e = Assert.IsType<LocalPlayerEvent>(LogParser.Parse(Local("Moth")));
+        Assert.Equal((11, new LocalPlayer(Id, "Moth")), (e.Slot, e.Player));
+        Assert.Equal(new DateTime(2026, 12, 7, 10, 43, 46, 334), e.Time);
+    }
+
     // Other players' lines never count, a player who calls themself "local" included.
     [Theory]
     [InlineData("Lantern_Wisp42", "Lantern_Wisp42")]
@@ -49,10 +56,10 @@ public class LocalPlayerTests
     [InlineData("local", "local")]
     [InlineData("x] [local", "x] [local")]
     [InlineData("a, IsLocallyControlled = Yes", "a, IsLocallyControlled = Yes")]
-    public void Parse_OtherPlayers_Ignored(string shown, string name) => Assert.Null(LogParser.Parse(Other(shown, name)));
+    public void A_remote_line_is_never_a_local_player(string shown, string name) => Assert.IsType<MatchPlayerEvent>(LogParser.Parse(Other(shown, name)));
 
-    [Fact] public void Parse_OtherPlayer_NamedToLookLikeTheLocalLine_Ignored() =>
-        Assert.Null(LogParser.Parse(Other("x", "y] Player Init Replicated. Player Id = z [abcde] [" + Id + "],  Player Slot = 1, IsLocallyControlled = Yes")));
+    [Fact] public void Parse_OtherPlayer_NamedToLookLikeTheLocalLine_IsNotLocal() =>
+        Assert.IsType<MatchPlayerEvent>(LogParser.Parse(Other("x", "y] Player Init Replicated. Player Id = z [abcde] [" + Id + "],  Player Slot = 1, IsLocallyControlled = Yes")));
 
     [Theory]
     [InlineData("00000000-0000-0000-0000-000000000000")]
@@ -63,13 +70,15 @@ public class LocalPlayerTests
     public void Parse_LocalLine_BadIdIgnored(string id) => Assert.Null(LogParser.Parse(Local("Moth", id)));
 
     [Theory]
-    [InlineData(Ts + "RB:  [local] Player Init Replicated. Player Id = Moth [0TJbT] [" + Id + "],  Player Slot = 11, IsLocallyControlled = No ")]
     [InlineData(Ts + "RB:  [local] Player Init Replicated. Player Id = Moth [0TJbT] [" + Id + "],  Player Slot = 11")]
     [InlineData(Ts + "RB:  [local] Player Init Replicated. Player Id =  [0TJbT] [" + Id + "],  Player Slot = 11, IsLocallyControlled = Yes ")]
     [InlineData(Ts + "RB:  [local] Player Init Replicated. Player Id = Moth [" + Id + "],  Player Slot = 11, IsLocallyControlled = Yes ")]
     [InlineData(Ts + "RB:  Player Init Replicated. Player Id = Moth [0TJbT] [" + Id + "],  Player Slot = 11, IsLocallyControlled = Yes ")]
     [InlineData(Ts + "LogTemp: [local] Player Init Replicated. Player Id = Moth [0TJbT] [" + Id + "],  Player Slot = 11, IsLocallyControlled = Yes ")]
     public void Parse_LocalLine_OtherShapesIgnored(string line) => Assert.Null(LogParser.Parse(line));
+
+    [Fact] public void A_local_tagged_line_that_says_No_is_not_the_local_player() =>
+        Assert.IsType<MatchPlayerEvent>(LogParser.Parse(Ts + "RB:  [local] Player Init Replicated. Player Id = Moth [0TJbT] [" + Id + "],  Player Slot = 11, IsLocallyControlled = No "));
 
     [Theory]
     [InlineData(Id, true)]

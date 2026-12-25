@@ -31,7 +31,6 @@ public class CommunityMetaJsonTests
         Assert.Equal(new CodeMeta(null, 0, 2, CodeVote.Down), c.MetaFor("res_mt01", "978978"));
         Assert.Equal(new CodeMeta(null, 1, 1, CodeVote.None), c.MetaFor("TSR_MT01", "215215"));
         Assert.Equal(new[] { new Contributor(kadrxy, 41), new Contributor(new PlayerCard("Moth", null, null, null), 2) }, c.Contributors);
-        Assert.Equal(kadrxy, c.Owner);
     }
 
     [Fact] public void Codes_WithoutMetadata_ReadsAsNone()
@@ -40,7 +39,6 @@ public class CommunityMetaJsonTests
         Assert.Equal("A1", c.Table.Find("PF_Trial", "999999")!.Code);
         Assert.Null(c.MetaFor("PF_Trial", "999999"));
         Assert.Empty(c.Contributors);
-        Assert.Null(c.Owner);
     }
 
     [Theory]
@@ -158,16 +156,6 @@ public class CommunityMetaJsonTests
         Assert.Equal("p500", c.Contributors[^1].Player.Name);
     }
 
-    [Theory]
-    [InlineData(",\"owner\":null")]
-    [InlineData(",\"owner\":\"Kadrxy\"")]
-    [InlineData(",\"owner\":{\"icon\":38}")]
-    [InlineData(",\"owner\":{\"name\":\" \"}")]
-    public void Codes_BadOwner_IsNull(string top) => Assert.Null(One("", top).Owner);
-
-    [Fact] public void Codes_OwnerWithoutStats() =>
-        Assert.Equal(new PlayerCard("Kadrxy", null, null, null), One("", ",\"owner\":{\"name\":\"Kadrxy\"}").Owner);
-
     [Fact] public void Codes_InvalidEntry_LeavesNoMeta()
     {
         var c = Parse("{\"version\":\"v1\",\"entries\":[{\"trial\":\"bad trial\",\"seed\":\"1\",\"code\":\"1\",\"up\":1,\"down\":1}]}")!;
@@ -194,12 +182,11 @@ public class CommunityCodesTests
     {
         var meta = new CodeMeta(null, 1, 0, CodeVote.None);
         var c = CommunityCodes.Create("v", new (AnswerEntry, CodeMeta?)[] { (E("A", "1001", "x"), meta), (E("B", "2002", "y"), null) },
-            new[] { new Contributor(new PlayerCard("P", 1, 0, 3), 2) }, new PlayerCard("O", null, null, null));
+            new[] { new Contributor(new PlayerCard("P", 1, 0, 3), 2) });
         Assert.Equal(2, c.Table.Count);
         Assert.Equal(meta, c.MetaFor("a", "1001"));
         Assert.Null(c.MetaFor("B", "2002"));
         Assert.Single(c.Contributors);
-        Assert.Equal("O", c.Owner!.Name);
     }
 
     [Fact] public void Plain_HasNoMetadata()
@@ -207,7 +194,6 @@ public class CommunityCodesTests
         var c = new CommunityCodes("v", AnswerTable.Empty.Put(E("A", "1001", "x")));
         Assert.Null(c.MetaFor("A", "1001"));
         Assert.Empty(c.Contributors);
-        Assert.Null(c.Owner);
         Assert.Equal(0, CommunityCodes.Empty.Table.Count);
         Assert.Equal("", CommunityCodes.Empty.Version);
     }
@@ -224,7 +210,7 @@ public class CommunityCodesTests
     }
 }
 
-// community.bin keeps the metadata, the contributors and the owner (release 1.3.0); a 1.2.0 cache reads as no metadata.
+// community.bin keeps the metadata and the contributors (release 1.3.0; the owner card is gone); a 1.2.0 cache reads as no metadata.
 public class CommunityFileMetaTests
 {
     static readonly DateTimeOffset T = new(2026, 12, 7, 5, 0, 0, TimeSpan.Zero);
@@ -241,7 +227,7 @@ public class CommunityFileMetaTests
                 (E("TSR_MT01", "215215", "C01 I14 L25"), new CodeMeta(new PlayerCard("Moth", null, 0, null), 1, 1, CodeVote.None)),
                 (E("SR_Trial", "396396", "Taç 1, Kupa 5"), null),
             },
-            new[] { new Contributor(Kadrxy, 41), new Contributor(new PlayerCard("Moth", null, null, 3), 1) }, Kadrxy);
+            new[] { new Contributor(Kadrxy, 41), new Contributor(new PlayerCard("Moth", null, null, 3), 1) });
         var back = CommunityFile.Parse(CommunityFile.Serialize(c), T)!;
         Assert.Equal("abc123", back.Version);
         Assert.Equal(4, back.Table.Count);
@@ -252,7 +238,6 @@ public class CommunityFileMetaTests
         }
         Assert.Null(back.MetaFor("SR_Trial", "396396"));
         Assert.Equal(c.Contributors, back.Contributors);
-        Assert.Equal(Kadrxy, back.Owner);
     }
 
     [Fact] public void RoundTrip_KeepsOwn()
@@ -270,12 +255,11 @@ public class CommunityFileMetaTests
         Assert.False(back.MetaFor("A", "2002")!.Own);
     }
 
-    [Fact] public void RoundTrip_NoMetadataNoContributorsNoOwner()
+    [Fact] public void RoundTrip_NoMetadataNoContributors()
     {
         var back = CommunityFile.Parse(CommunityFile.Serialize(new CommunityCodes("v", AnswerTable.Empty.Put(E("A", "1001", "x")))), T)!;
         Assert.Null(back.MetaFor("A", "1001"));
         Assert.Empty(back.Contributors);
-        Assert.Null(back.Owner);
     }
 
     [Fact] public void Serialize_WritesTheWireShape()
@@ -283,7 +267,7 @@ public class CommunityFileMetaTests
         var c = CommunityCodes.Create("v", new (AnswerEntry, CodeMeta?)[]
         {
             (E("A", "1001", "x"), new CodeMeta(new PlayerCard("P", 7, null, 9), 2, 1, CodeVote.None)),
-        }, new[] { new Contributor(new PlayerCard("P", 7, null, 9), 1) }, null);
+        }, new[] { new Contributor(new PlayerCard("P", 7, null, 9), 1) });
         Assert.Equal("{\"format\":\"trials-overlay-community\",\"version\":2,\"codesVersion\":\"v\",\"entries\":[{\"trial\":\"A\",\"seed\":\"1001\","
             + "\"code\":\"x\",\"difficulty\":null,\"savedAt\":\"2026-12-07T05:00:00Z\",\"by\":{\"name\":\"P\",\"icon\":7,\"level\":9},\"up\":2,\"down\":1}],"
             + "\"contributors\":[{\"name\":\"P\",\"icon\":7,\"level\":9,\"count\":1}]}",
@@ -302,7 +286,6 @@ public class CommunityFileMetaTests
         Assert.Equal("4601", back.Table.Find("PF_Trial", "8008")!.Code);
         Assert.Null(back.MetaFor("PF_Trial", "8008"));
         Assert.Empty(back.Contributors);
-        Assert.Null(back.Owner);
         Assert.True(OnlineFlow.NeedsCodes(back.Version, "abc123"));
     }
 
@@ -310,13 +293,27 @@ public class CommunityFileMetaTests
     [Fact] public void Format1_WithMetadata_KeepsItButNotTheVersion()
     {
         var c = CommunityCodes.Create("abc123", new (AnswerEntry, CodeMeta?)[] { (E("A", "1001", "x"), new CodeMeta(Kadrxy, 2, 1, CodeVote.Up)) },
-            new[] { new Contributor(Kadrxy, 3) }, Kadrxy);
+            new[] { new Contributor(Kadrxy, 3) });
         var v1 = Encoding.UTF8.GetString(CommunityFile.Serialize(c)).Replace("\"version\":2", "\"version\":1");
         var back = CommunityFile.Parse(Encoding.UTF8.GetBytes(v1), T)!;
         Assert.Null(back.Version);
         Assert.Equal(c.MetaFor("A", "1001"), back.MetaFor("A", "1001"));
         Assert.Equal(c.Contributors, back.Contributors);
-        Assert.Equal(Kadrxy, back.Owner);
+    }
+
+    // An older file (1.3.0 to 2.1.0) holds the owner's card: it loads, the card is dropped, and a written file has no "owner".
+    [Fact] public void CommunityFile_ReadsAnOlderFileWithAnOwnerCard()
+    {
+        var c = CommunityCodes.Create("abc123", new (AnswerEntry, CodeMeta?)[] { (E("A", "1001", "x"), new CodeMeta(Kadrxy, 2, 1, CodeVote.Up)) },
+            new[] { new Contributor(Kadrxy, 3) });
+        var written = Encoding.UTF8.GetString(CommunityFile.Serialize(c));
+        Assert.DoesNotContain("owner", written);
+        var older = written[..^1] + ",\"owner\":{\"name\":\"Kadrxy 620km/h\",\"icon\":38,\"prestige\":12,\"level\":45}}";
+        var back = CommunityFile.Parse(Encoding.UTF8.GetBytes(older), T)!;
+        Assert.Equal("abc123", back.Version);
+        Assert.Equal(c.MetaFor("A", "1001"), back.MetaFor("A", "1001"));
+        Assert.Equal(c.Contributors, back.Contributors);
+        Assert.Equal(written, Encoding.UTF8.GetString(CommunityFile.Serialize(back)));
     }
 
     [Fact] public void Format2_RoundTripsTheVersion()
@@ -364,15 +361,14 @@ public class AnswerStoreMetaTests
         (E("A", "1001", "c1"), Added),
         (E("A", "2002", "c2"), Archive),
         (E("B", "1001", "x"), null),
-    }, People, Kadrxy);
+    }, People);
 
     static AnswerStore Store(AnswerTable? own = null) => new(own ?? AnswerTable.Empty, _ => null);
 
-    [Fact] public void New_HasNoContributorsOrOwner()
+    [Fact] public void New_HasNoContributors()
     {
         var s = Store();
         Assert.Empty(s.Contributors);
-        Assert.Null(s.Owner);
         Assert.Null(s.MetaFor("A", "1001"));
     }
 
@@ -386,7 +382,6 @@ public class AnswerStoreMetaTests
         Assert.Equal((1, 1), (changed, community));
         Assert.Equal(3, s.Community.Count);
         Assert.Equal(People, s.Contributors);
-        Assert.Equal(Kadrxy, s.Owner);
         Assert.Equal(Added, s.MetaFor("a", "1001"));
         Assert.Equal(Archive, s.MetaFor("A", "2002"));
         Assert.Null(s.MetaFor("B", "1001"));
@@ -403,7 +398,6 @@ public class AnswerStoreMetaTests
         Assert.Equal(1, community);
         Assert.Null(s.MetaFor("A", "1001"));
         Assert.Empty(s.Contributors);
-        Assert.Null(s.Owner);
     }
 
     [Fact] public void MetaFor_OwnCodeThatDiffers_IsNull()

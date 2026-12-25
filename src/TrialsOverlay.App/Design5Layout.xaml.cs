@@ -27,7 +27,7 @@ public partial class Design5Layout : UserControl, ILiveLayout
         HeroPlate.Source = Art.Image(ArtNames.BlackveilMedium);
         FrameImage.Source = Art.Image(ArtNames.PhotoFrame);
         ClipImage.Source = Art.Image(ArtNames.Clip);
-        InfoPanel.Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble);
+        InfoPanel.Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate);
         SeedIcon.Source = Art.Image(ArtNames.Copy);
         RegionIcon.Source = Art.Image(ArtNames.ObjectivePing);
         TimeIcon.Source = Art.Image(ArtNames.ItemTimeExtender);
@@ -47,7 +47,7 @@ public partial class Design5Layout : UserControl, ILiveLayout
 
     public void ShowPage(bool shown) => PageHost.Visibility = shown ? Visibility.Visible : Visibility.Hidden;
 
-    // The page is the shell's page art: under a bar the shell's own copy shows around the scaled layout.
+    // The page is the shell's page art: where the own page is hidden the shell's own art shows across the live page.
     public FrameworkElement? CreateFullPage() => null;
 
     // Nothing of this design runs to the page's edge.

@@ -57,4 +57,22 @@ public class LocalesTests
         }
         Assert.Equal("6/12/2026 14:32", at.ToString("d/M/yyyy HH:mm", Locales.Culture("ar-SA")));
     }
+
+    // Notlar's dates: the culture's own short date, without the right-to-left marks Arabic's short-date pattern itself holds
+    // (the bundled fonts draw them as boxes).
+    [Fact]
+    public void ShortDate_IsTheCulturesShortDateWithoutFormatCharacters()
+    {
+        var date = new DateOnly(2026, 12, 6);
+        foreach (var id in Locales.All)
+        {
+            var text = Locales.ShortDate(date, Locales.Culture(id));
+            Assert.False(string.IsNullOrWhiteSpace(text), id);
+            Assert.DoesNotContain(text, c => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format);
+        }
+        Assert.Contains(date.ToString("d", Locales.Culture("ar-SA")), c => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format);
+        Assert.Equal("6.12.2026", Locales.ShortDate(date, Locales.Culture("tr-TR")));
+        Assert.Equal("12/6/2026", Locales.ShortDate(date, Locales.Culture("en-US")));
+        Assert.StartsWith("6/12/2026", Locales.ShortDate(date, Locales.Culture("ar-SA")));
+    }
 }

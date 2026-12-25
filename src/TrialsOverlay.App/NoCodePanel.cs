@@ -9,6 +9,7 @@ namespace TrialsOverlay.App;
 /// <summary>
 /// The panel that replaces the code area for a trial without a puzzle code: a title and one calm line, no buttons.
 /// Dark look: the double list plate (600 x 132). Paper look (design 7): the same two lines in ink inside a dashed outline.
+/// Glass look (Modern): a glass plate with a 1 px edge and rounded corners.
 /// </summary>
 public sealed class NoCodePanel : Border, ILookable, ILanguageAware
 {
@@ -19,8 +20,6 @@ public sealed class NoCodePanel : Border, ILookable, ILanguageAware
         Stroke = PaperInk.Line, StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 3, 2 },
         RadiusX = 4, RadiusY = 4, IsHitTestVisible = false,
     };
-    readonly Brush? darkPlate = ArtBrush.Fill(ArtNames.ListBackgroundDouble) ?? SpacedText.Hex("#17181D");
-
     public NoCodePanel()
     {
         Width = 600;
@@ -36,8 +35,7 @@ public sealed class NoCodePanel : Border, ILookable, ILanguageAware
         grid.Children.Add(outline);
         grid.Children.Add(texts);
         Child = grid;
-        SetLook(CodeLook.Dark);
-        ApplyLanguage();
+        ApplyLanguage(); // drawn at the first SetLook: the plate's art is asked for only where Dark is drawn
     }
 
     /// <summary>The look the panel is drawn in.</summary>
@@ -47,10 +45,20 @@ public sealed class NoCodePanel : Border, ILookable, ILanguageAware
     {
         Look = look;
         var paper = look == CodeLook.Paper;
-        Background = paper ? Brushes.Transparent : darkPlate;
+        var glass = look == CodeLook.Glass;
+        // A switch, not a pick: only the Dark look reads the plate's art.
+        Background = look switch
+        {
+            CodeLook.Paper => Brushes.Transparent,
+            CodeLook.Glass => GlassInk.Plate,
+            _ => ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate) ?? SpacedText.Hex("#17181D"),
+        };
+        BorderBrush = glass ? GlassInk.PlateEdge : null;
+        BorderThickness = new Thickness(glass ? 1 : 0);
+        CornerRadius = new CornerRadius(glass ? GlassInk.PlateRadius : 0);
         outline.Visibility = paper ? Visibility.Visible : Visibility.Collapsed;
-        title.Foreground = paper ? PaperInk.Ink : Brushes.White;
-        line.Foreground = paper ? PaperInk.Soft : SpacedText.Hex("#B3FFFFFF");
+        title.Foreground = LookTokens.Pick(look, Brushes.White, PaperInk.Ink, GlassInk.Ink);
+        line.Foreground = LookTokens.Pick(look, SpacedText.Hex("#B3FFFFFF"), PaperInk.Soft, GlassInk.Soft);
         line.SetResourceReference(TextBlock.FontFamilyProperty, paper ? "MonoFont" : "UiFont");
         line.FontWeight = paper ? FontWeights.Bold : FontWeights.Normal;
         line.Margin = new Thickness(0, paper ? 14 : 8, 0, 0);

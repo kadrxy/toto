@@ -24,6 +24,8 @@ public partial class DataPage : UserControl
     // The rows the list was last built with, in list order.
     List<ListRow> _rows = new();
     bool _locked;
+    // The rows' delete icon, made once for all of them (null when the art is missing).
+    readonly ImageSource? _rowIcon;
 
     /// <summary>Answers a confirm question in place of the message box (the render harness); null asks the person.</summary>
     public Func<string, bool>? Confirmer { get; set; }
@@ -42,8 +44,11 @@ public partial class DataPage : UserControl
         // A row is the same row across rebuilds while its trial, seed (and, for a seedless code, canonical code) are listed (the First flag and the spelling may change).
         Rows.KeyOf = item => item is ListRow row ? (row.Entry.Trial, row.Entry.Seed, row.Entry.IsSeedless ? PuzzleCatalog.Canonical(row.Entry.Trial, row.Entry.Code) : "") : item;
         Rows.DeleteRequested += item => { if (item is ListRow row) DeleteOne(row.Entry); };
-        ImportIcon.Source = Art.Image(ArtNames.Copy);
-        DeleteIcon.Source = Art.Image(ArtNames.TagDelete);
+        ImportIcon.Source = PageGlyphs.Icon(ArtNames.Copy, PageGlyphs.Import);
+        DeleteIcon.Source = PageGlyphs.Icon(ArtNames.TagDelete, PageGlyphs.Trash);
+        _rowIcon = PageGlyphs.Icon(ArtNames.TagDelete, PageGlyphs.Trash);
+        DeleteBox.Background = InkScale.Active.Red(0x14);
+        DeleteBox.BorderBrush = InkScale.Active.Red(InkScale.Active.Rim(0x14, 0x33));
         ApplyLanguage();
         // The list takes the height the rest of the page leaves, so the action card always stays in view.
         foreach (var part in new FrameworkElement[] { this, BrokenText, ActsHost, FootHost }) part.SizeChanged += (_, _) => UpdateListMax();
@@ -89,6 +94,12 @@ public partial class DataPage : UserControl
         ShowNotice();
         ShowCommunity();
         Refresh();
+    }
+
+    /// <summary>Stops following the store's changes (the shell is being replaced); the store stays bound for anything still reading it.</summary>
+    internal void Release()
+    {
+        if (Store != null) Store.Changed -= OnStoreChanged;
     }
 
     // New community codes (a sync, a sign-out) change the count and may drop own codes equal to them: a shown page follows at once.
@@ -200,13 +211,12 @@ public partial class DataPage : UserControl
             Text = WindowText.EntryDate(entry.SavedAt),
         });
 
-        var icon = Art.Image(ArtNames.TagDelete);
         var delete = new Button
         {
             Style = (Style)FindResource("RowIconButton"),
-            Content = icon is null
+            Content = _rowIcon is null
                 ? new TextBlock { Style = (Style)FindResource("DimText"), Text = WindowText.DeleteOne }
-                : new Image { Source = icon, Width = 22, Height = 22, Stretch = Stretch.Uniform },
+                : new Image { Source = _rowIcon, Width = 22, Height = 22, Stretch = Stretch.Uniform },
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             ToolTip = WindowText.DeleteOne,
@@ -219,7 +229,7 @@ public partial class DataPage : UserControl
         {
             Child = grid,
             Height = 46,
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = (Brush)FindResource("CardLine"),
             BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0),
         };
     }

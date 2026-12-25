@@ -81,7 +81,7 @@ internal sealed class ClassicSkin : IIslandSkin
             IslandKind.RefEntry => RefEntry(m),
             _ => Compact(m),
         };
-        // The info row (F2): a second section under the content, a thin line between.
+        // The info row (the info key's): a second section under the content, a thin line between.
         if (m.Info is { } info)
         {
             var stack = new StackPanel();
@@ -121,11 +121,11 @@ internal sealed class ClassicSkin : IIslandSkin
 
     // ---- the info row ----
 
-    const double InfoPad = 22, ChipGap = 6, CellSize = 24, CellGlyph = 15;
+    const double InfoPad = 22;
 
-    // The map and the difficulty, then the result chip and the modifiers as symbol cells: at most two lines under the cap, the last
-    // cell a "+N" when more would follow. Language text flows as the language does; the lines sit on the side the language reads from.
-    FrameworkElement InfoRow(IslandInfo info)
+    // The map and the difficulty, then the result chip on a line of its own. Language text flows as the language does; the lines sit
+    // on the side the language reads from.
+    static FrameworkElement InfoRow(IslandInfo info)
     {
         var side = Strings.Current.RightToLeft ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         var column = new StackPanel { Margin = new Thickness(InfoPad, 10, InfoPad, 12) };
@@ -149,19 +149,12 @@ internal sealed class ClassicSkin : IIslandSkin
             }
             column.Children.Add(head);
         }
-        var lines = CellLines(info.Modifiers, Math.Min(pill.Cap, IslandFit.WidthLimit) - 2 * InfoPad, info.Result is { } result ? ResultChip(result) : null);
-        var hasHead = column.Children.Count > 0;
-        for (var i = 0; i < lines.Count; i++)
+        if (info.Result is { } result)
         {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = side };
-            line.Margin = new Thickness(0, i > 0 ? ChipGap : hasHead ? 8 : 0, 0, 0);
-            for (var c = 0; c < lines[i].Count; c++)
-            {
-                lines[i][c].Margin = new Thickness(c == 0 ? 0 : ChipGap, 0, 0, 0);
-                lines[i][c].VerticalAlignment = VerticalAlignment.Center;
-                line.Children.Add(lines[i][c]);
-            }
-            column.Children.Add(line);
+            var chip = ResultChip(result);
+            chip.HorizontalAlignment = side;
+            chip.Margin = new Thickness(0, column.Children.Count > 0 ? 8 : 0, 0, 0);
+            column.Children.Add(chip);
         }
         return column;
     }
@@ -183,35 +176,6 @@ internal sealed class ClassicSkin : IIslandSkin
         };
         chip.SizeChanged += (_, e) => chip.CornerRadius = new CornerRadius(e.NewSize.Height / 2);
         return chip;
-    }
-
-    static double ChipWidth(Border chip)
-    {
-        chip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        return chip.DesiredSize.Width;
-    }
-
-    // The cells in rows of at most `room` wide, filled left to right, two rows at most, the result chip (`lead`) first on the first row
-    // and never dropped. When not every symbol has a place, the last cell shown is a "+N" for the ones left out (the one it replaces
-    // included). Symbols are data: the cells stay left to right in every language.
-    static List<List<FrameworkElement>> CellLines(IReadOnlyList<IslandModifier> modifiers, double room, Border? lead)
-    {
-        var leadWidth = lead is null ? 0 : ChipWidth(lead) + ChipGap;
-        var onFirst = Math.Max(0, (int)Math.Floor((room - leadWidth + ChipGap) / (CellSize + ChipGap)));
-        var perLine = Math.Max(0, (int)Math.Floor((room + ChipGap) / (CellSize + ChipGap)));
-        var capacity = Math.Max(1, onFirst + perLine);
-        var shown = modifiers.Count > capacity ? capacity - 1 : modifiers.Count;
-        var cells = new List<FrameworkElement>();
-        for (var i = 0; i < shown; i++) cells.Add(SymbolCell.Create(modifiers[i], CellSize, CellGlyph, false, CellShape.Circle));
-        if (shown < modifiers.Count) cells.Add(SymbolCell.Plus(modifiers.Count - shown, CellSize, false, CellShape.Circle));
-        var first = new List<FrameworkElement>();
-        if (lead is not null) first.Add(lead);
-        var take = Math.Min(cells.Count, onFirst);
-        first.AddRange(cells.Take(take));
-        var lines = new List<List<FrameworkElement>> { first };
-        if (cells.Count > take) lines.Add(cells.Skip(take).ToList());
-        if (first.Count == 0) lines.RemoveAt(0);
-        return lines;
     }
 
     // A row of cells, the one at `star` taking the room the others leave (it trims); `gap` between the cells.
@@ -409,7 +373,7 @@ internal sealed class ClassicSkin : IIslandSkin
         var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
         if (text.Length > 0)
         {
-            var room = Math.Min(pill.Cap, IslandFit.WidthLimit) - FieldChrome;
+            var room = pill.Limit - FieldChrome;
             var fit = TextFit.Tail(text, room, piece => Measure(piece, size));
             pill.FieldTrimmed |= fit.Trimmed;
             var shown = fit.Text;
@@ -469,7 +433,7 @@ internal sealed class ClassicSkin : IIslandSkin
         used += gap * (cells - 1);
         line.TextWrapping = TextWrapping.NoWrap;
         line.TextTrimming = TextTrimming.CharacterEllipsis;
-        line.MaxWidth = Math.Max(0, Math.Min(pill.Cap, IslandFit.WidthLimit) - used);
+        line.MaxWidth = Math.Max(0, pill.Limit - used);
         pill.CodeLineBlock = line;
     }
 

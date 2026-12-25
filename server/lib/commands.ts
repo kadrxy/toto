@@ -7,11 +7,11 @@ export const SUB_LIST = 'liste';
 export const SUB_PROFILE = 'profil';
 export const OPTION_USER = 'kişi';
 export const OPTION_LINK = 'link';
-export const USER_ALLOW = 'İzin ver';
-export const USER_REMOVE = 'İzni al';
+export const USER_ALLOW = 'Katkı izni ver';
+export const USER_REMOVE = 'Katkı iznini al';
 
 /** Bump whenever COMMANDS changes: health re-registers when the stored version differs. */
-export const COMMANDS_VERSION = '1.3.0-3';
+export const COMMANDS_VERSION = '2.2.0-1';
 
 // User install only (integration type 1); usable in guilds, the bot DM and private channels.
 const INSTALL = { integration_types: [1], contexts: [0, 1, 2] };
@@ -23,12 +23,12 @@ export const COMMANDS = [
   {
     type: 1,
     name: IZIN,
-    description: 'The Outlast Trials Overlay erişim izni',
+    description: 'The Outlast Trials Overlay katkı izni',
     ...INSTALL,
     options: [
-      { type: 1, name: SUB_ALLOW, description: 'Bir kişiye izin ver', options: [userOption, linkOption(false)] },
-      { type: 1, name: SUB_REMOVE, description: 'Bir kişinin iznini al', options: [userOption] },
-      { type: 1, name: SUB_LIST, description: 'İzinli kişileri listele' },
+      { type: 1, name: SUB_ALLOW, description: 'Bir kişiye katkı izni ver', options: [userOption, linkOption(false)] },
+      { type: 1, name: SUB_REMOVE, description: 'Bir kişinin katkı iznini al', options: [userOption] },
+      { type: 1, name: SUB_LIST, description: 'Katkı izni olanları listele' },
       { type: 1, name: SUB_PROFILE, description: 'Bir kişinin Outlast profilini kaydet', options: [userOption, linkOption(true)] },
     ],
   },
@@ -41,10 +41,10 @@ const ALLOW_BUTTON = /^allow:([0-9]{5,25})$/;
 
 export const isSnowflake = (v: unknown): v is string => typeof v === 'string' && SNOWFLAKE.test(v);
 
-/** The custom id of the `İzin ver` button under a denied login. */
-export const allowButtonId = (id: string): string => `allow:${id}`;
-
-/** The user id of an `allow:<id>` custom id, or null. */
+/**
+ * The user id of an `allow:<id>` custom id, or null: the `İzin ver` button that denied sign-ins posted in #log before 2.2.0.
+ * Nothing posts it any more; an old one still grants the contributor permission.
+ */
 export function parseAllowButton(customId: unknown): string | null {
   if (typeof customId !== 'string') return null;
   const m = ALLOW_BUTTON.exec(customId);

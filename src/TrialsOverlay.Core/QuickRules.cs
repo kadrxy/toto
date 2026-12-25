@@ -16,7 +16,7 @@ public static class QuickRules
     public static readonly TimeSpan Idle = TimeSpan.FromSeconds(8);
 
     /// <summary>
-    /// A code to type: an active run that types alone (<see cref="TypesAlone"/>: Murder, Broadcast, free text, a Decoder with every symbol fixed) whose code section (of this run) is in entry mode.
+    /// A code to type: an active run that types alone (<see cref="TypesAlone"/>: Murder, Broadcast, a Decoder with every symbol fixed) whose code section (of this run) is in entry mode.
     /// A REF number to type: the end screen of a run that takes a REF (still active, <see cref="TrialState.EndedAt"/> set; the game
     /// shows the REF there), or no run and a last trial that takes one. Anything else (a known code, Beguile, Win the Truth, the
     /// no-code panel, a Decoder that needs a symbol pick, a snapshot of another run) is not eligible: those finish with clicks and keep the window.
@@ -37,12 +37,13 @@ public static class QuickRules
     }
 
     /// <summary>
-    /// True when a code of this trial can be finished with typed keys: Murder, Broadcast, free text, and a Decoder whose boxes all have
-    /// their symbol fixed. A Decoder that needs a symbol pick (it is a click) cannot be finished, so it gets no quick entry (R2).
+    /// True when a code of this trial can be finished with typed keys: Murder, Broadcast, and a Decoder whose boxes all have
+    /// their symbol fixed. A Decoder that needs a symbol pick (it is a click) cannot be finished, so it gets no quick entry (R2). A trial
+    /// without a code entry (<see cref="PuzzleCatalog.HasEntry"/>), its read-only code included, never types.
     /// </summary>
-    public static bool TypesAlone(string trialId) => PuzzleCatalog.For(trialId) switch
+    public static bool TypesAlone(string trialId) => PuzzleCatalog.HasEntry(trialId) && PuzzleCatalog.For(trialId) switch
     {
-        PuzzleFormat.Murder or PuzzleFormat.Broadcast or PuzzleFormat.FreeText => true,
+        PuzzleFormat.Murder or PuzzleFormat.Broadcast => true,
         PuzzleFormat.Decoder => DecoderCode.For(trialId) is { } t && t.Stations.Take(t.MinParts).All(s => s.Symbol is not null),
         _ => false,
     };

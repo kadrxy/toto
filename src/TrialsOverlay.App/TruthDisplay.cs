@@ -11,7 +11,8 @@ namespace TrialsOverlay.App;
 /// to the code's devices (truth-known, truth-partial). Wide and dark (design 5): one row per round, the round's cream
 /// plaque on the left; with two devices the cards are wider and the block stays centred (truth-known-2p). Narrow
 /// (design 6): one column per round under a <c>TUR n</c> head (truth-known-d6). Paper (design 7): ink rows as wide as
-/// the layout makes the control, the cards sharing the row (truth-known-d7). The look and the shape only redraw it.
+/// the layout makes the control, the cards sharing the row (truth-known-d7). Glass: design 5's rows as glass cards. The look
+/// and the shape only redraw it; it draws nothing before the first <see cref="SetLook"/>.
 /// </summary>
 public sealed class TruthDisplay : UserControl, ILookable, IShapeable, ILanguageAware
 {
@@ -30,6 +31,7 @@ public sealed class TruthDisplay : UserControl, ILookable, IShapeable, ILanguage
     readonly List<TruthPlaque> plaques = new();
     readonly List<TruthCard> cards = new();
     string code = "";
+    bool drawn;
 
     public TruthDisplay()
     {
@@ -44,7 +46,8 @@ public sealed class TruthDisplay : UserControl, ILookable, IShapeable, ILanguage
 
     public void SetLook(CodeLook look)
     {
-        if (look == Look) return;
+        if (drawn && look == Look) return;
+        drawn = true;
         Look = look;
         Build();
     }
@@ -55,6 +58,9 @@ public sealed class TruthDisplay : UserControl, ILookable, IShapeable, ILanguage
         Shape = shape;
         Build();
     }
+
+    /// <summary>The rooms of the shown cards whose names are not shown whole (the render harness reads them).</summary>
+    public IReadOnlyList<string> CutRooms => cards.Where(card => card.RoomCut).Select(card => card.RoomText).ToList();
 
     /// <summary>Re-texts the plaques and the cards' accessible names and tooltips; the shown code stays.</summary>
     public void ApplyLanguage()
@@ -72,6 +78,7 @@ public sealed class TruthDisplay : UserControl, ILookable, IShapeable, ILanguage
 
     void Build()
     {
+        if (!drawn) return;
         plaques.Clear();
         cards.Clear();
         var parsed = TruthCode.TryParse(code, out var value);
@@ -177,7 +184,8 @@ public sealed class TruthDisplay : UserControl, ILookable, IShapeable, ILanguage
 /// A round's cream plaque (the murder machine's sign). Two lines (designs 5 and 7): the round label split at its number,
 /// the text before it in spaced capitals, the number large under it and any text after the number small beside it
 /// (<c>TUR</c> over <c>1</c>); it takes the height its row gives it. One line (design 6's column head): the whole label
-/// in spaced capitals (<c>TUR 1</c>). On paper it is glued on (a soft shadow) instead of standing out.
+/// in spaced capitals (<c>TUR 1</c>). On paper it is glued on (a soft shadow) instead of standing out. Glass: a key face with
+/// the same two lines, no cream and no shadow.
 /// </summary>
 internal sealed class TruthPlaque
 {
@@ -191,6 +199,7 @@ internal sealed class TruthPlaque
 
     readonly int number;
     readonly bool oneLine;
+    readonly bool glass;
     readonly StackPanel head = new() { HorizontalAlignment = HorizontalAlignment.Center };
     readonly TextBlock after = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = MurderMachine.SignText, VerticalAlignment = VerticalAlignment.Bottom };
 
@@ -198,6 +207,13 @@ internal sealed class TruthPlaque
     {
         this.number = number;
         this.oneLine = oneLine;
+        glass = look == CodeLook.Glass;
+        if (glass)
+        {
+            Root = GlassPlaque();
+            ApplyLanguage();
+            return;
+        }
         FrameworkElement lines;
         if (oneLine)
         {
@@ -225,26 +241,59 @@ internal sealed class TruthPlaque
         ApplyLanguage();
     }
 
-    /// <summary>The plaque (the cream sign).</summary>
+    /// <summary>The plaque (the cream sign; a key face in Glass).</summary>
     public Border Root { get; }
 
     /// <summary>Re-texts the label in the active language, upper-cased in its culture.</summary>
     public void ApplyLanguage()
     {
         var culture = Strings.Current.Culture;
+        var (ink, font) = glass ? (GlassInk.Faint, "UiFont") : (MurderMachine.SignText, "SignFont");
         if (oneLine)
         {
-            SpacedText.Fill(head, WindowText.TruthRound(number).ToUpper(culture), 19, MurderMachine.SignText, "SignFont", FontWeights.SemiBold, 3);
+            SpacedText.Fill(head, WindowText.TruthRound(number).ToUpper(culture), 19, ink, font, FontWeights.SemiBold, 3);
         }
         else
         {
             var (before, rest) = WindowText.TruthRoundAround();
-            SpacedText.Fill(head, before.Trim().ToUpper(culture), 14, MurderMachine.SignText, "SignFont", FontWeights.SemiBold, 3);
+            SpacedText.Fill(head, before.Trim().ToUpper(culture), 14, ink, font, FontWeights.SemiBold, 3);
             after.Text = rest.Trim().ToUpper(culture);
             after.Visibility = after.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             head.Visibility = head.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
         System.Windows.Automation.AutomationProperties.SetName(Root, WindowText.TruthRound(number));
+    }
+
+    // TUR (a 15 px line) over the number (a 30 px line), centred as a block; one line: the label alone.
+    Border GlassPlaque()
+    {
+        var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        lines.Children.Add(head);
+        if (!oneLine)
+        {
+            // A 15 px line without a height that would clip a letter's tail.
+            head.Margin = new Thickness(0, -1, 0, -1);
+            var digits = new TextBlock
+            {
+                Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture), FontSize = 28, Foreground = GlassInk.Ink,
+                LineHeight = 30, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            };
+            GlassInk.Digits(digits);
+            digits.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
+            after.Foreground = GlassInk.Faint;
+            after.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
+            after.SetResourceReference(FrameworkElement.FlowDirectionProperty, ShellView.TextFlowKey);
+            after.Margin = new Thickness(3, 0, 0, 3);
+            var numberRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            numberRow.Children.Add(digits);
+            numberRow.Children.Add(after);
+            lines.Children.Add(numberRow);
+        }
+        return new Border
+        {
+            Background = GlassInk.KeyFace, BorderBrush = GlassInk.KeyBorder, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(GlassInk.KeyRadius), Child = lines,
+        };
     }
 
     // TUR over the number, the text after the number small beside it on its baseline.

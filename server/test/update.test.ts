@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeSql } from './fake-sql.js';
+import { chain, fakeHits } from './fake-hits.js';
 
 vi.mock('../lib/auth.js', () => ({ authenticate: vi.fn() }));
+vi.mock('../lib/db.js', () => ({ ensureSchema: vi.fn(async () => {}), sql: vi.fn() }));
 vi.mock('../lib/discord.js', () => ({ post: vi.fn(async () => {}) }));
 vi.mock('../lib/github.js', async (orig) => ({ ...(await orig<typeof import('../lib/github.js')>()), latestRelease: vi.fn(), assetRange: vi.fn(), assetSignature: vi.fn() }));
 
 import { GET } from '../api/update.js';
 import { authenticate } from '../lib/auth.js';
+import { sql } from '../lib/db.js';
 import { post } from '../lib/discord.js';
 import { assetRange, assetSignature, latestRelease, parseDigest } from '../lib/github.js';
 import { msgAutoDownload } from '../lib/messages.js';
@@ -16,13 +20,30 @@ const SHA = 'a'.repeat(64);
 const rel = (size: number) => ({ version: '1.2.0', notes: '', assetId: 7, size, sha256: SHA, sigAssetId: 8 });
 const req = (q = '') => new Request(`https://x.test/api/update${q}`);
 
+const A = '123456789012345678';
+const B = '223456789012345678';
+const as = (id: string) => vi.mocked(authenticate).mockResolvedValue({ ok: true, user: { id, name: 'n', allowed: false } });
+
+let hits: ReturnType<typeof fakeHits>;
+let fake: ReturnType<typeof fakeSql>;
+
 beforeEach(() => {
-  vi.mocked(authenticate).mockResolvedValue({ ok: true, user: { id: '123456789012345678', name: 'n' } });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 11, 23, 10, 15, 0));
+  hits = fakeHits();
+  fake = fakeSql(chain(hits.handler));
+  vi.mocked(sql).mockReturnValue(fake.q);
+  // Updates need no contributor permission.
+  as(A);
+  vi.mocked(latestRelease).mockReset();
   vi.mocked(latestRelease).mockResolvedValue(rel(MIB4 * 2 + 10));
+  vi.mocked(assetRange).mockReset();
   vi.mocked(assetRange).mockResolvedValue(new Uint8Array([1, 2, 3]));
+  vi.mocked(assetSignature).mockReset();
   vi.mocked(assetSignature).mockResolvedValue(SIG);
   vi.mocked(post).mockClear();
 });
+afterEach(() => vi.useRealTimers());
 
 describe('digest parsing', () => {
   it('accepts sha256 and lowercases', () => {
@@ -110,6 +131,78 @@ describe('GET /api/update', () => {
   });
   it('message text', () => {
     expect(msgAutoDownload('123456789012345678', '1.2.0')).toBe('<@123456789012345678> 1.2.0 sürümünü otomatik indirdi');
+  });
+});
+
+describe('GET /api/update throttle', () => {
+  const LAST = '?v=1.2.0&i=2';
+
+  it('every read is counted, the last chunk also per version; unauthenticated counts nothing', async () => {
+    await GET(req('?v=1.2.0&i=0'));
+    await GET(req(LAST));
+    await GET(req());
+    expect(fake.calls.map((c) => c.values[3])).toEqual(['update', 'update', 'update-last:1.2.0', 'update']);
+    fake.calls.length = 0;
+    vi.mocked(authenticate).mockResolvedValue({ ok: false, response: new Response('{}', { status: 401 }) });
+    expect((await GET(req(LAST))).status).toBe(401);
+    expect(fake.calls).toEqual([]);
+  });
+
+  it('200 reads an hour as before (chunks and the info); the 201st is 429 before any GitHub read or #log post', async () => {
+    for (let n = 0; n < 199; n++) expect((await GET(req('?v=1.2.0&i=0'))).status).toBe(200);
+    expect((await GET(req())).status).toBe(200);
+    expect(assetRange).toHaveBeenCalledTimes(199);
+    expect(assetSignature).toHaveBeenCalledTimes(1);
+    vi.mocked(latestRelease).mockClear();
+    vi.mocked(assetRange).mockClear();
+    vi.mocked(assetSignature).mockClear();
+    for (const q of ['?v=1.2.0&i=0', LAST, '']) {
+      const res = await GET(req(q));
+      expect(res.status, q).toBe(429);
+      expect(await res.json()).toEqual({ ok: false, reason: 'limit' });
+      expect(res.headers.get('retry-after')).toBe('2700');
+    }
+    expect(latestRelease).not.toHaveBeenCalled();
+    expect(assetRange).not.toHaveBeenCalled();
+    expect(assetSignature).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('the last chunk: five an hour per version post as before; the sixth is 429 with no range read and no #log post', async () => {
+    for (let n = 1; n <= 5; n++) {
+      expect((await GET(req(LAST))).status).toBe(200);
+      expect(post).toHaveBeenCalledTimes(n);
+      expect(post).toHaveBeenLastCalledWith('DISCORD_LOG_CHANNEL_ID', msgAutoDownload(A, '1.2.0'));
+    }
+    expect(assetRange).toHaveBeenCalledTimes(5);
+    const res = await GET(req(LAST));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ ok: false, reason: 'limit' });
+    expect(res.headers.get('retry-after')).toBe('2700');
+    expect(assetRange).toHaveBeenCalledTimes(5);
+    expect(post).toHaveBeenCalledTimes(5);
+    // The other chunks still come.
+    expect((await GET(req('?v=1.2.0&i=1'))).status).toBe(200);
+    // A new version has its own count.
+    vi.mocked(latestRelease).mockResolvedValue({ ...rel(MIB4 * 2 + 10), version: '1.2.1' });
+    expect((await GET(req('?v=1.2.1&i=2'))).status).toBe(200);
+    expect(post).toHaveBeenLastCalledWith('DISCORD_LOG_CHANNEL_ID', msgAutoDownload(A, '1.2.1'));
+  });
+
+  it('the windows reset on the hour', async () => {
+    for (let n = 0; n < 5; n++) await GET(req(LAST));
+    expect((await GET(req(LAST))).status).toBe(429);
+    vi.setSystemTime(Date.UTC(2026, 11, 23, 11, 0, 0));
+    expect((await GET(req(LAST))).status).toBe(200);
+    expect(post).toHaveBeenCalledTimes(6);
+  });
+
+  it('another user is not affected', async () => {
+    for (let n = 0; n < 5; n++) await GET(req(LAST));
+    expect((await GET(req(LAST))).status).toBe(429);
+    as(B);
+    expect((await GET(req(LAST))).status).toBe(200);
+    expect(post).toHaveBeenLastCalledWith('DISCORD_LOG_CHANNEL_ID', msgAutoDownload(B, '1.2.0'));
   });
 });
 

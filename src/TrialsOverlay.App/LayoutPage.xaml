@@ -1,0 +1,79 @@
+<UserControl x:Class="TrialsOverlay.App.LayoutPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <Style TargetType="ScrollBar" BasedOn="{StaticResource PageScrollBar}"/>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <!-- Two columns in the page's flow (Arabic swaps them): the screen in miniature, and the controls beside it, centred in the page
+         area (the settings view gives Düzen the page area's width; the screen's size follows it, MiniatureFit). -->
+    <Grid Margin="0,8,0,0" HorizontalAlignment="Center" FlowDirection="{DynamicResource TextFlow}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="24"/>
+            <ColumnDefinition Width="356"/>
+        </Grid.ColumnDefinitions>
+        <!-- The game screen in miniature (its size and the blocks are set in code). Data: left to right in every language. -->
+        <Grid x:Name="Screen" VerticalAlignment="Top" FlowDirection="LeftToRight">
+            <Border Background="{StaticResource SceneBack}" CornerRadius="6"/>
+            <Canvas x:Name="Stage" KeyboardNavigation.TabNavigation="Local"/>
+            <Rectangle x:Name="GuideVertical" Width="1" HorizontalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+            <Rectangle x:Name="GuideHorizontal" Height="1" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+            <Border BorderBrush="{StaticResource SceneEdge}" BorderThickness="1" CornerRadius="6" IsHitTestVisible="False"/>
+        </Grid>
+        <!-- The controls scroll when the page runs out of room (Outlast's tall title under the update bar, or a save error). As on Genel the
+             scroller is 20 px wider on both sides and ends 12 px lower: room for the scroll bar, the cards' shades and the button's glow. -->
+        <ScrollViewer x:Name="ControlsScroll" Grid.Column="2" VerticalAlignment="Top" Margin="-20,0,-20,0" Focusable="False"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="Controls" Width="356" HorizontalAlignment="Left" Margin="20,0,0,12">
+                <StackPanel x:Name="IslandSizeLabel" Margin="0,0,0,6"/>
+                <Border x:Name="IslandSizeHost"/>
+                <!-- The panel's switch card. -->
+                <Grid Margin="0,14,0,0" Height="46">
+                    <local:SoftShadow Style="{StaticResource CardShade}"/>
+                    <local:PageCard x:Name="PanelCard" Style="{StaticResource PageCard}">
+                        <Grid Margin="16,0,12,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="PanelLabel" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold"
+                                       FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center"/>
+                            <Border x:Name="SwitchHost" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+                    </local:PageCard>
+                </Grid>
+                <StackPanel x:Name="PanelSizeLabel" Margin="0,14,0,6"/>
+                <Border x:Name="PanelSizeHost"/>
+                <StackPanel x:Name="PerRowLabel" Margin="0,14,0,6"/>
+                <Border x:Name="PerRowHost"/>
+                <StackPanel x:Name="FlowLabel" Margin="0,14,0,6"/>
+                <Border x:Name="FlowHost"/>
+                <!-- The rival panel: its switch card and, under it, its size (the card names it: no label of its own, so the column fits). -->
+                <Grid Margin="0,14,0,0" Height="46">
+                    <local:SoftShadow Style="{StaticResource CardShade}"/>
+                    <local:PageCard x:Name="RivalCard" Style="{StaticResource PageCard}">
+                        <Grid Margin="16,0,12,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="RivalLabel" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold"
+                                       FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center"/>
+                            <Border x:Name="RivalSwitchHost" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+                    </local:PageCard>
+                </Grid>
+                <Border x:Name="RivalSizeHost" Margin="0,6,0,0"/>
+                <!-- A save error, then Varsayılana dön. -->
+                <StackPanel x:Name="Row" Margin="0,14,0,0">
+                    <TextBlock x:Name="ErrorLine" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
+                               FlowDirection="{DynamicResource TextFlow}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" Visibility="Collapsed"/>
+                    <Button x:Name="ResetButton" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" Click="OnReset"/>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

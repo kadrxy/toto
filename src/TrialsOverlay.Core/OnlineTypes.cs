@@ -25,9 +25,9 @@ public sealed record LoginStart(string Id, Uri Url);
 
 public enum PollStatus { Pending, Ok, Denied, Expired }
 
-/// <summary>Why a sign-in was refused: no access (release 1.3.0: the allowlist; the old <c>not-member</c> reason reads as
-/// this too), cancelled on the Discord page, or anything else.</summary>
-public enum LoginDenial { NoRole, Cancelled, Error }
+/// <summary>Why a sign-in was refused: cancelled on the Discord page, or anything else (open access, 2026-12-22: the
+/// server no longer refuses an account; an old <c>no-role</c> or <c>not-member</c> reason reads as an error).</summary>
+public enum LoginDenial { Cancelled, Error }
 
 /// <summary>The answer to <c>GET /api/login/poll</c>. <see cref="Token"/> and <see cref="User"/> are set only for
 /// <see cref="PollStatus.Ok"/>, <see cref="Denial"/> only for <see cref="PollStatus.Denied"/>.</summary>
@@ -44,10 +44,13 @@ public sealed record LoginPoll(PollStatus Status, string? Token = null, OnlineUs
 /// <summary>The newest release the server knows of.</summary>
 public sealed record LatestRelease(AppVersion Version, string Notes);
 
-public enum SessionStatus { Ok, NoRole, SignedOut, Offline }
+public enum SessionStatus { Ok, SignedOut, Offline }
 
-/// <summary>The answer to <c>GET /api/session</c>. Anything but the server's own answer is <see cref="SessionStatus.Offline"/>.</summary>
-public sealed record SessionResult(SessionStatus Status, OnlineUser? User, LatestRelease? Latest, string? CodesVersion)
+/// <summary>The answer to <c>GET /api/session</c>. Anything but the server's own answer is <see cref="SessionStatus.Offline"/>.
+/// <see cref="Contributor"/>: the account may write to the community data (codes, votes, withdrawals; only a JSON true);
+/// <see cref="Profile"/>: the stored outlasttrialsstats link (<see cref="ProfileLink.Normalize"/>), or null.</summary>
+public sealed record SessionResult(SessionStatus Status, OnlineUser? User, LatestRelease? Latest, string? CodesVersion,
+    bool Contributor = false, string? Profile = null)
 {
     public static SessionResult Offline { get; } = new(SessionStatus.Offline, null, null, null);
 }
@@ -56,7 +59,7 @@ public sealed record SessionResult(SessionStatus Status, OnlineUser? User, Lates
 public enum ContributeStatus { Added, Same, Conflict, Invalid, Limit, Failed }
 
 /// <summary>How a vote ended (spec B): counted, the code is no longer the current one (stale), there is no code for the
-/// trial and seed (the server's <c>none</c>), or anything else (the network, a bad request, signed out, no role).</summary>
+/// trial and seed (the server's <c>none</c>), or anything else (the network, a bad request, signed out, no contributor permission).</summary>
 public enum VoteStatus { Voted, Stale, NoCode, Failed }
 
 /// <summary>The answer to a vote (<c>POST /api/contribute</c> with <c>vote</c>); <see cref="Up"/> and <see cref="Down"/>
@@ -102,3 +105,52 @@ public sealed record UpdateInfo(AppVersion Version, long Size, string Sha256, st
     public bool MatchesDigest(ReadOnlySpan<byte> sha256) =>
         sha256.Length == 32 && string.Equals(Convert.ToHexString(sha256), Sha256, StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>How saving the profile link ended (<c>POST /api/session</c>, spec goal 7): stored (or cleared), refused as not a
+/// profile link, signed out, or anything else (the network, an answer that is not the server's own).</summary>
+public enum ProfileSaveStatus { Saved, Invalid, SignedOut, Offline }
+
+/// <summary>The answer to saving the profile link: <see cref="Profile"/> is the link the server now holds (null: none) for
+/// <see cref="ProfileSaveStatus.Saved"/>, else null.</summary>
+public sealed record ProfileSave(ProfileSaveStatus Status, string? Profile);
+
+/// <summary>The two kinds of server notes (spec goal 8): the roadmap (Yakında) and the Murkoff notes.</summary>
+public enum NoteKind { Roadmap, Murkoff }
+
+/// <summary>A roadmap item's state: Planlandı or Yapılıyor.</summary>
+public enum NoteState { Planned, Doing }
+
+/// <summary>
+/// One server note (<see cref="OnlineJson.Note"/> checks it against <see cref="NoteRules"/>). A roadmap item has a
+/// <see cref="Title"/>, a <see cref="State"/> and a one-line <see cref="Text"/> (may be empty); a Murkoff note has
+/// <see cref="Who"/>, a <see cref="Date"/>, a <see cref="Text"/> that may hold line breaks and an optional
+/// <see cref="Source"/>. The <c>En</c> fields are the optional English texts.
+/// </summary>
+public sealed record NoteItem(int Id, NoteKind Kind, string? Title, string? TitleEn, string Text, string? TextEn,
+    NoteState? State, string? Who, string? Source, DateOnly? Date)
+{
+    /// <summary>The title to show: Turkish shows <see cref="Title"/>, every other language <see cref="TitleEn"/>, else
+    /// <see cref="Title"/>.</summary>
+    public string? TitleFor(bool turkish) => turkish ? Title : TitleEn ?? Title;
+
+    /// <summary>The text to show: Turkish shows <see cref="Text"/>, every other language <see cref="TextEn"/>, else
+    /// <see cref="Text"/>.</summary>
+    public string TextFor(bool turkish) => turkish ? Text : TextEn ?? Text;
+}
+
+/// <summary>The notes of <c>GET /api/codes?op=notes</c>, each kind in the server's order, at most
+/// <see cref="NoteRules.MaxPerKind"/> each.</summary>
+public sealed record NoteList(IReadOnlyList<NoteItem> Roadmap, IReadOnlyList<NoteItem> Murkoff)
+{
+    /// <summary>True when <paramref name="other"/> holds the same notes in the same order (the lists compare by their items; the
+    /// record's own equality compares the list objects).</summary>
+    public bool SameAs(NoteList? other) =>
+        other is not null && Roadmap.SequenceEqual(other.Roadmap) && Murkoff.SequenceEqual(other.Murkoff);
+}
+
+/// <summary>What the profile field's text means (<see cref="OnlineFlow.ReadProfileInput"/>): empty clears the saved link,
+/// a profile link is sent, anything else is refused before any request.</summary>
+public enum ProfileInputKind { Clear, Invalid, Send }
+
+/// <summary>The profile field read once: <see cref="Send"/> is <c>""</c> for a clear, the normalised link for a send.</summary>
+public sealed record ProfileInput(ProfileInputKind Kind, string Send);

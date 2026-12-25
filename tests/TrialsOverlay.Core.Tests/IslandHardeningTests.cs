@@ -55,7 +55,7 @@ public class IslandHardeningTests
 
     // Task 1 review minor 1: the area's top counts.
     [Fact] public void Fit_Place_UsesANonZeroAreaTop() =>
-        Assert.Equal(214.0, IslandFit.Place(new ScreenRect(0, 300, 1920, 1080), 1.5, 400).Top);
+        Assert.Equal(214.0, HudFit.Place(new ScreenRect(0, 300, 1920, 1080), 1.5, HudPlace.IslandDefault, 400, 54).Top);
 
     static TrialState Run(string trial, string runKey = "RES_MT01") =>
         new(true, trial, "Hard", null, T0.AddMinutes(-2), null, ImmutableList<string>.Empty, RunStart: T0.AddMinutes(-3));

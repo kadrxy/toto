@@ -13,7 +13,7 @@ public class CodeCandidatesTests
     // ---- Supports ----
 
     [Theory]
-    [InlineData("RES_MT01", true), InlineData("TSR_MT01", true), InlineData("FPI_MT01", true)]
+    [InlineData("RES_MT01", true), InlineData("TSR_MT01", true), InlineData("FPI_MT01", true), InlineData("PFC_MT01", true)]
     [InlineData("MHS_MT01", true), InlineData("CHJ_MT02", true), InlineData("MH_Trial", true)]
     [InlineData("FPI_MT02", false), InlineData("RE_TRIAL", false), InlineData("SR_TRIAL", false), InlineData("DTS_MT01", false)]
     public void Supports_PerFormat(string trial, bool expected) => Assert.Equal(expected, CodeCandidates.Supports(trial));
@@ -182,6 +182,16 @@ public class CodeCandidatesTests
     {
         var table = T(E("FPI_MT01", "1001", "moon star eye moon"), E("FPI_MT01", "2002", "star moon eye moon"));
         Assert.Equal(new[] { "moon star eye moon" }, Codes(CodeCandidates.Match("FPI_MT01", "MOON _ _ _", table)));
+    }
+
+    // Exfiltrate the Prison: the same symbol in two places narrows by place, like any other.
+    [Fact]
+    public void Prison_RepeatedSymbolDraft_NarrowsTheArchive()
+    {
+        var table = T(E("PFC_MT01", "1001", "crown crown moon club"), E("PFC_MT01", "2002", "crown moon crown club"),
+            E("PFC_MT01", "3003", "crown crown fire fire"), E("PFC_MT01", "4004", "4601"), E("FPI_MT01", "5005", "crown crown moon club"));
+        Assert.Equal(new[] { "crown crown moon club", "crown crown fire fire" }, Codes(CodeCandidates.Match("PFC_MT01", "crown crown _ _", table)));
+        Assert.Equal(new[] { "crown crown moon club" }, Codes(CodeCandidates.Match("PFC_MT01", "crown crown moon _", table)));
     }
 
     // ---- DecoderBoxes ----

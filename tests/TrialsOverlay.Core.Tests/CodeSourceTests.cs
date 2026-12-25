@@ -34,15 +34,15 @@ public class CodeSourceTests
     [Fact] public void OwnCode_NoCommunityCode_IsOwnWithoutVotes()
     {
         var s = Store(E("DTS_MT01", "5005", "4 7 1 9", "Hard"));
-        Assert.Equal(new CodeSource(SourceKind.Own, null, null), CodeSource.For(s, "DTS_MT01", "5005", gateOpen: true));
+        Assert.Equal(new CodeSource(SourceKind.Own, null, null), CodeSource.For(s, "DTS_MT01", "5005", votesShow: true));
     }
 
     [Fact] public void OwnCode_DiffersFromTheCommunityOne_IsOwnWithoutVotes() =>
         Assert.Equal(new CodeSource(SourceKind.Own, null, null),
-            CodeSource.For(Store(E("RES_MT01", "978978", "123")), "RES_MT01", "978978", gateOpen: true));
+            CodeSource.For(Store(E("RES_MT01", "978978", "123")), "RES_MT01", "978978", votesShow: true));
 
     [Fact] public void CommunityCodeWithBy_IsAddedWithTheCardAndTheVotes() =>
-        Assert.Equal(new CodeSource(SourceKind.Added, Moth, Added), CodeSource.For(Store(), "RES_MT01", "978978", gateOpen: true));
+        Assert.Equal(new CodeSource(SourceKind.Added, Moth, Added), CodeSource.For(Store(), "RES_MT01", "978978", votesShow: true));
 
     // Final review M1: the caller's own contribution shows its adder line and badge, never a vote row.
     [Fact] public void OwnContribution_IsAddedWithoutVotes()
@@ -50,7 +50,7 @@ public class CodeSourceTests
         var store = new AnswerStore(AnswerTable.Empty, _ => null);
         var mine = new CodeMeta(Moth, 3, 0, CodeVote.None, Own: true);
         store.SetCommunity(CommunityCodes.Create("v1", new (AnswerEntry, CodeMeta?)[] { (E("RES_MT01", "978978", "266"), mine) }));
-        var source = CodeSource.For(store, "RES_MT01", "978978", gateOpen: true);
+        var source = CodeSource.For(store, "RES_MT01", "978978", votesShow: true);
         Assert.Equal(new CodeSource(SourceKind.Added, Moth, null), source);
         Assert.Equal(WindowText.SourceAdded("Moth"), source.Line(E("RES_MT01", "978978", "266")));
     }
@@ -60,42 +60,42 @@ public class CodeSourceTests
         var store = new AnswerStore(AnswerTable.Empty, _ => null);
         store.SetCommunity(CommunityCodes.Create("v1", new (AnswerEntry, CodeMeta?)[]
             { (E("RES_MT01", "978978", "266"), new CodeMeta(null, 3, 0, CodeVote.None, Own: true)) }));
-        Assert.Equal(new CodeSource(SourceKind.Archive, null, null), CodeSource.For(store, "RES_MT01", "978978", gateOpen: true));
+        Assert.Equal(new CodeSource(SourceKind.Archive, null, null), CodeSource.For(store, "RES_MT01", "978978", votesShow: true));
     }
 
     [Fact] public void OwnCodeEqualToTheCommunityOne_ShowsTheCommunitySource()
     {
         var s = Store();
         Assert.Null(s.Put(E("RES_MT01", "978978", "266")));
-        Assert.Equal(new CodeSource(SourceKind.Added, Moth, Added), CodeSource.For(s, "res_mt01", "978978", gateOpen: true));
+        Assert.Equal(new CodeSource(SourceKind.Added, Moth, Added), CodeSource.For(s, "res_mt01", "978978", votesShow: true));
     }
 
     [Fact] public void CommunityCodeWithoutBy_IsTheArchive() =>
-        Assert.Equal(new CodeSource(SourceKind.Archive, null, Archive), CodeSource.For(Store(), "TSR_MT01", "215215", gateOpen: true));
+        Assert.Equal(new CodeSource(SourceKind.Archive, null, Archive), CodeSource.For(Store(), "TSR_MT01", "215215", votesShow: true));
 
     [Fact] public void CommunityCodeWithoutMetadata_IsTheArchiveWithoutVotes() =>
-        Assert.Equal(new CodeSource(SourceKind.Archive, null, null), CodeSource.For(Store(), "SR_Trial", "396396", gateOpen: true));
+        Assert.Equal(new CodeSource(SourceKind.Archive, null, null), CodeSource.For(Store(), "SR_Trial", "396396", votesShow: true));
 
     [Fact] public void GateClosed_KeepsTheSourceButHidesTheVotes()
     {
         var s = Store();
-        Assert.Equal(new CodeSource(SourceKind.Added, Moth, null), CodeSource.For(s, "RES_MT01", "978978", gateOpen: false));
-        Assert.Equal(new CodeSource(SourceKind.Archive, null, null), CodeSource.For(s, "TSR_MT01", "215215", gateOpen: false));
+        Assert.Equal(new CodeSource(SourceKind.Added, Moth, null), CodeSource.For(s, "RES_MT01", "978978", votesShow: false));
+        Assert.Equal(new CodeSource(SourceKind.Archive, null, null), CodeSource.For(s, "TSR_MT01", "215215", votesShow: false));
     }
 
     [Fact] public void NotARealSeed_HidesTheVotes() =>
-        Assert.Equal(new CodeSource(SourceKind.Added, Moth, null), CodeSource.For(Store(), "FPI_MT01", "12345", gateOpen: true));
+        Assert.Equal(new CodeSource(SourceKind.Added, Moth, null), CodeSource.For(Store(), "FPI_MT01", "12345", votesShow: true));
 
     [Fact] public void UnknownKey_IsOwnWithoutVotes() =>
-        Assert.Equal(new CodeSource(SourceKind.Own, null, null), CodeSource.For(Store(), "ZZZ", "1001", gateOpen: true));
+        Assert.Equal(new CodeSource(SourceKind.Own, null, null), CodeSource.For(Store(), "ZZZ", "1001", votesShow: true));
 
     [Fact] public void OptimisticVote_ShowsAtOnce_AndTheSourceIsEqualForTheSameState()
     {
         var s = Store();
-        var before = CodeSource.For(s, "RES_MT01", "978978", gateOpen: true);
-        Assert.Equal(before, CodeSource.For(s, "RES_MT01", "978978", gateOpen: true));
+        var before = CodeSource.For(s, "RES_MT01", "978978", votesShow: true);
+        Assert.Equal(before, CodeSource.For(s, "RES_MT01", "978978", votesShow: true));
         s.ApplyVote("RES_MT01", "978978", CodeVote.Down);
-        var after = CodeSource.For(s, "RES_MT01", "978978", gateOpen: true);
+        var after = CodeSource.For(s, "RES_MT01", "978978", votesShow: true);
         Assert.NotEqual(before, after);
         Assert.Equal(new CodeMeta(Moth, 2, 1, CodeVote.Down), after.Votes);
     }

@@ -101,8 +101,11 @@ public sealed class TrialResultTests : TempLogTestBase
         Assert.Equal("TriggeredSoundTrap", items[3].Key);
     }
 
-    [Fact] public void Parser_RoundLines_AreNoEvents() =>
-        Assert.Null(LogParser.Parse("[2026.12.19-19.44.12:112][619]RB:  Scoring:     Round 1, Reagent, grade APlus (1.000)\r\n"));
+    [Fact] public void Parser_RoundLine_ReadsRoundRoleAndGrade()
+    {
+        var e = Assert.IsType<ScoringRoundEvent>(LogParser.Parse("[2026.12.19-19.44.12:112][619]RB:  Scoring:     Round 1, Reagent, grade APlus (1.000)\r\n"));
+        Assert.Equal((1, HuntRole.Reagent, "APlus"), (e.Round, e.Role, e.GradeId));
+    }
 
     [Fact] public void Parser_PlayerNameWithACommaOrQuote_StillAPlayer()
     {

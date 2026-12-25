@@ -37,17 +37,26 @@ public class QuickEntryTests
         Assert.Empty(IslandKeys.ModeKeys(QuickKind.Code, "MHS_MT01"));
         Assert.Empty(IslandKeys.ModeKeys(QuickKind.Code, "MH_Trial"));
         Assert.Equal(Keys(0x41, 15).Concat(Keys(0x31, 5)).Concat(Keys(0x61, 5)).Concat(Common), IslandKeys.ModeKeys(QuickKind.Code, "TSR_MT01"));
-        Assert.Equal(Keys(0x41, 26).Concat(digits).Append(0x20u).Concat(Common), IslandKeys.ModeKeys(QuickKind.Code, "PF_Trial"));
         Assert.Equal(digits.Concat(Common), IslandKeys.ModeKeys(QuickKind.Ref, "RES_MT01"));
         Assert.Empty(IslandKeys.ModeKeys(QuickKind.Code, "FPI_MT01"));
         Assert.Empty(IslandKeys.ModeKeys(QuickKind.Code, "FPI_MT02"));
+        // Exfiltrate the Prison is a Beguile entry: clicks only, as for FPI_MT01.
+        Assert.Empty(IslandKeys.ModeKeys(QuickKind.Code, "PFC_MT01"));
+        Assert.False(QuickRules.TypesAlone("PFC_MT01"));
+    }
+
+    [Theory] [InlineData("CH_Trial")] [InlineData("ZZ_MT01")]
+    public void ModeKeys_SoonHasNone(string id)
+    {
+        Assert.Empty(IslandKeys.ModeKeys(QuickKind.Code, id));
+        Assert.False(QuickRules.TypesAlone(id));
     }
 
     [Fact]
     public void ModeKeys_OnlyADecoderTakesTab()
     {
         Assert.Equal(0x09u, IslandKeys.Tab);
-        foreach (var trial in new[] { "RES_MT01", "TSR_MT01", "PF_Trial" })
+        foreach (var trial in new[] { "RES_MT01", "TSR_MT01" })
             Assert.DoesNotContain(IslandKeys.Tab, IslandKeys.ModeKeys(QuickKind.Code, trial));
         Assert.DoesNotContain(IslandKeys.Tab, IslandKeys.ModeKeys(QuickKind.Ref, "CHJ_MT02"));
         Assert.Contains(IslandKeys.Tab, IslandKeys.ModeKeys(QuickKind.Code, "CHJ_MT02"));
@@ -58,15 +67,35 @@ public class QuickEntryTests
     public void Ids_RoundTrip_AndNeverCollide()
     {
         Assert.Equal((0x130, (uint?)0x30u, (uint?)null), (IslandKeys.IdOf(0x30), IslandKeys.KeyOf(0x130), IslandKeys.KeyOf(IslandKeys.OpenId)));
-        Assert.Equal((0x70u, "F1", 2, 1), (IslandKeys.OpenKey, IslandKeys.OpenKeyName, IslandKeys.OpenId, IslandKeys.HideId));
-        Assert.Equal((0x71u, 3), (IslandKeys.InfoKey, IslandKeys.InfoId));
-        Assert.NotEqual(IslandKeys.InfoKey, IslandKeys.OpenKey);
-        foreach (var (kind, trial) in new[] { (QuickKind.Code, "RES_MT01"), (QuickKind.Code, "TSR_MT01"), (QuickKind.Code, "PF_Trial"), (QuickKind.Ref, "RES_MT01") })
+        Assert.Equal((0x70u, "F1", 2, 1), (KeyBindings.Default.Quick.Key, KeyBindings.Default.Quick.Text, IslandKeys.OpenId, IslandKeys.HideId));
+        Assert.Equal((0x71u, 3), (KeyBindings.Default.Info.Key, IslandKeys.InfoId));
+        Assert.Equal(4, IslandKeys.ProbeId);
+        var ids = new[] { IslandKeys.HideId, IslandKeys.OpenId, IslandKeys.InfoId, IslandKeys.ProbeId };
+        Assert.Equal(4, ids.Distinct().Count());
+        Assert.All(ids, id => Assert.True(id < 0x100));
+        foreach (var (kind, trial) in new[] { (QuickKind.Code, "RES_MT01"), (QuickKind.Code, "TSR_MT01"), (QuickKind.Ref, "RES_MT01") })
             foreach (var vk in IslandKeys.ModeKeys(kind, trial))
             {
-                Assert.NotEqual(IslandKeys.OpenKey, vk);
+                Assert.NotEqual(KeyBindings.Default.Quick.Key, vk);
                 Assert.True(IslandKeys.IdOf(vk) >= 0x100);
             }
+    }
+
+    [Fact]
+    public void ModeKeys_NeverAnOkChordAlone()
+    {
+        foreach (var (kind, trial) in new[] { (QuickKind.Code, "RES_MT01"), (QuickKind.Code, "TSR_MT01"), (QuickKind.Ref, "RES_MT01") })
+            foreach (var vk in IslandKeys.ModeKeys(kind, trial))
+                Assert.NotEqual(KeyRule.Ok, new KeyChord(vk, KeyMods.None).Check());
+    }
+
+    [Fact]
+    public void IslandHost_KeysApplyAtOnce()
+    {
+        var text = File.ReadAllText(Path.Combine(SafetyGuardTests.RepoRoot(), "src", "TrialsOverlay.App", "IslandHost.cs"));
+        Assert.Contains("public void SetKeys(KeyBindings keys)", text, StringComparison.Ordinal);
+        Assert.Contains("presence?.SetKeys(", text, StringComparison.Ordinal);
+        Assert.Contains("presence.SetKeys(this.keys);", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -178,7 +207,7 @@ public class QuickEntryTests
     public void QuickPath_ReadsNoKeyboardState()
     {
         var app = Path.Combine(SafetyGuardTests.RepoRoot(), "src", "TrialsOverlay.App");
-        foreach (var file in new[] { "CodeSection.cs", "RefEntry.cs", "QuickEntry.cs", "IslandHost.cs", "FreeTextInput.xaml.cs", "IslandPill.cs", "IslandSkins.cs", "StripSkin.cs", "SymbolCell.cs",
+        foreach (var file in new[] { "CodeSection.cs", "RefEntry.cs", "QuickEntry.cs", "IslandHost.cs", "IslandPill.cs", "IslandSkins.cs", "StripSkin.cs", "SymbolCell.cs",
             "MurderInput.xaml.cs", "BroadcastInput.xaml.cs", "DecoderInput.cs", "IslandModels.cs", "IslandPresence.cs", "RedrawGate.cs", "HotkeyManager.cs" })
         {
             var text = File.ReadAllText(Path.Combine(app, file));
@@ -234,7 +263,7 @@ public class QuickEntryTests
     {
         var app = Path.Combine(SafetyGuardTests.RepoRoot(), "src", "TrialsOverlay.App");
         Assert.Contains("OverlayVisibility.ShouldShow(foregroundClass, scene)", File.ReadAllText(Path.Combine(app, "IslandPresence.cs")), StringComparison.Ordinal);
-        Assert.Contains("_island?.Tick(monitor.State, monitor.Network, monitor.LastTrial, now, monitor.Scene.ForIsland(monitor.LogFound, monitor.CaughtUp));", File.ReadAllText(Path.Combine(app, "App.xaml.cs")), StringComparison.Ordinal);
+        Assert.Contains("_island?.Tick(monitor.State, monitor.Network, monitor.LastTrial, now, monitor.Scene.ForIsland(monitor.LogFound, monitor.CaughtUp), monitor.Roster);", File.ReadAllText(Path.Combine(app, "App.xaml.cs")), StringComparison.Ordinal);
     }
 
     // Final review M2: in --preview a hotkey press holds the preview clock like a window key.

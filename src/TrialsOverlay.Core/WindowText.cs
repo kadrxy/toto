@@ -10,7 +10,7 @@ public static class WindowText
 
     public static string TabLive => Strings.Current.Get(nameof(TabLive));
     public static string TabSettings => Strings.Current.Get(nameof(TabSettings));
-    public static string TabCredits => Strings.Current.Get(nameof(TabCredits));
+    public static string TabNotes => Strings.Current.Get(nameof(TabNotes));
     public static string TabGeneral => Strings.Current.Get(nameof(TabGeneral));
     public static string TabStats => Strings.Current.Get(nameof(TabStats));
     public static string StatsSavedCodes => Strings.Current.Get(nameof(StatsSavedCodes));
@@ -31,33 +31,35 @@ public static class WindowText
     public static string SectionCursor => Strings.Current.Get(nameof(SectionCursor));
     public static string CursorGame => Strings.Current.Get(nameof(CursorGame));
     public static string CursorSystem => Strings.Current.Get(nameof(CursorSystem));
+    public static string ScaleSetting => Strings.Current.Get(nameof(ScaleSetting));
+    public static string ScaleAuto => Strings.Current.Get(nameof(ScaleAuto));
+    public static string FontSetting => Strings.Current.Get(nameof(FontSetting));
+    public static string ThemeSetting => Strings.Current.Get(nameof(ThemeSetting));
+    public static string ThemeModern => Strings.Current.Get(nameof(ThemeModern));
+    public static string ThemeOutlast => Strings.Current.Get(nameof(ThemeOutlast));
+    public static string OutlastDesigns => Strings.Current.Get(nameof(OutlastDesigns));
+    public static string AmbientSetting => Strings.Current.Get(nameof(AmbientSetting));
 
-    // --- Emeği geçenler ---
-    public const string CreditsPill = "TRIALS OVERLAY";
-    public static string CreditsDeveloper => Strings.Current.Get(nameof(CreditsDeveloper));
-    public const string DeveloperName = "Kadrxy";
-    public static string CreditsThanks => Strings.Current.Get(nameof(CreditsThanks));
-    public const string ThanksSite = "outlasttrialsstats.com";
-    public static string ThanksAssets => Strings.Current.Get(nameof(ThanksAssets));
-    public static string CreditsTranslators => Strings.Current.Get(nameof(CreditsTranslators));
-    public static string CreditsFonts => Strings.Current.Get(nameof(CreditsFonts));
-    public const string FontSpecialElite = "Special Elite";
-    public const string FontCourierPrime = "Courier Prime";
-    public const string FontInter = "Inter";
-    public const string FontOswald = "Oswald";
-    public const string LicenseApache = "Apache License 2.0";
-    public const string LicenseOfl = "SIL OFL 1.1";
-    public static string CreditsFooter => Strings.Current.Get(nameof(CreditsFooter));
+    /// <summary>A theme's name on its Tasarım card.</summary>
+    public static string ThemeName(AppTheme theme) => theme == AppTheme.Outlast ? ThemeOutlast : ThemeModern;
+
+    // --- Notes and contributors ---
+    public static string NotesDisclaimer => Strings.Current.Get(nameof(NotesDisclaimer));
+    public static string NotesUpdates => Strings.Current.Get(nameof(NotesUpdates));
+    public static string NotesRoadmap => Strings.Current.Get(nameof(NotesRoadmap));
+    public static string NotesMurkoff => Strings.Current.Get(nameof(NotesMurkoff));
+    public static string RoadmapPlanned => Strings.Current.Get(nameof(RoadmapPlanned));
+    public static string RoadmapDoing => Strings.Current.Get(nameof(RoadmapDoing));
+    public static string NotesEmpty => Strings.Current.Get(nameof(NotesEmpty));
     public static string CreditsContributors => Strings.Current.Get(nameof(CreditsContributors));
-    public static string CreditsContributorsSummary(int people, int codes) =>
-        Strings.Current.Format(nameof(CreditsContributorsSummary), (nameof(people), people), (nameof(codes), codes));
     public static string CreditsCodeCount(int count) => Strings.Current.Format(nameof(CreditsCodeCount), (nameof(count), count));
-    public static string CreditsMurkoff => Strings.Current.Get(nameof(CreditsMurkoff));
 
     public static string LabelDifficulty => Strings.Current.Get(nameof(LabelDifficulty));
     public static string LabelSeed => Strings.Current.Get(nameof(LabelSeed));
     public static string LabelRegion => Strings.Current.Get(nameof(LabelRegion));
     public static string LabelTime => Strings.Current.Get(nameof(LabelTime));
+    /// <summary>The Modern hero's pill on the run being played now (Canlı).</summary>
+    public static string LivePill => Strings.Current.Get(nameof(LivePill));
 
     public const string Unknown = "—";
     public static string CodeHeader => Strings.Current.Get(nameof(CodeHeader));
@@ -79,7 +81,6 @@ public static class WindowText
     public static string Save => Strings.Current.Get(nameof(Save));
     public static string Clear => Strings.Current.Get(nameof(Clear));
     public static string Edit => Strings.Current.Get(nameof(Edit));
-    public static string FreeTextHint => Strings.Current.Get(nameof(FreeTextHint));
 
     public static string SaveFailed(string reason) => Strings.Current.Format(nameof(SaveFailed), (nameof(reason), reason));
 
@@ -189,6 +190,57 @@ public static class WindowText
     };
 
     public static string IslandHint => Strings.Current.Get(nameof(IslandHint));
+
+    // The Düzen tab (Ayarlar): the miniature's two blocks, the panel's switch and the reset button.
+    public static string SettingsLayout => Strings.Current.Get(nameof(SettingsLayout));
+    public static string LayoutIsland => Strings.Current.Get(nameof(LayoutIsland));
+    public static string LayoutPanel => Strings.Current.Get(nameof(LayoutPanel));
+    public static string LayoutRivals => Strings.Current.Get(nameof(LayoutRivals));
+    public static string LayoutReset => Strings.Current.Get(nameof(LayoutReset));
+    // The Hunt rivals and the match summary.
+    public static string RivalTeam => Strings.Current.Get(nameof(RivalTeam));
+    public static string OwnTeam => Strings.Current.Get(nameof(OwnTeam));
+    public static string RoleReagent => Strings.Current.Get(nameof(RoleReagent));
+    public static string RoleImposter => Strings.Current.Get(nameof(RoleImposter));
+    public static string RigStun => Strings.Current.Get(nameof(RigStun));
+    public static string RigBlind => Strings.Current.Get(nameof(RigBlind));
+    public static string RigBarricade => Strings.Current.Get(nameof(RigBarricade));
+    public static string RigJammer => Strings.Current.Get(nameof(RigJammer));
+    public static string RigHeal => Strings.Current.Get(nameof(RigHeal));
+    public static string RigXRay => Strings.Current.Get(nameof(RigXRay));
+    public static string RigStim => Strings.Current.Get(nameof(RigStim));
+    public static string RigSteelTrap => Strings.Current.Get(nameof(RigSteelTrap));
+    public static string RigMotionSensor => Strings.Current.Get(nameof(RigMotionSensor));
+    public static string RigDisguise => Strings.Current.Get(nameof(RigDisguise));
+    public static string RigLure => Strings.Current.Get(nameof(RigLure));
+    public static string LastMatch => Strings.Current.Get(nameof(LastMatch));
+
+    /// <summary>The name of a rig or an Imposter tool on the match summary.</summary>
+    public static string Rig(RigId rig) => rig switch
+    {
+        RigId.Stun => RigStun,
+        RigId.Blind => RigBlind,
+        RigId.Barricade => RigBarricade,
+        RigId.Jammer => RigJammer,
+        RigId.Heal => RigHeal,
+        RigId.XRay => RigXRay,
+        RigId.Stim => RigStim,
+        RigId.SteelTrap => RigSteelTrap,
+        RigId.MotionSensor => RigMotionSensor,
+        RigId.Disguise => RigDisguise,
+        RigId.Lure => RigLure,
+        _ => throw new ArgumentOutOfRangeException(nameof(rig)),
+    };
+
+    /// <summary>A Hunt role's name.</summary>
+    public static string Role(HuntRole role) => role == HuntRole.Imposter ? RoleImposter : RoleReagent;
+
+    public static string IslandSizeSetting => Strings.Current.Get(nameof(IslandSizeSetting));
+    public static string PanelSizeSetting => Strings.Current.Get(nameof(PanelSizeSetting));
+    public static string PanelPerRowSetting => Strings.Current.Get(nameof(PanelPerRowSetting));
+    public static string PanelFlowSetting => Strings.Current.Get(nameof(PanelFlowSetting));
+    public static string PanelFlowRows => Strings.Current.Get(nameof(PanelFlowRows));
+    public static string PanelFlowColumns => Strings.Current.Get(nameof(PanelFlowColumns));
     public static string IslandSaved => Strings.Current.Get(nameof(IslandSaved));
     public static string IslandSavedChip => Strings.Current.Get(nameof(IslandSavedChip));
     public static string IslandSheetGrade => Strings.Current.Get(nameof(IslandSheetGrade));
@@ -267,8 +319,6 @@ public static class WindowText
     public static string AccessButton => Strings.Current.Get(nameof(AccessButton));
     public static string AccessWaiting => Strings.Current.Get(nameof(AccessWaiting));
     public static string AccessCancel => Strings.Current.Get(nameof(AccessCancel));
-    public static string AccessNoRole => Strings.Current.Get(nameof(AccessNoRole));
-    public static string AccessOtherAccount => Strings.Current.Get(nameof(AccessOtherAccount));
     public static string AccessOffline => Strings.Current.Get(nameof(AccessOffline));
     public static string AccessRetry => Strings.Current.Get(nameof(AccessRetry));
     public static string AccessExpired => Strings.Current.Get(nameof(AccessExpired));
@@ -278,10 +328,29 @@ public static class WindowText
     public static string UpdateDownloading(string version) => Strings.Current.Format(nameof(UpdateDownloading), (nameof(version), version));
     public static string UpdateReady(string version) => Strings.Current.Format(nameof(UpdateReady), (nameof(version), version));
     public static string UpdateRestart => Strings.Current.Get(nameof(UpdateRestart));
+    // Ayarlar > Kısayollar: the tab, the three actions' names, the keycap while it captures and the four refusals. A chord's text is data.
+    public static string SettingsKeys => Strings.Current.Get(nameof(SettingsKeys));
+    public static string KeyHide => Strings.Current.Get(nameof(KeyHide));
+    public static string KeyInfo => Strings.Current.Get(nameof(KeyInfo));
+    public static string KeyQuick => Strings.Current.Get(nameof(KeyQuick));
+    public static string KeyPress => Strings.Current.Get(nameof(KeyPress));
+    public static string KeyNeedsTwo => Strings.Current.Get(nameof(KeyNeedsTwo));
+    public static string KeyReserved => Strings.Current.Get(nameof(KeyReserved));
+    public static string KeyInUse(string action) => Strings.Current.Format(nameof(KeyInUse), (nameof(action), action));
+    public static string KeyTaken => Strings.Current.Get(nameof(KeyTaken));
+    // Background mode: the Genel switch, the tray menu's Aç and Çık (its third item is UpdateRestart) and the balloon after the first close; and
+    // the start with Windows switch under it.
+    public static string BackgroundSetting => Strings.Current.Get(nameof(BackgroundSetting));
+    public static string StartupSetting => Strings.Current.Get(nameof(StartupSetting));
+    public static string TrayOpen => Strings.Current.Get(nameof(TrayOpen));
+    public static string TrayExit => Strings.Current.Get(nameof(TrayExit));
+    public static string TrayNotice => Strings.Current.Get(nameof(TrayNotice));
     public static string ConsentNew => Strings.Current.Get(nameof(ConsentNew));
     public static string ConsentAccept => Strings.Current.Get(nameof(ConsentAccept));
     public static string ConsentLater => Strings.Current.Get(nameof(ConsentLater));
     public static string CommunityCount(int count) => Strings.Current.Format(nameof(CommunityCount), (nameof(count), count));
     public static string AccountLine(string name) => Strings.Current.Format(nameof(AccountLine), (nameof(name), name));
     public static string SignOut => Strings.Current.Get(nameof(SignOut));
+    public static string ProfileLabel => Strings.Current.Get(nameof(ProfileLabel));
+    public static string ProfileInvalid => Strings.Current.Get(nameof(ProfileInvalid));
 }

@@ -13,10 +13,22 @@ vi.mock('../lib/profile.js', async (importOriginal) => ({
 
 import { waitUntil } from '@vercel/functions';
 import { POST } from '../api/interactions.js';
-import { COMMANDS, COMMANDS_VERSION } from '../lib/commands.js';
+import { COMMANDS, COMMANDS_VERSION, USER_ALLOW, USER_REMOVE } from '../lib/commands.js';
 import { ensureSchema, sql } from '../lib/db.js';
 import { ownerId, post } from '../lib/discord.js';
-import { msgAllowed, msgDisallowed } from '../lib/messages.js';
+import {
+  msgAllowed,
+  msgDisallowed,
+  replyAllowed,
+  replyAlreadyAllowed,
+  replyDisallowed,
+  replyList,
+  replyNotAllowedBefore,
+  replyOwnerAlways,
+  replyOwnerKept,
+  replyProfileSaved,
+  withProfile,
+} from '../lib/messages.js';
 import { refreshProfile } from '../lib/profile.js';
 import { hexBytes, verifyInteraction } from '../lib/signature.js';
 
@@ -199,8 +211,8 @@ describe('owner only', () => {
     slash(actor, 'liste'),
     slashLink(actor, 'ver', OTHER, SLUG),
     slashLink(actor, 'profil', OTHER, SLUG),
-    userCmd(actor, 'İzin ver', OTHER),
-    userCmd(actor, 'İzni al', OTHER),
+    userCmd(actor, 'Katkı izni ver', OTHER),
+    userCmd(actor, 'Katkı iznini al', OTHER),
     press(actor, `allow:${OTHER}`),
   ];
   it('every action refuses a non-owner and changes nothing', async () => {
@@ -223,65 +235,70 @@ describe('owner only', () => {
     );
   });
   it('the owner may act from a DM (user instead of member)', async () => {
-    expect((await call(slash(OWNER, 'ver', USER, true))).body).toEqual(ephemeral(`<@${USER}> için izin verildi`));
+    expect((await call(slash(OWNER, 'ver', USER, true))).body).toEqual(ephemeral(`<@${USER}> için katkı izni verildi`));
     expect(allowed).toEqual([USER]);
   });
 });
 
 describe('owner actions', () => {
   it('/izin ver adds and posts; again is a no-op', async () => {
-    expect((await call(slash(OWNER, 'ver', USER))).body).toEqual(ephemeral(`<@${USER}> için izin verildi`));
+    expect((await call(slash(OWNER, 'ver', USER))).body).toEqual(ephemeral(`<@${USER}> için katkı izni verildi`));
     expect(allowed).toEqual([USER]);
     expect(post).toHaveBeenCalledWith('DISCORD_LOG_CHANNEL_ID', msgAllowed(OWNER, USER));
     expect(msgAllowed(OWNER, USER)).toBe(`<@${OWNER}> <@${USER}> için izin verdi`);
-    expect((await call(slash(OWNER, 'ver', USER))).body).toEqual(ephemeral(`<@${USER}> zaten izinli`));
+    expect((await call(slash(OWNER, 'ver', USER))).body).toEqual(ephemeral(`<@${USER}> için katkı izni zaten var`));
     expect(post).toHaveBeenCalledTimes(1);
   });
   it('/izin ver on the owner answers the owner text, adds the owner row (outage cover) and posts nothing', async () => {
-    expect((await call(slash(OWNER, 'ver', OWNER))).body).toEqual(ephemeral(`<@${OWNER}> uygulamanın sahibi, her zaman izinli`));
+    expect((await call(slash(OWNER, 'ver', OWNER))).body).toEqual(ephemeral(`<@${OWNER}> uygulamanın sahibi, katkı izni her zaman var`));
     expect(allowed).toEqual([OWNER]);
-    expect((await call(slash(OWNER, 'ver', OWNER))).body).toEqual(ephemeral(`<@${OWNER}> uygulamanın sahibi, her zaman izinli`));
+    expect((await call(slash(OWNER, 'ver', OWNER))).body).toEqual(ephemeral(`<@${OWNER}> uygulamanın sahibi, katkı izni her zaman var`));
     expect(allowed).toEqual([OWNER]);
     expect(post).not.toHaveBeenCalled();
   });
   it('/izin al removes and posts; again says not allowed', async () => {
     allowed = [USER];
-    expect((await call(slash(OWNER, 'al', USER))).body).toEqual(ephemeral(`<@${USER}> için izin alındı`));
+    expect((await call(slash(OWNER, 'al', USER))).body).toEqual(ephemeral(`<@${USER}> için katkı izni alındı`));
     expect(allowed).toEqual([]);
     expect(post).toHaveBeenCalledWith('DISCORD_LOG_CHANNEL_ID', msgDisallowed(OWNER, USER));
     expect(msgDisallowed(OWNER, USER)).toBe(`<@${OWNER}> <@${USER}> için izni aldı`);
-    expect((await call(slash(OWNER, 'al', USER))).body).toEqual(ephemeral(`<@${USER}> zaten izinli değil`));
+    expect((await call(slash(OWNER, 'al', USER))).body).toEqual(ephemeral(`<@${USER}> için katkı izni zaten yok`));
     expect(post).toHaveBeenCalledTimes(1);
   });
   it('/izin al on the owner is refused', async () => {
     allowed = [OWNER];
-    expect((await call(slash(OWNER, 'al', OWNER))).body).toEqual(ephemeral('Uygulama sahibinin izni alınamaz.'));
+    expect((await call(slash(OWNER, 'al', OWNER))).body).toEqual(ephemeral('Uygulama sahibinin katkı izni alınamaz.'));
     expect(allowed).toEqual([OWNER]);
     expect(post).not.toHaveBeenCalled();
   });
   it('/izin liste lists mentions, empty, and cut to 1900 characters at a whole line', async () => {
-    expect((await call(slash(OWNER, 'liste'))).body).toEqual(ephemeral('İzinli kimse yok.'));
+    expect((await call(slash(OWNER, 'liste'))).body).toEqual(ephemeral('Katkı izni olan kimse yok.'));
     allowed = [USER, OTHER];
-    expect((await call(slash(OWNER, 'liste'))).body).toEqual(ephemeral(`İzinli kişiler (2):\n<@${USER}>\n<@${OTHER}>`));
+    expect((await call(slash(OWNER, 'liste'))).body).toEqual(ephemeral(`Katkı izni olanlar (2):\n<@${USER}>\n<@${OTHER}>`));
     allowed = Array.from({ length: 200 }, (_, i) => String(100000000000000000n + BigInt(i)));
     const content = (await call(slash(OWNER, 'liste'))).body.data!.content as string;
     expect(content.length).toBeLessThanOrEqual(1900);
-    expect(content.startsWith('İzinli kişiler (200):\n<@100000000000000000>')).toBe(true);
+    expect(content.startsWith('Katkı izni olanlar (200):\n<@100000000000000000>')).toBe(true);
     expect(content.endsWith('>')).toBe(true);
   });
-  it('user commands İzin ver and İzni al', async () => {
-    expect((await call(userCmd(OWNER, 'İzin ver', USER))).body).toEqual(ephemeral(`<@${USER}> için izin verildi`));
+  it('user commands Katkı izni ver and Katkı iznini al', async () => {
+    expect((await call(userCmd(OWNER, 'Katkı izni ver', USER))).body).toEqual(ephemeral(`<@${USER}> için katkı izni verildi`));
     expect(allowed).toEqual([USER]);
-    expect((await call(userCmd(OWNER, 'İzni al', USER))).body).toEqual(ephemeral(`<@${USER}> için izin alındı`));
+    expect((await call(userCmd(OWNER, 'Katkı iznini al', USER))).body).toEqual(ephemeral(`<@${USER}> için katkı izni alındı`));
     expect(allowed).toEqual([]);
-    expect((await call(userCmd(OWNER, 'İzni al', OWNER))).body).toEqual(ephemeral('Uygulama sahibinin izni alınamaz.'));
+    expect((await call(userCmd(OWNER, 'Katkı iznini al', OWNER))).body).toEqual(ephemeral('Uygulama sahibinin katkı izni alınamaz.'));
   });
-  it('the allow button allows and edits the #log message', async () => {
-    expect(await call(press(OWNER, `allow:${USER}`))).toEqual({ status: 200, body: button(`<@${USER}> için izin verildi`) });
+  it('an old İzin ver button still grants the permission and answers the new reply; #log gets msgAllowed unchanged', async () => {
+    // Denied sign-ins posted this button in #log before 2.2.0; nothing posts it any more, but the old posts still work.
+    expect(await call(press(OWNER, `allow:${USER}`))).toEqual({ status: 200, body: button(`<@${USER}> için katkı izni verildi`) });
     expect(allowed).toEqual([USER]);
     expect(post).toHaveBeenCalledWith('DISCORD_LOG_CHANNEL_ID', msgAllowed(OWNER, USER));
+    expect(msgAllowed(OWNER, USER)).toBe(`<@${OWNER}> <@${USER}> için izin verdi`);
     // A second press (already allowed) edits the same way and posts nothing more.
-    expect((await call(press(OWNER, `allow:${USER}`))).body).toEqual(button(`<@${USER}> için izin verildi`));
+    expect((await call(press(OWNER, `allow:${USER}`))).body).toEqual(button(`<@${USER}> için katkı izni verildi`));
+    expect(post).toHaveBeenCalledTimes(1);
+    // The owner's own id answers the owner text.
+    expect((await call(press(OWNER, `allow:${OWNER}`))).body).toEqual(button(`<@${OWNER}> uygulamanın sahibi, katkı izni her zaman var`));
     expect(post).toHaveBeenCalledTimes(1);
   });
   it('bad targets, buttons and names are unknown', async () => {
@@ -289,7 +306,7 @@ describe('owner actions', () => {
       slash(OWNER, 'ver', 'abc'),
       slash(OWNER, 'ver'),
       slash(OWNER, 'nope', USER),
-      userCmd(OWNER, 'İzin ver', '<@1>'),
+      userCmd(OWNER, 'Katkı izni ver', '<@1>'),
       userCmd(OWNER, 'Something', USER),
       press(OWNER, `allow:${USER}x`),
       press(OWNER, 'deny:12345'),
@@ -315,16 +332,16 @@ describe('profile links', () => {
   /** The refreshes handed to waitUntil, in order. */
   const refreshes = () => vi.mocked(refreshProfile).mock.calls.map((c) => c[0]);
   it('/izin ver with a link allows, posts, locks the page and reads it after the answer', async () => {
-    expect((await call(slashLink(OWNER, 'ver', USER, `${SLUG}/`))).body).toEqual(ephemeral(`<@${USER}> için izin verildi, profil kaydedildi`));
+    expect((await call(slashLink(OWNER, 'ver', USER, `${SLUG}/`))).body).toEqual(ephemeral(`<@${USER}> için katkı izni verildi, profil kaydedildi`));
     expect(allowed).toEqual([USER]);
     expect(profiles.get(USER)).toEqual({ name: 'Veli', url: SLUG, locked: true });
     expect(post).toHaveBeenCalledWith('DISCORD_LOG_CHANNEL_ID', msgAllowed(OWNER, USER));
     expect(refreshes()).toEqual([USER]);
     expect(vi.mocked(waitUntil).mock.calls.map((c) => c[0])).toContain(vi.mocked(refreshProfile).mock.results[0].value);
     // Already allowed, and the owner: the allow answer as before, the page saved again.
-    expect((await call(slashLink(OWNER, 'ver', USER, SLUG))).body).toEqual(ephemeral(`<@${USER}> zaten izinli, profil kaydedildi`));
+    expect((await call(slashLink(OWNER, 'ver', USER, SLUG))).body).toEqual(ephemeral(`<@${USER}> için katkı izni zaten var, profil kaydedildi`));
     expect((await call(slashLink(OWNER, 'ver', OWNER, SLUG))).body).toEqual(
-      ephemeral(`<@${OWNER}> uygulamanın sahibi, her zaman izinli, profil kaydedildi`),
+      ephemeral(`<@${OWNER}> uygulamanın sahibi, katkı izni her zaman var, profil kaydedildi`),
     );
     expect(profiles.get(OWNER)?.url).toBe(SLUG);
     expect(post).toHaveBeenCalledTimes(1);
@@ -401,13 +418,13 @@ describe('the 3-second deadline', () => {
     await vi.waitFor(() => expect(ownerId).toHaveBeenCalled());
     expect(ensureSchema).toHaveBeenCalledTimes(1);
     release(OWNER);
-    expect((await pending).body).toEqual(ephemeral('İzinli kimse yok.'));
+    expect((await pending).body).toEqual(ephemeral('Katkı izni olan kimse yok.'));
   });
 });
 
 describe('command set', () => {
   it('slash izin with ver/al/liste/profil, user commands, user install everywhere', () => {
-    expect(COMMANDS.map((c) => [c.type, c.name])).toEqual([[1, 'izin'], [2, 'İzin ver'], [2, 'İzni al']]);
+    expect(COMMANDS.map((c) => [c.type, c.name])).toEqual([[1, 'izin'], [2, 'Katkı izni ver'], [2, 'Katkı iznini al']]);
     for (const c of COMMANDS) {
       expect(c.integration_types).toEqual([1]);
       expect(c.contexts).toEqual([0, 1, 2]);
@@ -421,8 +438,35 @@ describe('command set', () => {
     expect(subs[2].options).toBeUndefined();
     expect(subs[3].options).toEqual([user, link(true)]);
   });
+  it('commands speak of katkı izni', () => {
+    const izin = COMMANDS[0] as { description: string; options: { name: string; description: string }[] };
+    expect(izin.description).toBe('The Outlast Trials Overlay katkı izni');
+    expect(izin.options.map((o) => [o.name, o.description])).toEqual([
+      ['ver', 'Bir kişiye katkı izni ver'],
+      ['al', 'Bir kişinin katkı iznini al'],
+      ['liste', 'Katkı izni olanları listele'],
+      ['profil', 'Bir kişinin Outlast profilini kaydet'],
+    ]);
+    expect(USER_ALLOW).toBe('Katkı izni ver');
+    expect(USER_REMOVE).toBe('Katkı iznini al');
+    expect(COMMANDS.slice(1).map((c) => c.name)).toEqual([USER_ALLOW, USER_REMOVE]);
+  });
+  it('replies speak of katkı izni', () => {
+    const m = `<@${USER}>`;
+    expect(replyAllowed(USER)).toBe(`${m} için katkı izni verildi`);
+    expect(replyAlreadyAllowed(USER)).toBe(`${m} için katkı izni zaten var`);
+    expect(replyOwnerAlways(USER)).toBe(`${m} uygulamanın sahibi, katkı izni her zaman var`);
+    expect(replyDisallowed(USER)).toBe(`${m} için katkı izni alındı`);
+    expect(replyNotAllowedBefore(USER)).toBe(`${m} için katkı izni zaten yok`);
+    expect(replyOwnerKept).toBe('Uygulama sahibinin katkı izni alınamaz.');
+    expect(replyList([])).toBe('Katkı izni olan kimse yok.');
+    expect(replyList([USER, OTHER])).toBe(`Katkı izni olanlar (2):\n<@${USER}>\n<@${OTHER}>`);
+    // The profile answers are unchanged.
+    expect(withProfile(replyAllowed(USER))).toBe(`${m} için katkı izni verildi, profil kaydedildi`);
+    expect(replyProfileSaved(USER)).toBe(`${m} için profil kaydedildi`);
+  });
   it('the version is bumped with the set (update both when this fails)', () => {
     const hash = createHash('sha1').update(JSON.stringify(COMMANDS)).digest('hex').slice(0, 12);
-    expect({ version: COMMANDS_VERSION, hash }).toEqual({ version: '1.3.0-3', hash: '703835f66f8b' });
+    expect({ version: COMMANDS_VERSION, hash }).toEqual({ version: '2.2.0-1', hash: '75e283824b53' });
   });
 });

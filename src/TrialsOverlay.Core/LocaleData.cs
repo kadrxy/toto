@@ -16,4 +16,10 @@ public sealed record LocaleData(
 
     /// <summary>The root <c>maps</c> group: a map code (<see cref="MapNames.Codes"/>) to its name in this language, upper case; empty when absent.</summary>
     public IReadOnlyDictionary<string, string> Maps { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// The root <c>variators</c> group: a modifier id to its term in this language, for terms the game's export lacks (the import
+    /// rewrites only <c>game</c>, so this group survives it); <see cref="Variators"/> wins over it. Empty when absent.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ExtraVariators { get; init; } = new Dictionary<string, string>();
 }

@@ -10,6 +10,10 @@ public static partial class LogParser
     {
         if (string.IsNullOrEmpty(line)) return null;
 
+        // First, and final: a player line holds a stranger's name, which may carry any other line's marker.
+        if (line.Contains("Player Init Replicated", StringComparison.Ordinal) && IsPlayerLine(line)) return ParsePlayer(line);
+        // Second, and as final: a scoring player line holds a name too. Only a line whose own category says so is a scoring line.
+        if (line.Contains("Scoring: ", StringComparison.Ordinal) && ScoringLineRegex().IsMatch(line)) return ParseScoring(line);
         if (line.Contains("GameStageInfo changed", StringComparison.Ordinal))
         {
             var m = StageInfoRegex().Match(line);
@@ -62,39 +66,56 @@ public static partial class LogParser
                 return new QosPingEvent(ParseTimestamp(line), ping.Groups["id"].Value.ToLowerInvariant(),
                     ping.Groups["res"].Value == "Success" ? int.Parse(ping.Groups["ms"].Value, CultureInfo.InvariantCulture) : null);
         }
-        if (line.Contains("Scoring: ", StringComparison.Ordinal) && ParseScoring(line) is { } scoring) return scoring;
-        if (line.Contains("Player Init Replicated", StringComparison.Ordinal))
-        {
-            // Only the local player's own line (spec D), never another player's: "[local]" right after the category and
-            // the game's own "IsLocallyControlled = Yes" at the very end, which no name in the line can stand in for.
-            var m = LocalPlayerRegex().Match(line);
-            if (m.Success)
-            {
-                var id = m.Groups["id"].Value.ToLowerInvariant();
-                var name = DisplayName.Clean(m.Groups["name"].Value, LocalPlayer.MaxName);
-                if (LocalPlayer.IsProfileId(id) && name.Length > 0)
-                    return new LocalPlayerEvent(ParseTimestamp(line), new LocalPlayer(id, name));
-            }
-        }
-
         return null;
     }
 
-    // The end-of-trial scoring block (after StageEnding): a start line, a line per player (profile id, grade id and value) and under
-    // it a line per scored item (Hunt also has a "Round n" line per round, which is no event). Only what the result needs is read.
+    // The game ends every player line with this, after the name.
+    static bool IsPlayerLine(string line)
+    {
+        var end = line.AsSpan().TrimEnd();
+        return end.EndsWith("IsLocallyControlled = Yes", StringComparison.Ordinal) || end.EndsWith("IsLocallyControlled = No", StringComparison.Ordinal);
+    }
+
+    // The local player's line (spec D): "[local]" right after the category and the game's own "IsLocallyControlled = Yes" at the very
+    // end, which no name in the line can stand in for. Another player's line ends "= No" and only ever gives a MatchPlayerEvent. In
+    // both, the id and the slot are read from the end of the line, which the game writes after the name.
+    static LogEvent? ParsePlayer(string line)
+    {
+        var m = LocalPlayerRegex().Match(line);
+        var local = m.Success;
+        if (!local) m = RemotePlayerRegex().Match(line);
+        if (!m.Success) return null;
+        var id = m.Groups["id"].Value.ToLowerInvariant();
+        var name = DisplayName.Clean(m.Groups["name"].Value, LocalPlayer.MaxName);
+        if (!LocalPlayer.IsProfileId(id) || name.Length == 0) return null;
+        var slot = int.Parse(m.Groups["slot"].Value, CultureInfo.InvariantCulture);
+        return local
+            ? new LocalPlayerEvent(ParseTimestamp(line), new LocalPlayer(id, name), slot)
+            : new MatchPlayerEvent(ParseTimestamp(line), id, name, slot);
+    }
+
+    // The end-of-trial scoring block (after StageEnding): a start line, a line per player (name, profile id, team, grade id and
+    // value) and under it a line per scored item (Hunt also has a "Round n" line per round). The player line is tried first: its name
+    // may read like any of the others, and its id, team and grade are taken from the end of the line, which the game writes.
     static LogEvent? ParseScoring(string line)
     {
-        var start = ScoringStartRegex().Match(line);
-        if (start.Success) return new ScoringStartEvent(ParseTimestamp(line), start.Groups["t"].Value, start.Groups["m"].Value);
         var player = ScoringPlayerRegex().Match(line);
         if (player.Success)
         {
             if (!double.TryParse(player.Groups["v"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) return null;
-            return new ScoringPlayerEvent(ParseTimestamp(line), player.Groups["id"].Value.ToLowerInvariant(), player.Groups["g"].Value, value);
+            return new ScoringPlayerEvent(ParseTimestamp(line), player.Groups["id"].Value.ToLowerInvariant(), player.Groups["g"].Value, value,
+                DisplayName.Clean(player.Groups["name"].Value, LocalPlayer.MaxName), int.Parse(player.Groups["team"].Value, CultureInfo.InvariantCulture));
         }
+        var round = ScoringRoundRegex().Match(line);
+        if (round.Success)
+            return new ScoringRoundEvent(ParseTimestamp(line), int.Parse(round.Groups["n"].Value, CultureInfo.InvariantCulture),
+                round.Groups["role"].Value == "Imposter" ? HuntRole.Imposter : HuntRole.Reagent, round.Groups["g"].Value);
+        var start = ScoringStartRegex().Match(line);
+        if (start.Success) return new ScoringStartEvent(ParseTimestamp(line), start.Groups["t"].Value, start.Groups["m"].Value);
         var item = ScoringItemRegex().Match(line);
         if (item.Success && int.TryParse(item.Groups["s"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var score))
-            return new ScoringItemEvent(ParseTimestamp(line), item.Groups["k"].Value, score);
+            return new ScoringItemEvent(ParseTimestamp(line), item.Groups["k"].Value, score,
+                int.TryParse(item.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : 1);
         return null;
     }
 
@@ -145,17 +166,28 @@ public static partial class LogParser
     [GeneratedRegex(@"Variator Active: (?<n>\S+)")]
     private static partial Regex VariatorRegex();
 
+    // Before "RB:" only the time and frame brackets (no letters), so no text inside another line can pass for one.
+    [GeneratedRegex(@"^[^A-Za-z]{0,64}RB:\s+Scoring:")]
+    private static partial Regex ScoringLineRegex();
+
+    [GeneratedRegex(@"RB:\s+Scoring:\s+Round (?<n>[0-9]{1,2}), (?<role>Reagent|Imposter), grade (?<g>\w+) \(-?[0-9]+(?:\.[0-9]+)?\)\s*\z")]
+    private static partial Regex ScoringRoundRegex();
+
     [GeneratedRegex(@"RB:\s+Scoring: End of trial (?<p>\S+) (?<t>\S+), mode (?<m>\S+)")]
     private static partial Regex ScoringStartRegex();
 
-    [GeneratedRegex(@"RB:\s+Scoring:\s+Player (?<name>.+), profile (?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}), Team[0-9]+, grade (?<g>\w+) \((?<v>-?[0-9]+(?:\.[0-9]+)?)\)\s*\z")]
+    [GeneratedRegex(@"RB:\s+Scoring:\s+Player (?<name>.+), profile (?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}), Team(?<team>[0-9]{1,4}), grade (?<g>\w+) \((?<v>-?[0-9]+(?:\.[0-9]+)?)\)\s*\z")]
     private static partial Regex ScoringPlayerRegex();
 
-    [GeneratedRegex(@"RB:\s+Scoring:\s+(?<k>\w+) "".*"" x[0-9]+, score (?<s>-?[0-9]+) \[")]
+    [GeneratedRegex(@"RB:\s+Scoring:\s+(?<k>\w+) "".*"" x(?<n>[0-9]+), score (?<s>-?[0-9]+) \[")]
     private static partial Regex ScoringItemRegex();
 
     // "RB:  [local] Player Init Replicated. Player Id = <name> [<tag>] [<profile id>],  Player Slot = <n>, IsLocallyControlled = Yes".
     // The name is everything before the last " [tag] [id]" (names may hold brackets).
-    [GeneratedRegex(@"(?:^|\])RB:\s+\[local\] Player Init Replicated\. Player Id = (?<name>.+) \[[A-Za-z0-9]{1,16}\] \[(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\],\s*Player Slot = [0-9]{1,4}, IsLocallyControlled = Yes\s*\z")]
+    [GeneratedRegex(@"(?:^|\])RB:\s+\[local\] Player Init Replicated\. Player Id = (?<name>.+) \[[A-Za-z0-9]{1,16}\] \[(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\],\s*Player Slot = (?<slot>[0-9]{1,4}), IsLocallyControlled = Yes\s*\z")]
     private static partial Regex LocalPlayerRegex();
+
+    // As above for every other player. The prefix and the name are bounded, so a crafted line cannot make the search long.
+    [GeneratedRegex(@"(?:^|\])RB:\s+\[.{1,256}\] Player Init Replicated\. Player Id = (?<name>.{1,256}) \[[A-Za-z0-9]{1,16}\] \[(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\],\s*Player Slot = (?<slot>[0-9]{1,4}), IsLocallyControlled = No\s*\z")]
+    private static partial Regex RemotePlayerRegex();
 }

@@ -2,78 +2,85 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 
 namespace TrialsOverlay.App;
 
 /// <summary>
-/// One card of a picker: a button holding the content on a rounded panel. A picked card gets a 2 px red outline, a glow and
-/// the <see cref="PickBadge"/>; hover and keyboard focus light the outline; a press shrinks the card a little. Colour and
-/// opacity changes fade in 150 ms (instantly when the system has animations off).
+/// One card of a picker: a button holding the content on a rounded panel. A picked card gets the accent outline (with the
+/// look's glow) and the <see cref="PickBadge"/>; hover and keyboard focus light the outline; a press shrinks the card a
+/// little. Colours fade in 150 ms (instantly when the system has animations off); the dimming of a card that is not lit changes at
+/// once: a card can be large, and the app draws in software. The colours, radius, outline and shade are the theme's
+/// (<see cref="PickLook"/>, <c>CardShade</c>).
 /// </summary>
 internal sealed class PickCard
 {
-    static readonly Color Red = Color.FromRgb(0xEF, 0x44, 0x44);
-    static readonly Color Dim = Color.FromArgb(0x73, 0xFF, 0xFF, 0xFF);
-    static readonly Color White = Colors.White;
-
-    readonly Border _box;
+    readonly PickLook _look;
+    readonly PageCard _box;
     readonly SolidColorBrush _boxBack;
+    readonly SolidColorBrush _boxEdge;
     readonly Border _frame;
     readonly SolidColorBrush _outline = new(Colors.Transparent);
     readonly System.Windows.Shapes.Rectangle _ring;
     readonly FrameworkElement _badge;
     readonly ScaleTransform _scale = new(1, 1);
-    readonly Color _idleBack, _hoverBack, _pickedBack;
-    readonly double _unlitOpacity;
-    readonly DropShadowEffect _glow = new() { Color = Red, BlurRadius = 18, ShadowDepth = 0, Opacity = 0.22 };
+    readonly SoftShadow? _glow;
     bool _picked;
 
     public Button Button { get; }
 
-    public PickCard(UIElement content, Thickness padding, double radius, Color idleBack, Color hoverBack, Color pickedBack, double unlitOpacity)
+    public PickCard(UIElement content, Thickness padding, PickLook look)
     {
-        _idleBack = idleBack;
-        _hoverBack = hoverBack;
-        _pickedBack = pickedBack;
-        _unlitOpacity = unlitOpacity;
-        _boxBack = new SolidColorBrush(idleBack);
-
+        _look = look;
+        _boxBack = new SolidColorBrush(look.Idle);
+        _boxEdge = new SolidColorBrush(look.Edge);
         var ringHost = new Grid();
         ringHost.Children.Add(content);
-        _box = new Border
+        _box = new PageCard
         {
             Background = _boxBack,
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = _boxEdge,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(radius),
+            CornerRadius = new CornerRadius(look.Radius),
+            TopLine = look.TopLine,
             Padding = padding,
             Child = ringHost,
         };
-        // A soft shadow under the card: a blurred dark panel behind it (an Effect on the card itself would redraw the content).
-        var shade = new Border
+        // A soft shadow under the card: the theme's CardShade (none in Modern), lighter here and with this card's corners.
+        var shade = new SoftShadow
         {
-            Background = new SolidColorBrush(Color.FromArgb(0x59, 0, 0, 0)),
-            CornerRadius = new CornerRadius(radius),
-            Margin = new Thickness(6, 10, 6, -10),
-            Effect = new BlurEffect { Radius = 14 },
-            IsHitTestVisible = false,
+            Style = (Style)Application.Current.FindResource("CardShade"),
+            Color = Color.FromArgb(0x59, 0, 0, 0),
+            CornerRadius = look.Radius,
         };
         _frame = new Border
         {
             BorderBrush = _outline,
-            BorderThickness = new Thickness(2),
-            CornerRadius = new CornerRadius(radius + 2),
-            Margin = new Thickness(-2),
+            BorderThickness = new Thickness(look.FrameWidth),
+            CornerRadius = new CornerRadius(look.Radius - look.FrameInset),
+            Margin = new Thickness(look.FrameInset),
             IsHitTestVisible = false,
         };
+        // The picked outline's glow, under the outline. Its strength is the look's alpha, in hundredths (0x38: 0.22); a clear glow is none.
+        var glow = look.Glow;
+        if (glow.A > 0)
+            _glow = new SoftShadow
+            {
+                Color = SoftShadow.DropColor(Color.FromRgb(glow.R, glow.G, glow.B), Math.Round(glow.A / 255.0, 2)),
+                Radius = 18,
+                Rim = look.FrameWidth,
+                CornerRadius = look.Radius - look.FrameInset,
+                Margin = new Thickness(look.FrameInset),
+                Visibility = Visibility.Collapsed,
+            };
         // A thin white ring just outside the outline: the keyboard focus cue, shown only on the focused card that is also
-        // picked, where the outline is already red.
+        // picked, where the outline is already the accent.
         _ring = new System.Windows.Shapes.Rectangle
         {
             Stroke = Brushes.White,
             StrokeThickness = 1,
-            Margin = new Thickness(-5),
+            Margin = new Thickness(look.RingInset),
+            RadiusX = look.RingRadius,
+            RadiusY = look.RingRadius,
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
@@ -82,6 +89,7 @@ internal sealed class PickCard
         var root = new Grid { RenderTransform = _scale, RenderTransformOrigin = new Point(0.5, 0.5) };
         root.Children.Add(shade);
         root.Children.Add(_box);
+        if (_glow is not null) root.Children.Add(_glow);
         root.Children.Add(_frame);
         root.Children.Add(_ring);
         root.Children.Add(_badge);
@@ -128,25 +136,32 @@ internal sealed class PickCard
         var hover = Button.IsMouseOver;
         var focus = Button.IsKeyboardFocused;
         var lit = _picked || hover || focus;
-        var outline = _picked ? Red : focus ? White : hover ? Dim : Colors.Transparent;
-        var back = _picked ? _pickedBack : hover ? _hoverBack : _idleBack;
-        var opacity = lit ? 1.0 : _unlitOpacity;
+        // An outline that lies on the card's edge would show the edge through its hover colour: there the edge takes the colour itself. The
+        // picked and focus outlines are opaque and cover it.
+        var onEdge = _look.FrameInset == 0;
+        var outline = _picked ? _look.PickedEdge : focus ? _look.FocusEdge : hover && !onEdge ? _look.HoverEdge : Colors.Transparent;
+        var edge = hover && !_picked && onEdge ? _look.HoverEdge : _look.Edge;
+        var back = _picked ? _look.Picked : hover ? _look.Hover : _look.Idle;
+        _box.Opacity = lit ? 1.0 : _look.IdleOpacity;
         _ring.Visibility = _picked && focus ? Visibility.Visible : Visibility.Collapsed;
         _badge.Visibility = _picked ? Visibility.Visible : Visibility.Collapsed;
-        _frame.Effect = _picked ? _glow : null;
+        if (_glow is not null) _glow.Visibility = _picked ? Visibility.Visible : Visibility.Collapsed;
         // A card that is not on screen yet (not loaded) has nothing to animate.
         if (!animate || !Motion.Animates || !Button.IsLoaded)
         {
             _outline.BeginAnimation(SolidColorBrush.ColorProperty, null);
             _boxBack.BeginAnimation(SolidColorBrush.ColorProperty, null);
-            _box.BeginAnimation(UIElement.OpacityProperty, null);
+            _glow?.BeginAnimation(UIElement.OpacityProperty, null);
+            _boxEdge.BeginAnimation(SolidColorBrush.ColorProperty, null);
             _outline.Color = outline;
             _boxBack.Color = back;
-            _box.Opacity = opacity;
+            _boxEdge.Color = edge;
             return;
         }
+        // The glow comes with the outline it belongs to: from the strength the outline shows now.
+        if (_picked) _glow?.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(_outline.Color.A / 255.0, 1, Motion.Fade) { EasingFunction = Motion.OutCurve });
         _outline.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(outline, Motion.Fade) { EasingFunction = Motion.OutCurve });
         _boxBack.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(back, Motion.Fade) { EasingFunction = Motion.OutCurve });
-        _box.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(opacity, Motion.Fade) { EasingFunction = Motion.OutCurve });
+        _boxEdge.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(edge, Motion.Fade) { EasingFunction = Motion.OutCurve });
     }
 }

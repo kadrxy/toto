@@ -1,0 +1,14 @@
+<UserControl x:Class="TrialsOverlay.App.RoadmapPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The roadmap cards scroll under the control; their top edge fades out as they pass it. -->
+    <ScrollViewer x:Name="ScrollHost" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer.OpacityMask>
+            <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,16">
+                <GradientStop Color="Transparent" Offset="0"/>
+                <GradientStop Color="Black" Offset="1"/>
+            </LinearGradientBrush>
+        </ScrollViewer.OpacityMask>
+        <StackPanel x:Name="Body" Width="1000" HorizontalAlignment="Center" Margin="0,16,0,24"/>
+    </ScrollViewer>
+</UserControl>

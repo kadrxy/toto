@@ -11,4 +11,13 @@ public static class OverlayVisibility
     /// </summary>
     public static bool ShouldShow(string? foregroundClassName, GameScene scene) =>
         scene != GameScene.Closed && string.Equals(foregroundClassName, GameWindowClass, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The modifier panel shows only while the island could (the same presence: the game in front, the scene open, not hidden with
+    /// the hide key), its own switch is on and there is at least one modifier to draw. The island's model, the info key and quick entry do not enter.
+    /// </summary>
+    public static bool PanelShows(bool islandShown, bool panelOn, int modifierCount) => islandShown && panelOn && modifierCount > 0;
+
+    /// <summary>The rival panel shows only while the island could, its own switch is on and there is at least one rival to name.</summary>
+    public static bool RivalsShow(bool islandShown, bool rivalsOn, RivalPanelModel? model) => islandShown && rivalsOn && model is { Names.Count: > 0 };
 }

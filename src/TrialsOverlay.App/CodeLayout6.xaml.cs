@@ -49,7 +49,7 @@ public partial class CodeLayout6 : UserControl, ICodeLayout
     {
         InitializeComponent();
         PlateImage.Source = Art.Image(ArtNames.BlackveilMedium);
-        BottomCard.Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble) ?? SpacedText.Hex("#17181D");
+        BottomCard.Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate) ?? SpacedText.Hex("#17181D");
         SpacedText.Fill(PlateLetters, WindowText.CodeHeader, 28.8, Brushes.White, "TitleFont", FontWeights.Normal, 8.6);
     }
 
@@ -57,10 +57,10 @@ public partial class CodeLayout6 : UserControl, ICodeLayout
 
     public CodeShape Shape => CodeShape.Narrow;
 
-    public void Arrange(CodeParts parts, bool known, PuzzleFormat format)
+    public void Arrange(CodeParts parts, bool known, bool noCode)
     {
         NoCodeHost.Child = null;
-        var none = PuzzleCatalog.ShowsPanel(format);
+        var none = noCode;
         Plate.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
         CodeHost.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
         NoCodeHost.Visibility = none ? Visibility.Visible : Visibility.Collapsed;

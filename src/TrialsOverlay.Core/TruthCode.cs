@@ -26,8 +26,19 @@ public static class TruthCode
 {
     public const int RoundCount = 3;
 
+    /// <summary>The Hourglass room's key: every device of round 1 is in the Hourglass (the owner, 2026-12-24).</summary>
+    public const string Hourglass = "Hourglass";
+
+    // What a round-1 device starts from: the Hourglass, nothing else.
+    static readonly TruthSlot FirstRoundStart = new(Hourglass, null, null);
+
+    /// <summary>
+    /// The rooms in picker order. The Hourglass is the first Zemin kat room (the owner, 2026-12-24: round 1 always starts
+    /// there and its devices are there; the picker had no Hourglass, so round 1 could not be completed).
+    /// </summary>
     public static IReadOnlyList<TruthRoom> Rooms { get; } = new TruthRoom[]
     {
+        new(Hourglass, "Hourglass", TruthFloor.Ground),
         new("SpaceStation", "Space Station", TruthFloor.Ground),
         new("KitchenStorage", "Kitchen Storage", TruthFloor.Ground),
         new("QueenThrone", "Queen Throne", TruthFloor.Ground),
@@ -55,6 +66,44 @@ public static class TruthCode
         Rooms.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase));
 
     public static int DevicesFor(int? players) => players is 1 or 2 ? 2 : 4;
+
+    /// <summary>
+    /// What a blank device of round <paramref name="round"/> (0-2) starts from in the entry: round 1's devices start with
+    /// the Hourglass filled in (<see cref="Hourglass"/>; it stays changeable), the other rounds' with nothing (null).
+    /// </summary>
+    public static TruthSlot? Start(int round) => round == 0 ? FirstRoundStart : null;
+
+    /// <summary>
+    /// The device holds nothing the player entered: no part at all, or exactly what its round starts from
+    /// (<see cref="Start"/>), so a new entry's pre-filled Hourglass rooms alone are no draft and no code.
+    /// </summary>
+    public static bool IsBlank(int round, TruthSlot? slot) => TruthSlot.IsBlank(slot) || slot == Start(round);
+
+    /// <summary>
+    /// The device holds something the player entered but lacks its room, its sign or its digit. Such a device blocks the
+    /// save (<see cref="EntryCode"/>): saving would drop what was entered.
+    /// </summary>
+    public static bool IsPartial(int round, TruthSlot? slot) => !IsBlank(round, slot) && !TruthSlot.Complete(slot);
+
+    /// <summary>
+    /// The stored code of an entry (each round's devices by position): the complete devices of each round in order, or
+    /// null while any device is partly filled (<see cref="IsPartial"/>) or no device is complete. A wholly blank device is
+    /// left out, as a round the player does not know.
+    /// </summary>
+    /// <param name="devices">The devices per round the code is saved with: 2 or 4.</param>
+    public static string? EntryCode(int devices, IReadOnlyList<IReadOnlyList<TruthSlot?>> rounds)
+    {
+        if (rounds.Count != RoundCount) throw new ArgumentException("A Win the Truth entry has three rounds.", nameof(rounds));
+        var entries = new List<IReadOnlyList<TruthEntry>>(RoundCount);
+        for (var r = 0; r < RoundCount; r++)
+        {
+            var round = r;
+            if (rounds[round].Any(slot => IsPartial(round, slot))) return null;
+            entries.Add(rounds[round].Where(TruthSlot.Complete)
+                .Select(slot => new TruthEntry(slot!.Room!, slot.Sign!, slot.Digit!.Value)).ToList());
+        }
+        return entries.Any(entered => entered.Count > 0) ? Format(new TruthValue(devices, entries)) : null;
+    }
 
     /// <summary>
     /// The devices an entry opens with: the largest of the run's devices, the edited code's devices and the most entries

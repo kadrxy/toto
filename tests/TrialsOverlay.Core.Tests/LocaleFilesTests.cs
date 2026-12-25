@@ -44,6 +44,16 @@ public sealed class LocaleFilesTests
         Assert.NotNull(LocaleFile.Parse(Bytes(id)));
     }
 
+    // Ruling R16 (the owner, 2026-12-23: translations come last): a new app key goes into the English and Turkish files only until the
+    // translation task, so only those two must hold every compiled key. Each of the other eight lacks exactly the keys of
+    // PendingTranslation (the app shows the English file's text for them) and holds every other one; every key a file holds is a known
+    // one, non-blank, with the compiled English placeholders.
+    static readonly string[] CompleteFiles = { Locales.English, Locales.Turkish };
+
+    /// <summary>The app keys the eight other locale files still lack (R16): a new key that goes to the English and Turkish files only is
+    /// listed here until its eight translations land.</summary>
+    static readonly string[] PendingTranslation = Array.Empty<string>();
+
     [Theory, MemberData(nameof(Files))]
     public void LocaleFile_AppIsCompleteWithMatchingPlaceholders(string id)
     {
@@ -53,7 +63,14 @@ public sealed class LocaleFilesTests
         var keys = app.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         var missing = EnglishText.All.Keys.Where(k => !keys.Contains(k)).ToList();
         var extra = keys.Where(k => !EnglishText.All.ContainsKey(k)).ToList();
-        Assert.True(missing.Count == 0, $"{id}: missing app keys: {string.Join(", ", missing)}");
+        if (CompleteFiles.Contains(id)) Assert.True(missing.Count == 0, $"{id}: missing app keys: {string.Join(", ", missing)}");
+        else
+        {
+            var untranslated = missing.Except(PendingTranslation).ToList();
+            var early = PendingTranslation.Where(keys.Contains).ToList();
+            Assert.True(untranslated.Count == 0, $"{id}: missing app keys that are not pending translation: {string.Join(", ", untranslated)}");
+            Assert.True(early.Count == 0, $"{id}: holds keys still listed as pending translation: {string.Join(", ", early)}");
+        }
         Assert.True(extra.Count == 0, $"{id}: unknown app keys: {string.Join(", ", extra)}");
         foreach (var p in app.EnumerateObject())
         {
@@ -132,6 +149,58 @@ public sealed class LocaleFilesTests
         var missing = Terms(Locales.English, group).EnumerateObject().Select(p => p.Name).Where(n => !names.Contains(n)).ToList();
         Assert.True(missing.Count == 0, $"tr-TR game.{group} lacks terms en-US has: {string.Join(", ", missing)}");
         Assert.NotEmpty(names);
+    }
+
+    // The root "variators" group holds names the game's export lacks: the owner's (AYNA, ORGAN BAĞIŞI...) and, where the game's own
+    // name is not known, our own translation (the owner, 2026-12-23: players correct them). Turkish, English, Italian and Chinese have
+    // one; the six languages whose export names no modifier show the English names, as for every other modifier. Each key is a
+    // modifier id of tools/modifier-glyphs.json.
+    static readonly string[] RootVariatorLanguages = { Locales.Turkish, Locales.English, "it-IT", "zh-CN" };
+
+    [Theory, MemberData(nameof(Files))]
+    public void LocaleFile_RootVariators_OnlyKnownIds(string id)
+    {
+        var bytes = Bytes(id);
+        using var doc = JsonDocument.Parse(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? bytes[3..] : bytes);
+        var has = doc.RootElement.TryGetProperty("variators", out var group);
+        Assert.Equal(RootVariatorLanguages.Contains(id), has);
+        if (!has) return;
+        var glyphs = Path.Combine(SafetyGuardTests.RepoRoot(), "tools", "modifier-glyphs.json");
+        using var table = JsonDocument.Parse(File.ReadAllText(glyphs));
+        var ids = table.RootElement.GetProperty("modifiers").EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(JsonValueKind.Object, group.ValueKind);
+        Assert.NotEmpty(group.EnumerateObject());
+        foreach (var p in group.EnumerateObject())
+        {
+            Assert.True(ids.Contains(p.Name), $"{id}: variators.{p.Name} is not a modifier id");
+            Assert.True(p.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(p.Value.GetString()), $"{id}: variators.{p.Name} is null or blank");
+        }
+        var data = LocaleFile.Parse(bytes)!;
+        Assert.Equal(group.EnumerateObject().Count(), data.ExtraVariators.Count);
+        if (id != Locales.Turkish) return;
+        Assert.Equal("Ayna", data.ExtraVariators["MirrorWorld"]);
+        Assert.Equal("Organ Bağışı", data.ExtraVariators["BloodDonations"]);
+        Assert.Equal("Daha Güçlü Düşmanlar", data.ExtraVariators["StrongerEnemies1"]);
+        Assert.Equal("Hediyeni Teslim Al", data.ExtraVariators["LargeGiftsSecondaryObj"]);
+    }
+
+    // No modifier the panel shows reads as its id in words: each has a name in every language (its own term, or for an id ending in
+    // 2-5 its base's term with the level), through the same lookup the panel uses.
+    [Theory, MemberData(nameof(Files))]
+    public void EveryShownModifier_HasAName(string id)
+    {
+        var table = StringTable.Build(id, TestLanguage.Load(id), TestLanguage.Load(Locales.English));
+        var glyphs = Path.Combine(SafetyGuardTests.RepoRoot(), "tools", "modifier-glyphs.json");
+        using var doc = JsonDocument.Parse(File.ReadAllText(glyphs));
+        var missing = doc.RootElement.GetProperty("modifiers").EnumerateObject().Select(p => p.Name)
+            .Where(m => !ModifierNames.IsHidden(m))
+            .Where(m =>
+            {
+                var level = System.Text.RegularExpressions.Regex.Match(m, "^(.*[^0-9])([2-5])$");
+                return table.Variator(m) is null && !(level.Success && table.Variator(level.Groups[1].Value) is not null);
+            })
+            .ToList();
+        Assert.True(missing.Count == 0, $"{id}: no name for {string.Join(", ", missing)}");
     }
 
     [Theory, MemberData(nameof(Files))]

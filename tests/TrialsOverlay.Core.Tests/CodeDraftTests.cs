@@ -153,23 +153,6 @@ public class CodeDraftTests
         Assert.False(CodeDraft.TryParseTruth("4|_._._||_._._ _._._", out _));
     }
 
-    // ---- Free text: the box text as typed ----
-
-    [Theory, InlineData("Taç 1, Ku"), InlineData(" a "), InlineData("x")]
-    public void FreeText_RoundTrip(string text)
-    {
-        Assert.Equal(text, CodeDraft.FormatFreeText(text));
-        Assert.True(CodeDraft.TryParseFreeText(text, out var value));
-        Assert.Equal(text, value);
-    }
-
-    [Theory, InlineData(""), InlineData("   "), InlineData(null)]
-    public void FreeText_Blank_IsNoDraft(string? text)
-    {
-        Assert.Null(CodeDraft.FormatFreeText(text));
-        Assert.False(CodeDraft.TryParseFreeText(text, out _));
-    }
-
     // ---- Decoder: one box per station, "<symbol|_> <3 characters>" joined by " · " ----
 
     [Theory]

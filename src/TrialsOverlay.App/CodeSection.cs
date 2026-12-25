@@ -17,6 +17,11 @@ namespace TrialsOverlay.App;
 /// (<see cref="UseLayout"/>) only moves the parts, and a language switch (<see cref="ApplyLanguage"/>) only re-texts them,
 /// so a half-typed code, an open Düzelt and the error line survive both.
 /// <para>
+/// A trial without a built code design (<see cref="PuzzleCatalog.HasEntry"/> false) has no entry, no draft, no Düzelt and no REF: it
+/// shows the no-code panel, or (a Soon trial in a run with a real seed whose code is stored, <see cref="PuzzleCatalog.ReadOnlyCode"/>)
+/// that code read-only in the Known look (spec 2026-12-22-season8-trials, final fix wave).
+/// </para>
+/// <para>
 /// Drafts (spec "Drafts"): an entry opened empty, and always a notepad, keeps what it holds as the run key's draft on
 /// every change and opens from it; Known (a saved code) removes the key's draft; a Düzelt edit never reads or writes one.
 /// </para>
@@ -33,13 +38,11 @@ public sealed class CodeSection
 
     readonly FrameworkElement resources;
     readonly PartLook[] stage1; // every Arrange puts back these stage 1 values first (the lists: PartLook)
-    readonly StackPanel headerLetters = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock stampText = new() { FontSize = 13.5, Foreground = SpacedText.Hex("#0D0E12") };
     ICodeLayout? layout;
     AnswerStore? store;
-    // The vote row's ends (spec B): whether the online gate is open now, and where a press goes. Until UseVotes the gate
-    // reads as closed, so the row never shows.
-    Func<bool> gateOpen = () => false;
+    // The vote row's ends (spec B): whether the vote row may show now (the gate is open and the session is a contributor),
+    // and where a press goes. Until UseVotes this reads false, so the row never shows.
+    Func<bool> votesShow = () => false;
     Action<string, string, string, CodeVote>? vote;
     CodeSource? source;   // what the source line and the vote row show for `known` (null: not drawn yet)
     string trialId = "";
@@ -49,6 +52,8 @@ public sealed class CodeSection
     AnswerTable? seenTable;
     ICodeInput? input;
     bool entryMode;
+    bool panel;       // the code area shows the no-code panel (PuzzleCatalog.ShowsPanel for the shown run)
+    bool readOnly;    // the Known view shows a trial's stored code without a code entry (PuzzleCatalog.ReadOnlyCode): no Düzelt
     bool editing;     // the entry was opened with Duzelt (it never reads or writes a draft)
     bool userChanged; // the user changed the input since it was opened or cleared
     AnswerEntry? known;   // the saved code the Known view (and its own-entry line) shows
@@ -56,15 +61,16 @@ public sealed class CodeSection
     readonly SeedlessRuns runs = new();
     CandidateSet? candidates; // the archive codes that fit the notepad's pieces (null: no card)
     string? candidatesRun;    // the RunKey the candidates were last worked out for
+    bool released;            // Release ran: the section follows no store again (a later Show still shows, from the store it is given)
 
-    /// <param name="resources">Where the parts' styles come from (Theme and ArtButton): the live view.</param>
+    /// <param name="resources">Where the parts' styles come from (the theme's and ArtButton): the live view.</param>
     public CodeSection(FrameworkElement resources)
     {
         this.resources = resources;
         var ownLine = new TextBlock();
         var badge = new PlayerBadge { VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         var votes = new VoteRow(resources);
-        Parts = new CodeParts(BuildHeader(headerLetters), new TextBlock(), BuildStamp(stampText), BuildSource(badge, ownLine), ownLine,
+        Parts = new CodeParts(new CodeHeader(), new TextBlock(), new CodeStamp((Brush)resources.FindResource("Ok")), BuildSource(badge, ownLine), ownLine,
             badge, votes, new Button(), new Button(), new Button(), new TextBlock(), new NoCodePanel(), new CandidateCard());
         votes.Pressed += OnVote;
 
@@ -86,12 +92,12 @@ public sealed class CodeSection
         Parts.Votes.Margin = new Thickness(16, 0, 0, 0);
         Parts.Votes.VerticalAlignment = VerticalAlignment.Center;
 
-        StyleButton(Parts.EditButton, "#D9FFFFFF", ArtNames.BlackveilMedium);
+        StyleButton(Parts.EditButton, "#D9FFFFFF");
         Parts.EditButton.Height = 34;
         Parts.EditButton.Padding = new Thickness(18, 0, 18, 0);
         Parts.EditButton.Margin = new Thickness(16, 0, 0, 0);
-        StyleButton(Parts.SaveButton, "#16171B", ArtNames.BaseButton);
-        StyleButton(Parts.ClearButton, "#D9FFFFFF", ArtNames.BlackveilMedium);
+        StyleButton(Parts.SaveButton, "#16171B");
+        StyleButton(Parts.ClearButton, "#D9FFFFFF");
         Parts.ClearButton.Margin = new Thickness(0, 8, 0, 0);
 
         var error = Parts.ErrorLine;
@@ -147,7 +153,7 @@ public sealed class CodeSection
     /// <summary>
     /// The archive codes that fit the pieces in the notepad (no seed in the log) of a trial the archive narrows
     /// (<see cref="CodeCandidates.ForNotepad"/> over the store's table, spec 2026-12-18-piece-candidates); null outside such a
-    /// notepad (a seed, Known, the no-code panel, Win the Truth, free text) and for a trial the archive holds no code for
+    /// notepad (a seed, Known, the no-code panel, Win the Truth) and for a trial the archive holds no code for
     /// (no card, the notepad as without this feature). Follows every input change and every store change.
     /// </summary>
     public CandidateSet? Candidates => candidates;
@@ -158,11 +164,11 @@ public sealed class CodeSection
 
     /// <summary>
     /// What the section shows for the island, read-only: the run, its seed (a REF seed included), whether it is in entry mode,
-    /// the input's draft, the code shown as known and the candidates. Null without a code trial (nothing shown yet, or the
-    /// no-code panel).
+    /// the input's draft, the code shown as known (a Soon trial's read-only code included) and the candidates. Null while nothing is
+    /// shown yet and for the no-code panel.
     /// </summary>
     public CodeSnapshot? Snapshot =>
-        store is null || trialId.Length == 0 || IsNone
+        store is null || trialId.Length == 0 || panel
             ? null
             : new CodeSnapshot(RunKey, trialId, seed, entryMode, entryMode ? input?.Draft : null, entryMode ? null : known?.Code, candidates)
             {
@@ -219,14 +225,14 @@ public sealed class CodeSection
 
     /// <summary>
     /// Re-texts every part in the active language: the header, the stamp, the buttons, the subtitle, the own-entry
-    /// line, the input's and the display's own texts (<see cref="ILanguageAware"/>: the free-text hint, the symbol
-    /// names) and the error line (<c>SaveFailed(reason)</c> again, with the reason kept). Changes no state: the typed
-    /// code, an open Düzelt and whether the error line shows all stay.
+    /// line, the input's and the display's own texts (<see cref="ILanguageAware"/>: the symbol names) and the error
+    /// line (<c>SaveFailed(reason)</c> again, with the reason kept). Changes no state: the typed code, an open Düzelt and
+    /// whether the error line shows all stay.
     /// </summary>
     public void ApplyLanguage()
     {
-        SpacedText.Fill(headerLetters, WindowText.CodeHeader, 22, Brushes.White, "TitleFont", FontWeights.Normal, 7);
-        stampText.Text = WindowText.Stamp;
+        ((ILanguageAware)Parts.Header).ApplyLanguage();
+        ((ILanguageAware)Parts.Stamp).ApplyLanguage();
         SetButtonText(Parts.EditButton, WindowText.Edit);
         SetButtonText(Parts.SaveButton, WindowText.Save);
         SetButtonText(Parts.ClearButton, WindowText.Clear);
@@ -235,9 +241,25 @@ public sealed class CodeSection
         Parts.Candidates.ApplyLanguage();
         (Parts.Input as ILanguageAware)?.ApplyLanguage();
         (Parts.Display as ILanguageAware)?.ApplyLanguage();
-        if (store is not null && !IsNone) Parts.Subtitle.Text = SubtitleText();
+        if (store is not null && !panel) Parts.Subtitle.Text = SubtitleText();
         if (known is { } saved && source is { } shown) SetSourceLine(shown, saved);
         if (errorReason is { } reason) Parts.ErrorLine.Text = WindowText.SaveFailed(reason);
+    }
+
+    /// <summary>
+    /// Stops following the store and the window's drafts (the shell is being replaced, <see cref="ShellView.Release"/>): the store's
+    /// change events let the section go and the drafts move to a memory-only table, so the shared stores keep nothing of this
+    /// section. The store stays bound, so a save on a released section still writes the code (nothing shows it).
+    /// </summary>
+    public void Release()
+    {
+        if (store is { } shared)
+        {
+            shared.Changed -= Sync;
+            shared.CommunityChanged -= Sync;
+        }
+        released = true;
+        Drafts = new DraftStore(DraftTable.Empty, _ => null);
     }
 
     /// <summary>
@@ -256,7 +278,7 @@ public sealed class CodeSection
         this.seed = seed ?? Runs.SeedFor(runKey);
         RunKey = runKey;
         this.logDifficulty = logDifficulty;
-        if (!ReferenceEquals(this.store, store))
+        if (!ReferenceEquals(this.store, store) && !released)
         {
             // The saved code, the source line and the vote row follow the store at once, not only on the next tick: the
             // community data (a vote, a codes sync) and the own codes (a save, an import, a delete: MetaFor and
@@ -275,20 +297,29 @@ public sealed class CodeSection
         source = null;
         errorReason = null;
         Parts.ErrorLine.Visibility = Visibility.Collapsed;
-        // A trial without a code always shows the panel, whatever is stored for it (the stored code stays in the file),
-        // with or without a seed.
-        if (IsNone) { ShowNone(); return; }
+        // A trial without a built code design has no entry (spec 2026-12-22-season8-trials): the panel, or a Soon trial's stored code
+        // of the log's seed shown read-only (final fix wave). Whatever else is stored for it stays in the file.
+        if (!PuzzleCatalog.HasEntry(trialId)) { ShowWithoutEntry(); return; }
         if (this.seed is { } shownSeed && store.Table.Find(trialId, shownSeed) is { } saved) ShowKnown(saved);
         else if (this.seed is null && Runs.SavedFor(runKey) is { } mine && store.Own.Find(mine) is { } stored) ShowKnown(stored);
         else ShowEntry(null, edit: false);
     }
 
-    bool IsNone => PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(trialId));
+    // A trial without an entry, from the store as it is now (PuzzleCatalog's one rule): its read-only code, else the panel. Only the
+    // log's seed counts (such a trial never takes a REF).
+    void ShowWithoutEntry()
+    {
+        if (PuzzleCatalog.ReadOnlyCode(trialId, logSeedless ? null : seed, store!.Table) is { } stored) ShowKnown(stored, readOnlyCode: true);
+        else ShowNone();
+    }
 
-    // No input, no display, no buttons: only the panel. Keys do nothing (entryMode is false) and Sync leaves it alone.
+    // No input, no display, no buttons: only the panel. Keys do nothing (entryMode is false); Sync only looks for a read-only code.
     void ShowNone()
     {
         entryMode = false;
+        panel = true;
+        readOnly = false;
+        known = null;
         editing = false;
         userChanged = false;
         source = null;
@@ -305,11 +336,23 @@ public sealed class CodeSection
     /// <summary>
     /// Called on every tick with an unchanged key. Only reacts to the store changing under a Known view
     /// (the player deleted or imported codes in the Veriler tab); an entry in progress and a notepad are never touched.
-    /// An unchanged Known view checks its source line and vote row (the online gate may have opened or closed).
+    /// An unchanged Known view checks its source line and vote row (the online gate may have opened or closed). A trial without an
+    /// entry follows the store only to show, change or drop its read-only code (a codes sync, a delete in Veriler).
     /// </summary>
     public void Sync()
     {
-        if (store is null || IsNone) return;
+        if (store is null) return;
+        if (!PuzzleCatalog.HasEntry(trialId))
+        {
+            if (ReferenceEquals(store.Table, seenTable))
+            {
+                RefreshSource();
+                return;
+            }
+            seenTable = store.Table;
+            if (!panel || !PuzzleCatalog.ShowsPanel(trialId, logSeedless ? null : seed, store.Table)) ShowWithoutEntry();
+            return;
+        }
         if (seed is null)
         {
             if (!entryMode && known is { IsSeedless: true } shown)
@@ -361,35 +404,14 @@ public sealed class CodeSection
         if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return false;
         if (key == Key.Enter || key == Key.Return) { TrySave(); return true; }
         if (key == Key.Escape) { EscapePressed(); return true; }
-        if (input is FreeTextInput) return false;
         var isDigit = (key >= Key.D0 && key <= Key.D9) || (key >= Key.NumPad0 && key <= Key.NumPad9);
         if ((modifiers & ModifierKeys.Shift) != 0 && isDigit) return false;
         return input.HandleKey(key);
     }
 
     /// <summary>
-    /// Moves focus into the free-text box when a typing key arrives and the box is not focused. Enter, Esc and
-    /// Ctrl/Alt combinations never do. Never called from log-driven code, only from the user's key press.
-    /// </summary>
-    public void FocusTypingBox(Key key, ModifierKeys modifiers)
-    {
-        if (!entryMode || input is not FreeTextInput box || box.HasFocus) return;
-        if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
-        var typing = (key >= Key.A && key <= Key.Z) || (key >= Key.D0 && key <= Key.D9)
-            || (key >= Key.NumPad0 && key <= Key.Divide) || (key >= Key.Oem1 && key <= Key.OemBackslash)
-            || key is Key.Space or Key.Back or Key.Delete or Key.ImeProcessed;
-        if (typing) FocusTo(box);
-    }
-
-    /// <summary>
-    /// Where the free-text box gets the keyboard focus: every focus call of this section goes through here (a seam: quick entry
-    /// never reaches it, and an offscreen harness holds no keyboard focus).
-    /// </summary>
-    public Action<FreeTextInput> FocusTo { get; set; } = box => box.FocusBox();
-
-    /// <summary>
-    /// A key from quick entry (a system-wide hotkey while the game is in front): no modifiers, no focus. Free text types the key
-    /// into its box (Enter saves); every other format takes it as the window's key path does. Esc never arrives here.
+    /// A key from quick entry (a system-wide hotkey while the game is in front): no modifiers, no focus. Tab moves a Decoder to its next
+    /// box; every other key takes the window's key path (<see cref="HandleKey"/> with no modifiers). Esc never arrives here.
     /// </summary>
     public bool HandleQuickKey(Key key)
     {
@@ -402,19 +424,22 @@ public sealed class CodeSection
             InputChanged?.Invoke();
             return true;
         }
-        if (input is not FreeTextInput box) return HandleKey(key, ModifierKeys.None);
-        if (key is Key.Enter or Key.Return) TrySave();
-        else box.TypeKey(key);
-        return true;
+        return HandleKey(key, ModifierKeys.None);
     }
 
     /// <summary>
     /// Saves the entry when it is complete. On failure the input stays filled and the reason shows in red. Without a seed
-    /// the code is saved as the run's seedless entry (a second save in the same run, Düzelt, replaces the first).
+    /// the code is saved as the run's seedless entry (a second save in the same run, Düzelt, replaces the first). A refused
+    /// save (Enter on an incomplete entry) marks Win the Truth's partly filled devices (<see cref="TruthInput.MarkRefused"/>).
     /// </summary>
     public void TrySave()
     {
-        if (!entryMode || store is null || input?.Code is not { } code) return;
+        if (!entryMode || store is null) return;
+        if (input?.Code is not { } code)
+        {
+            (input as TruthInput)?.MarkRefused();
+            return;
+        }
         if (seed is null) { TrySaveSeedless(code); return; }
         var entry = new AnswerEntry(trialId, seed, code, logDifficulty, DateTimeOffset.Now);
         var error = store.Put(entry);
@@ -435,11 +460,11 @@ public sealed class CodeSection
     /// made), still in the own codes, moves under the new seed (<see cref="SeedlessRuns.MoveTarget"/>: dropped when that seed
     /// already shows the same code; it stays put when it already sits under that seed or the seed holds the player's own different
     /// code, <see cref="SeedlessRuns.StaysPut"/>); a failed save shows the error line and changes nothing. Then the section starts over
-    /// for the new seed. Does nothing for a log that has a seed, a run without a key, the no-code panel or the same seed again.
+    /// for the new seed. Does nothing for a log that has a seed, a run without a key, a trial without a code entry or the same seed again.
     /// </summary>
     public void UseRef(int refNumber)
     {
-        if (!logSeedless || RunKey is null || store is null || IsNone) return;
+        if (!logSeedless || RunKey is null || store is null || !PuzzleCatalog.HasEntry(trialId)) return;
         var next = RefNumber.Seed(refNumber);
         if (next == seed) return;
         var old = Runs.SavedFor(RunKey) is { } remembered ? store.Own.Find(remembered) : null;
@@ -494,11 +519,14 @@ public sealed class CodeSection
     // A saved code removes the run's draft: when the section opens, after a save, after an import (Sync), after Esc. A REF only
     // picks the seed of a run the log gave none (the draft is keyed by the run, which a REF never changes): a known code reached
     // through a REF keeps the draft until the run saves a code of its own, so a REF typo onto a seed with a code loses nothing
-    // and a REF onto a seed without one shows the entry with that draft again.
-    void ShowKnown(AnswerEntry saved)
+    // and a REF onto a seed without one shows the entry with that draft again. A read-only code (a trial without an entry) keeps every
+    // draft and has no Düzelt.
+    void ShowKnown(AnswerEntry saved, bool readOnlyCode = false)
     {
-        if (!logSeedless || Runs.SavedFor(RunKey) is not null) Drafts.Remove(RunKey);
+        if (!readOnlyCode && (!logSeedless || Runs.SavedFor(RunKey) is not null)) Drafts.Remove(RunKey);
         entryMode = false;
+        panel = false;
+        readOnly = readOnlyCode;
         known = saved;
         source = null;
         input = null;
@@ -517,6 +545,8 @@ public sealed class CodeSection
     void ShowEntry(string? preload, bool edit)
     {
         entryMode = true;
+        panel = false;
+        readOnly = false;
         editing = edit;
         userChanged = false;
         source = null;
@@ -530,7 +560,8 @@ public sealed class CodeSection
             PuzzleFormat.Truth => new TruthInput(TruthCode.EntryDevices(Players, TruthCode.TryParse(preload, out var edited) ? edited : null)),
             PuzzleFormat.Decoder => new DecoderInput(DecoderCode.For(trialId)!,
                 DecoderCode.EntryBoxes(DecoderCode.For(trialId)!, Players, DecoderCode.TryParse(trialId, preload, out var editedCode) ? editedCode : null)),
-            _ => new FreeTextInput(),
+            // Only the five designed formats have an entry: a trial with the panel (no code, or no built design yet) never opens one.
+            var other => throw new System.Diagnostics.UnreachableException(trialId + " (" + other + ") has no code entry."),
         };
         (control as ILookable)?.SetLook(Look);
         (control as IShapeable)?.SetShape(Shape);
@@ -553,15 +584,10 @@ public sealed class CodeSection
             Parts.ErrorLine.Visibility = Visibility.Collapsed;
             if (!ReferenceEquals(input, entry)) return;
             // A seedless entry shows Kaydet once its code is complete: that and a card that came or went place the parts
-            // again once. The free-text box is taken out of the page by that and gets its focus back (the player keeps typing).
-            var focused = entry is FreeTextInput { HasFocus: true };
+            // again once.
             var flipped = ShowSeedlessSave();
             var moved = RefreshCandidates();
-            if (flipped || moved)
-            {
-                Arrange();
-                if (focused && entry is FreeTextInput refocus) FocusTo(refocus);
-            }
+            if (flipped || moved) Arrange();
             InputChanged?.Invoke();
         };
         Parts.SaveButton.IsEnabled = entry.Code is not null;
@@ -588,7 +614,7 @@ public sealed class CodeSection
         if (!PuzzleCatalog.Parses(trialId, code))
         {
             // A code saved before the trial had a format (or in another one): the raw text in the code font.
-            display = new FreeTextDisplay(code);
+            display = new RawCodeDisplay(code);
         }
         else
         {
@@ -620,8 +646,8 @@ public sealed class CodeSection
                     display = decoder;
                     break;
                 default:
-                    // FreeText: the text as typed (a None trial's code never parses, so it took the branch above).
-                    display = new FreeTextDisplay(code);
+                    // Not reached: a code parses only in a designed format (a panel trial's never does, so it took the branch above).
+                    display = new RawCodeDisplay(code);
                     break;
             }
         }
@@ -632,10 +658,10 @@ public sealed class CodeSection
 
     void OnEdit(object sender, RoutedEventArgs e)
     {
-        if (store is null || OwnShown() is not { } saved) return;
+        // The panel and a read-only code hide Düzelt; a trial without a code entry has none to open, whatever is stored for it.
+        if (store is null || readOnly || !PuzzleCatalog.HasEntry(trialId) || OwnShown() is not { } saved) return;
         // A stored code that does not parse in the trial's format offers the input empty (still a Düzelt: no draft).
         ShowEntry(PuzzleCatalog.Parses(trialId, saved.Code) ? saved.Code : null, edit: true);
-        if (input is FreeTextInput edited) FocusTo(edited);
         InputChanged?.Invoke();
     }
 
@@ -657,11 +683,7 @@ public sealed class CodeSection
 
     void OnSave(object sender, RoutedEventArgs e) => TrySave();
 
-    void OnClear(object sender, RoutedEventArgs e)
-    {
-        ClearEntry();
-        if (input is FreeTextInput cleared) FocusTo(cleared);
-    }
+    void OnClear(object sender, RoutedEventArgs e) => ClearEntry();
 
     // Temizle counts as a fresh start for the Esc rule (an unchanged Düzelt goes back to the saved code), but only when it
     // leaves the input fully empty: Win the Truth clears the shown round only, and Esc after such a Temizle in a Düzelt
@@ -679,9 +701,9 @@ public sealed class CodeSection
 
     // ---- parts ----
 
-    // Known shows the stamp, the source line and Duzelt (and the vote row when RefreshSource says so); Entry shows
-    // Kaydet and Temizle (the error line only after a failed save); a notepad (no seed) shows Temizle, and Kaydet once its code is complete. The layout
-    // decides where they go, never whether they show.
+    // Known shows the stamp, the source line and Duzelt (and the vote row when RefreshSource says so; a read-only code no Düzelt); Entry
+    // shows Kaydet and Temizle (the error line only after a failed save); a notepad (no seed) shows Temizle, and Kaydet once its code is
+    // complete. The layout decides where they go, never whether they show.
     void ShowParts(bool known)
     {
         var inKnown = known ? Visibility.Visible : Visibility.Collapsed;
@@ -693,7 +715,7 @@ public sealed class CodeSection
         // A seedless Known view has no source line and no vote row (spec 2026-12-18-seedless-codes, R2).
         Parts.Source.Visibility = seed is null ? Visibility.Collapsed : inKnown;
         Parts.Votes.Visibility = Visibility.Collapsed;
-        Parts.EditButton.Visibility = inKnown;
+        Parts.EditButton.Visibility = readOnly ? Visibility.Collapsed : inKnown;
         // A seedless entry shows Kaydet once its code is complete (ShowSeedlessSave, after the input is loaded).
         Parts.SaveButton.Visibility = seed is null ? Visibility.Collapsed : inEntry;
         Parts.ClearButton.Visibility = inEntry;
@@ -727,14 +749,14 @@ public sealed class CodeSection
     }
 
     /// <summary>
-    /// Connects the vote row (spec B): <paramref name="isGateOpen"/> is read whenever the source line is checked (every
-    /// tick, every community change); <paramref name="press"/> gets a press as (trial, seed, the shown code, the pressed
-    /// vote) and applies it (<see cref="OnlineAccess.Vote"/>; the preview applies it to the store only). Until this is
-    /// called the gate reads as closed and the row never shows.
+    /// Connects the vote row (spec B): <paramref name="votesShow"/> (the gate is open and the session is a contributor) is
+    /// read whenever the source line is checked (every tick, every community change); <paramref name="press"/> gets a
+    /// press as (trial, seed, the shown code, the pressed vote) and applies it (<see cref="OnlineAccess.Vote"/>; the
+    /// preview applies it to the store only). Until this is called the row never shows.
     /// </summary>
-    public void UseVotes(Func<bool> isGateOpen, Action<string, string, string, CodeVote> press)
+    public void UseVotes(Func<bool> votesShow, Action<string, string, string, CodeVote> press)
     {
-        gateOpen = isGateOpen;
+        this.votesShow = votesShow;
         vote = press;
         RefreshSource();
     }
@@ -744,7 +766,7 @@ public sealed class CodeSection
     void RefreshSource()
     {
         if (entryMode || known is not { } saved || store is null || seed is null) return;
-        var next = CodeSource.For(store, trialId, seed, gateOpen());
+        var next = CodeSource.For(store, trialId, seed, votesShow());
         if (next == source) return;
         source = next;
         SetSourceLine(next, saved);
@@ -807,12 +829,22 @@ public sealed class CodeSection
         CodeParts.Detach(Parts.Display);
         CodeParts.Detach(Parts.Input);
         foreach (var look in stage1) look.Restore();
+        // After the restore: the Glass header is as wide as its text, where the stage 1 values give it its plate's width.
+        ((ILookable)Parts.Header).SetLook(Look);
+        ((ILookable)Parts.Stamp).SetLook(Look);
+        // The buttons' plates are art of the Dark and Paper looks; Glass draws its own.
+        if (Look != CodeLook.Glass)
+        {
+            Parts.EditButton.Background = ArtBrush.Fill(ArtNames.BlackveilMedium);
+            Parts.SaveButton.Background = ArtBrush.Fill(ArtNames.BaseButton);
+            Parts.ClearButton.Background = ArtBrush.Fill(ArtNames.BlackveilMedium);
+        }
         Parts.Candidates.Shape = CandidateShape.Column;
         foreach (var button in new[] { Parts.EditButton, Parts.SaveButton, Parts.ClearButton })
             button.SetResourceReference(Control.FontFamilyProperty, "UiFont");
         ClearPlacement(Parts.Display);
         ClearPlacement(Parts.Input);
-        layout.Arrange(Parts, !entryMode, PuzzleCatalog.For(trialId));
+        layout.Arrange(Parts, !entryMode, panel);
     }
 
     static void ClearPlacement(UIElement? element)
@@ -823,7 +855,7 @@ public sealed class CodeSection
     }
 
     // The label inherits the colour and the fonts from its button, so a layout restyles the button only.
-    void StyleButton(Button button, string ink, string art)
+    void StyleButton(Button button, string ink)
     {
         button.Style = (Style)resources.FindResource("ArtButton");
         var label = new TextBlock();
@@ -833,7 +865,6 @@ public sealed class CodeSection
         button.FontWeight = FontWeights.ExtraBold;
         button.Foreground = SpacedText.Hex(ink);
         button.SetResourceReference(Control.FontFamilyProperty, "UiFont");
-        button.Background = ArtBrush.Fill(art);
     }
 
     // The label is drawn upper case; the button's accessible name is the text as the language writes it.
@@ -852,50 +883,5 @@ public sealed class CodeSection
         line.Children.Add(badge);
         line.Children.Add(text);
         return line;
-    }
-
-    // The letters are filled by ApplyLanguage.
-    static FrameworkElement BuildHeader(StackPanel letters)
-    {
-        var header = new Grid { Width = 250, Height = 56, HorizontalAlignment = HorizontalAlignment.Center };
-        header.Children.Add(new Image { Source = Art.Image(ArtNames.BlackveilMedium), Stretch = Stretch.Fill });
-        header.Children.Add(letters);
-        return header;
-    }
-
-    // The KAYITLI rubber stamp; in design 5 tilted over the right edge of the header row. Its text is set by ApplyLanguage.
-    FrameworkElement BuildStamp(TextBlock text)
-    {
-        var ok = (Brush)resources.FindResource("Ok");
-        var ink = new Rectangle { Fill = ok };
-        if (ArtBrush.Fill(ArtNames.LevekupStamp) is ImageBrush stampBrush)
-        {
-            var mask = new ImageBrush(stampBrush.ImageSource) { Stretch = Stretch.Uniform };
-            mask.Freeze();
-            ink.OpacityMask = mask;
-        }
-        else
-        {
-            // No stamp art: a solid green square would be worse than no ink at all.
-            ink.Visibility = Visibility.Collapsed;
-        }
-        text.SetResourceReference(TextBlock.FontFamilyProperty, "TitleFont");
-        text.SetResourceReference(FrameworkElement.FlowDirectionProperty, ShellView.TextFlowKey);
-        var label = new Border
-        {
-            Background = ok, CornerRadius = new CornerRadius(2), Padding = new Thickness(7, 3, 7, 1),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = text,
-        };
-        var tilt = new RotateTransform(-14);
-        tilt.Freeze();
-        var stamp = new Grid
-        {
-            Width = 116, Height = 116, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(706, -40, 0, 0), Opacity = 0.92, IsHitTestVisible = false,
-            RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = tilt,
-        };
-        stamp.Children.Add(ink);
-        stamp.Children.Add(label);
-        return stamp;
     }
 }

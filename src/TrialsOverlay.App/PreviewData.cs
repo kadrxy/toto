@@ -15,7 +15,8 @@ public static class PreviewData
     public static readonly NetworkInfo Network = new("eu-central-1", 56);
 
     /// <summary>
-    /// An in-memory store with one saved code per format, and Win the Truth also partly saved (seed 808808, round 3
+    /// An in-memory store with one saved code per format and one for NEW_MT01 (an id the catalog does not know, so Soon: its code
+    /// shows read-only, with no entry), and Win the Truth also partly saved (seed 808808, round 3
     /// unknown) and with two devices (seed 809809). <paramref name="save"/> defaults to success. Invented codes (none of
     /// them real) give a seedless notepad its piece candidates (<see cref="CodeCandidates"/>): Solve The Murder 16_ leaves
     /// two and 4__ three; Broadcast _02 M__ seven, _02 M23 two, G13 then one, _05 K__ none; Beguile moon star one;
@@ -72,7 +73,7 @@ public static class PreviewData
     /// equal own copies drop out). Solve The Murder (RES_MT01 978978) added by a player with a full card and up-voted by
     /// the caller; TSR_MT01 215215 from the base archive (no <c>by</c>) and down-voted by the caller; Beguile (FPI_MT01
     /// 77077) added by a player without a stats profile; NEW_MT01 396396 by a player at prestige 0 (the level only). With
-    /// <paramref name="contributors"/> of <see cref="Contributors"/> (0: none) and, when there are any, <see cref="Owner"/>.
+    /// <paramref name="contributors"/> of <see cref="Contributors"/> (0: none).
     /// </summary>
     public static CommunityCodes Community(int contributors = 30)
     {
@@ -84,7 +85,7 @@ public static class PreviewData
             (new AnswerEntry("FPI_MT01", "77077", "moon spades heart moon", null, at), new CodeMeta(new PlayerCard("Moth", null, null, null), 0, 0, CodeVote.None)),
             (new AnswerEntry("NEW_MT01", "396396", "Taç 1, Kupa 5", null, at), new CodeMeta(new PlayerCard("Rook", 5, 0, 23), 2, 1, CodeVote.None)),
             (new AnswerEntry("CHJ_MT02", "713713", "Skull 736 · Spiral 486 · Triangle 139 · Star 861 · Sun 470", null, at), new CodeMeta(new PlayerCard("Nightshift", 17, 7, 14), 4, 1, CodeVote.None)),
-        }, Contributors(contributors), contributors > 0 ? Owner : null);
+        }, Contributors(contributors));
     }
 
     /// <summary>An in-memory draft store for the --preview window and RenderPreview: it starts empty and never writes.</summary>
@@ -98,9 +99,10 @@ public static class PreviewData
         new(true, id, difficulty, seed, startedAt, null, Modifiers);
 
     /// <summary>
-    /// The cycle of the --preview window: TF (free text) known and entry, RES known and entry, TSR known and entry, FPI_MT01
-    /// (Beguile) known and entry, FPI_MT02 (Win the Truth, four players) known and entry, RES without a seed in the
-    /// log (the notepad, its run started at <paramref name="startedAt"/>), ORS_MT01 (no code), ... and last a seedless
+    /// The cycle of the --preview window: NEW_MT01 (an id the catalog does not know) with a stored code (shown read-only) and
+    /// without (the soon panel), RES known and entry, TSR known and entry, FPI_MT01 (Beguile) known and entry, FPI_MT02 (Win the Truth, four
+    /// players) known and entry, RES without a seed in the log (the notepad, its run started at <paramref name="startedAt"/>),
+    /// ORS_MT01 (no code), ... and last a seedless
     /// Broadcast run (its notepad narrows the store's invented codes). New states go at the end, so the existing indices
     /// (and the renders that use them) stay.
     /// </summary>
@@ -152,6 +154,45 @@ public static class PreviewData
         return new LastTrial(seed is null ? state with { RunStart = started } : state, Network);
     }
 
+    /// <summary>
+    /// A made-up match of <see cref="Last"/>'s trial for the lobby's summary: two Hunt teams of four with both rounds, the local player
+    /// in team 2, or (<paramref name="teams"/> false) one team of four. <paramref name="name"/> gives the names, else Player1 and on.
+    /// </summary>
+    public static MatchSummary Summary(bool teams = true, Func<int, string>? name = null)
+    {
+        string[] grades = { "A+", "B-", "C", "F" };
+        RigId[][] rigs = { new[] { RigId.Stun, RigId.Heal }, new[] { RigId.Blind }, new[] { RigId.Barricade, RigId.Jammer, RigId.XRay }, Array.Empty<RigId>() };
+        // The Imposter's tools, in a Hunt only; the third player has as many icons as the card shows.
+        RigId[][] tools =
+        {
+            new[] { RigId.Stim, RigId.SteelTrap }, new[] { RigId.SteelTrap, RigId.MotionSensor }, new[] { RigId.Stim, RigId.Disguise, RigId.Lure }, Array.Empty<RigId>(),
+        };
+        var players = Enumerable.Range(0, teams ? 8 : 4).Select(i =>
+        {
+            var team = teams ? i / 4 + 1 : 1;
+            var rounds = teams
+                ? new[]
+                {
+                    new SummaryRound(1, team == 1 ? HuntRole.Reagent : HuntRole.Imposter, grades[i % 4]),
+                    new SummaryRound(2, team == 1 ? HuntRole.Imposter : HuntRole.Reagent, grades[(i + 1) % 4]),
+                }
+                : Array.Empty<SummaryRound>();
+            return new SummaryPlayer(name?.Invoke(i) ?? "Player" + (i + 1), team, grades[i % 4], 12400 - i % 4 * 3100, rounds, teams ? rigs[i % 4].Concat(tools[i % 4]).ToArray() : rigs[i % 4],
+                IsLocal: i == (teams ? 5 : 1));
+        }).ToArray();
+        return new MatchSummary("RES_MT01", teams ? "Hunt" : "Standard", players);
+    }
+
+    /// <summary>A made-up Hunt in round 1, seen by <c>Player1</c>: <c>--preview</c> shows its rival panel during the trial cycle.</summary>
+    public static MatchRoster Match() => new(
+        Enumerable.Range(1, 8)
+            .Select(n => new MatchPlayer("11111111-1111-4111-8111-0000000000" + n.ToString("00"), "Player" + n, n - 1, n == 1))
+            .ToImmutableList(),
+        "programHunt", 1);
+
+    /// <summary>What the rival panel's miniature draws: two made-up names, round 1.</summary>
+    public static RivalPanelModel RivalSample() => new(new[] { "Player5", "Player6" }, 1, HuntRole.Imposter);
+
     /// <summary>Everything one picker miniature renders.</summary>
     public sealed record MiniatureData(LiveContent Content, TrialState State, NetworkInfo Network, DateTime Now, AnswerStore Store);
 
@@ -175,7 +216,8 @@ public static class PreviewData
 
     /// <summary>
     /// What every island-design miniature in Ayarlar > Tasarım draws: an ended Sentence the Prosecuted run (CHJ_MT02, Davalıyı Cezalandır; Adliye, Giriş; 2:59, A- 10200, success)
-    /// with the info row on (map, difficulty, Easy Mode and Large Gifts symbols). Built fresh so it speaks the active language.
+    /// with the info row on (map, difficulty, result). The run keeps its two modifiers (Easy Mode, Large Gifts), which the island no longer
+    /// draws. Built fresh so it speaks the active language.
     /// </summary>
     public static IslandModel IslandSample()
     {
@@ -193,10 +235,15 @@ public static class PreviewData
         return IslandView.For(input) ?? throw new InvalidOperationException("the island sample has no model.");
     }
 
-    /// <summary>The app owner's card for the Geliştirici badge (release 1.3.0).</summary>
-    public static readonly PlayerCard Owner = new("Kadrxy 620km/h", 38, 12, 45);
+    /// <summary>
+    /// What the modifier panel's miniature and the harness draw: five modifiers with the game's art (a level 2 one among them) and
+    /// <c>LimitedIntel</c>, which has no art (the fallback cell), labels in the active language.
+    /// </summary>
+    public static IReadOnlyList<IslandModifier> PanelSample() =>
+        new[] { "BadTrip1", "ColdMines", "PrimeTime", "NoPlaceToHide2", "LimitedIntel", "CollectGifts" }
+            .Select(id => new IslandModifier(id, ModifierNames.Text(id))).ToArray();
 
-    // The Emeği geçenler sample (mockup D): name, codes, icon, prestige, level. Null icon: the generic avatar; prestige 0:
+    // The contributors sample (mockup D): name, codes, icon, prestige, level. Null icon: the generic avatar; prestige 0:
     // the level alone; an icon outside 00-76 (90) also draws the generic avatar.
     static readonly (string Name, int Count, int? Icon, int? Prestige, int? Level)[] Sample =
     {

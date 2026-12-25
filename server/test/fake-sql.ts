@@ -18,5 +18,7 @@ export function fakeSql(handler: Handler): { q: ReturnType<typeof neon>; calls: 
     calls.push({ text, values });
     return Promise.resolve().then(() => handler(text, values));
   };
+  // neon's sql.transaction([...]): the statements were already issued by their tagged calls; the answer is each one's rows.
+  q.transaction = (queries: Promise<unknown[]>[]) => Promise.all(queries);
   return { q: q as unknown as ReturnType<typeof neon>, calls };
 }

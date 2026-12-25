@@ -6,33 +6,41 @@ public class CodeFormatTests
 {
     [Theory]
     [InlineData("RES_MT01", PuzzleFormat.Murder)] [InlineData("res_mt01", PuzzleFormat.Murder)]
-    [InlineData("TSR_MT01", PuzzleFormat.Broadcast)] [InlineData("NEW_MT01", PuzzleFormat.FreeText)]
+    [InlineData("TSR_MT01", PuzzleFormat.Broadcast)] [InlineData("NEW_MT01", PuzzleFormat.Soon)]
     public void Catalog_Format(string id, PuzzleFormat f) => Assert.Equal(f, PuzzleCatalog.For(id));
     [Theory] [InlineData("FPI_MT01", PuzzleFormat.Beguile)] [InlineData("fpi_mt02", PuzzleFormat.Truth)]
-    [InlineData("NEW_MT01", PuzzleFormat.FreeText)] [InlineData("CH_Trial", PuzzleFormat.FreeText)] [InlineData("PSA_MT01", PuzzleFormat.FreeText)]
+    [InlineData("PFC_MT01", PuzzleFormat.Beguile)] [InlineData("pfc_mt01", PuzzleFormat.Beguile)]
+    [InlineData("NEW_MT01", PuzzleFormat.Soon)] [InlineData("CH_Trial", PuzzleFormat.Soon)] [InlineData("PSA_MT01", PuzzleFormat.Soon)]
     public void Catalog_NewFormats(string id, PuzzleFormat f) => Assert.Equal(f, PuzzleCatalog.For(id));
     // The owner's correction of 2026-12-08: PSA_MT01 has a code, TS_Trial and AET_MT02 have none.
     public static TheoryData<string> NoCodeIds => new() { "FPB_MT01","FPB_MT02","FPB_MT03","FPC_MT01","FPC_MT02","CHA_MT01","CHA_MT02","CHA_MT03","PSB_MT02","PSB_MT03","PSO_MT01","PSO_MT02","ORS_MT01","ORI_MT01","ORI_MT02","MHS_MT02","MHS_MT03","MHS_MT04","TFS_MT02","TFS_MT03","TFW_MT02","DTS_MT03","SM_Trial","SMC_MT01","SMC_MT02","SMC_MT03",
         "FP_Trial","CHJ_MT03","PS_Trial","PSB_MT01","OR_Trial","ORS_MT02","ORS_MT03","TF_Trial","TFS_MT01","TFW_MT01","TFW_MT03","DT_Trial","DTS_MT02","RES_MT02","TS_Trial","TSR_MT02","AET_MT01","AET_MT02","RE_Trial" };
-    public static TheoryData<string> FreeTextIds => new() { "CH_Trial","CHJ_MT01","PSA_MT01","SRR_MT02","DTS_MT01","PF_Trial" };
-    public static TheoryData<string> SoonIds => new() { "SR_Trial", "SRR_MT01", "SRR_MT03" };
+    public static TheoryData<string> SoonIds => new() { "SR_Trial", "SRR_MT01", "SRR_MT03", "CH_Trial", "CHJ_MT01", "PSA_MT01",
+        "SRR_MT02", "DTS_MT01", "PF_Trial", "RES_MT03", "BL_Trial" };
     public static TheoryData<string> DecoderIds => new() { "MHS_MT01", "CHJ_MT02", "MH_Trial" };
     [Theory] [MemberData(nameof(DecoderIds))] public void Catalog_Decoder(string id) => Assert.Equal(PuzzleFormat.Decoder, PuzzleCatalog.For(id));
-    [Theory] [MemberData(nameof(FreeTextIds))] public void Catalog_FreeText(string id) => Assert.Equal(PuzzleFormat.FreeText, PuzzleCatalog.For(id));
+    [Theory] [MemberData(nameof(SoonIds))] public void Catalog_Soon(string id) => Assert.Equal(PuzzleFormat.Soon, PuzzleCatalog.For(id));
+    [Theory] [InlineData("NEW_MT01")] [InlineData("ZZ_MT01")] [InlineData("zz_trial")] [InlineData("")]
+    public void For_UnknownIsSoon(string id) => Assert.Equal(PuzzleFormat.Soon, PuzzleCatalog.For(id));
+    [Theory] [InlineData("bl_trial")] [InlineData("res_mt03")] [InlineData("ch_trial")]
+    public void For_SoonIgnoresCase(string id) => Assert.Equal(PuzzleFormat.Soon, PuzzleCatalog.For(id));
+    [Fact] public void Designed_AreEight() => Assert.Equal(8, TrialCatalog.Ids.Count(id => !PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(id))));
+    [Fact] public void Enum_HasNoFreeText() => Assert.DoesNotContain("FreeText", Enum.GetNames<PuzzleFormat>());
+    [Theory] [InlineData("CH_Trial", "anything")] [InlineData("ZZ_MT01", "ABC")]
+    public void Parses_SoonNever(string id, string code) => Assert.False(PuzzleCatalog.Parses(id, code));
     [Fact] public void Catalog_EveryTrialClassified()
     {
         var entries = (string[])typeof(TrialCatalog).GetField("Entries", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
         var none = NoCodeIds.Select(r => ((string)r[0]).ToUpperInvariant()).ToHashSet();
-        var free = FreeTextIds.Select(r => ((string)r[0]).ToUpperInvariant()).ToHashSet();
         var soon = SoonIds.Select(r => ((string)r[0]).ToUpperInvariant()).ToHashSet();
-        var four = new HashSet<string> { "RES_MT01", "TSR_MT01", "FPI_MT01", "FPI_MT02" };
+        var other = new HashSet<string> { "RES_MT01", "TSR_MT01", "FPI_MT01", "PFC_MT01", "FPI_MT02" };
         var decoder = DecoderIds.Select(r => ((string)r[0]).ToUpperInvariant()).ToHashSet();
-        Assert.Equal(45, none.Count); Assert.Equal(6, free.Count); Assert.Equal(3, decoder.Count); Assert.Equal(3, soon.Count);
-        Assert.Equal(61, entries.Length);
+        Assert.Equal(45, none.Count); Assert.Equal(3, decoder.Count); Assert.Equal(5, other.Count); Assert.Equal(11, soon.Count);
+        Assert.Equal(64, entries.Length);
         foreach (var e in entries)
         {
             var id = e[..e.IndexOf(' ')].ToUpperInvariant();
-            Assert.Equal(1, (none.Contains(id) ? 1 : 0) + (free.Contains(id) ? 1 : 0) + (four.Contains(id) ? 1 : 0) + (decoder.Contains(id) ? 1 : 0) + (soon.Contains(id) ? 1 : 0));
+            Assert.Equal(1, (none.Contains(id) ? 1 : 0) + (other.Contains(id) ? 1 : 0) + (decoder.Contains(id) ? 1 : 0) + (soon.Contains(id) ? 1 : 0));
         }
     }
     [Theory] [MemberData(nameof(NoCodeIds))] public void Catalog_None(string id) => Assert.Equal(PuzzleFormat.None, PuzzleCatalog.For(id));
@@ -43,8 +51,16 @@ public class CodeFormatTests
         Assert.False(PuzzleCatalog.Parses(id, "7294"));
         Assert.True(PuzzleCatalog.ShowsPanel(PuzzleFormat.Soon));
         Assert.True(PuzzleCatalog.ShowsPanel(PuzzleFormat.None));
-        Assert.False(PuzzleCatalog.ShowsPanel(PuzzleFormat.FreeText));
-        Assert.Equal(PuzzleFormat.FreeText, PuzzleCatalog.For("NEW_MT01"));
+    }
+    // The owner, 2026-12-24: Exfiltrate the Prison takes four symbols like Beguile the Children, and a symbol may repeat.
+    [Theory] [InlineData("PFC_MT01")] [InlineData("pfc_mt01")]
+    public void Prison_TakesTheBeguileFormat(string id)
+    {
+        Assert.Equal(PuzzleFormat.Beguile, PuzzleCatalog.For(id));
+        Assert.True(PuzzleCatalog.HasEntry(id));
+        Assert.True(PuzzleCatalog.Parses(id, "crown crown moon club"));
+        Assert.False(PuzzleCatalog.Parses(id, "4601"));
+        Assert.Equal("crown crown moon club", PuzzleCatalog.Canonical(id, "  Crown CROWN moon  Club "));
     }
     [Fact] public void NoCode_Has45()
     {
@@ -86,10 +102,13 @@ public class CodeFormatTests
     [Fact] public void Truth_DuplicatesAllowed() => Assert.True(TruthCode.TryParse("4|Library.water.7 Library.water.7||", out _));
     [Fact] public void Truth_RoomsAndSigns()
     {
-        Assert.Equal(18, TruthCode.Rooms.Count);
-        Assert.Equal(8, TruthCode.Rooms.Count(r => r.Floor == TruthFloor.Ground)); Assert.Equal(6, TruthCode.Rooms.Count(r => r.Floor == TruthFloor.Upper)); Assert.Equal(4, TruthCode.Rooms.Count(r => r.Floor == TruthFloor.RabbitHole));
-        Assert.Equal("SpaceStation", TruthCode.Rooms[0].Key); Assert.Equal("RabbitTorture", TruthCode.Rooms[17].Key);
-        Assert.Equal("Wall of Hands", TruthCode.Room("WallOfHands")!.Name); Assert.Equal("WallOfHands", TruthCode.Rooms[3].Key);
+        // 19 rooms: the Hourglass is the first Zemin kat room (the owner, 2026-12-24: "1. turun cihazları orada ve ilk tur
+        // orada başlıyor"; the picker had no Hourglass, so round 1 could not be completed).
+        Assert.Equal(19, TruthCode.Rooms.Count);
+        Assert.Equal(9, TruthCode.Rooms.Count(r => r.Floor == TruthFloor.Ground)); Assert.Equal(6, TruthCode.Rooms.Count(r => r.Floor == TruthFloor.Upper)); Assert.Equal(4, TruthCode.Rooms.Count(r => r.Floor == TruthFloor.RabbitHole));
+        Assert.Equal(new TruthRoom("Hourglass", "Hourglass", TruthFloor.Ground), TruthCode.Rooms[0]); Assert.Equal(TruthCode.Hourglass, TruthCode.Rooms[0].Key);
+        Assert.Equal("SpaceStation", TruthCode.Rooms[1].Key); Assert.Equal("RabbitTorture", TruthCode.Rooms[18].Key);
+        Assert.Equal("Wall of Hands", TruthCode.Room("WallOfHands")!.Name); Assert.Equal("WallOfHands", TruthCode.Rooms[4].Key);
         Assert.Equal("Illusion Cube", TruthCode.Room("illusioncube")!.Name); Assert.Null(TruthCode.Room("nope"));
         Assert.Equal(new[] { "sleep", "apple", "book", "cleaning", "dumbbells", "water", "sharing", "washhands", "brushteeth" }, TruthCode.Signs);
         foreach (var k in TruthCode.Signs) Assert.False(string.IsNullOrWhiteSpace(WindowText.TruthSign(k)));
@@ -124,7 +143,7 @@ public class CodeFormatTests
         Assert.True(PuzzleCatalog.Parses("RES_MT01", "266")); Assert.False(PuzzleCatalog.Parses("RES_MT01", "26"));
         Assert.True(PuzzleCatalog.Parses("FPI_MT01", "moon spades heart moon")); Assert.True(PuzzleCatalog.Parses("FPI_MT02", Full));
         Assert.True(PuzzleCatalog.Parses("TSR_MT01", "C01 I14 L25"));
-        Assert.True(PuzzleCatalog.Parses("NEW_MT01", "anything")); Assert.True(PuzzleCatalog.Parses("XYZ_MT09", "anything"));
+        Assert.False(PuzzleCatalog.Parses("NEW_MT01", "anything")); Assert.False(PuzzleCatalog.Parses("XYZ_MT09", "anything"));
         Assert.False(PuzzleCatalog.Parses("RE_Trial", "anything")); Assert.False(PuzzleCatalog.Parses("ORS_MT01", "anything"));
         Assert.True(PuzzleCatalog.Parses("mhs_mt01", "Triangle 438 · Skull 345 · Sun 574")); Assert.False(PuzzleCatalog.Parses("MHS_MT01", "Taç 1, Kupa 5"));
     }
@@ -147,14 +166,6 @@ public class CodeFormatTests
     [Theory] [InlineData("C11 I14 L25")] [InlineData("C01 I14")] [InlineData("P01 I14 L25")] [InlineData("C06 I14 L25")] [InlineData("C00 I14 L25")] [InlineData("C01 I14 L25 A01")]
     public void Broadcast_Rejects(string t) => Assert.False(BroadcastCode.TryParse(t, out _));
     [Fact] public void Broadcast_Rows() { Assert.Equal(0, BroadcastCode.RowOf('A')); Assert.Equal(1, BroadcastCode.RowOf('F')); Assert.Equal(2, BroadcastCode.RowOf('O')); Assert.Equal(-1, BroadcastCode.RowOf('P')); }
-    [Fact] public void FreeText_Normalize()
-    {
-        Assert.Equal("abc", FreeTextCode.Normalize("  abc  "));
-        Assert.Null(FreeTextCode.Normalize("   "));
-        Assert.Null(FreeTextCode.Normalize(new string('x', 61)));
-        Assert.Equal(new string('x', 60), FreeTextCode.Normalize(new string('x', 60)));
-        Assert.Null(FreeTextCode.Normalize("a\tb"));
-    }
 
     [Fact] public void Summary_Beguile_IsSymbols() { var c = CodeSummary.For("FPI_MT01", "moon spades heart moon"); Assert.Null(c.Text); Assert.Equal(new[] { "moon", "spades", "heart", "moon" }, c.Symbols); }
     [Fact] public void Summary_Truth_IsRoundDigits() { var c = CodeSummary.For("FPI_MT02", Full); Assert.Equal("4729 · 3651 · 8274", c.Text); Assert.Null(c.Symbols); }

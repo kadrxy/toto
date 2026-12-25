@@ -4,10 +4,6 @@
              xmlns:local="clr-namespace:TrialsOverlay.App">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-
             <!-- The delete icon of a list row: quiet until hovered. For the mouse only: the keyboard deletes the focused row
                  with the Delete key, so the icon is never focused. -->
             <Style x:Key="RowIconButton" TargetType="Button">
@@ -41,7 +37,7 @@
                 <Setter Property="Height" Value="38"/>
                 <Setter Property="CornerRadius" Value="8"/>
                 <Setter Property="Background" Value="#0AFFFFFF"/>
-                <Setter Property="BorderBrush" Value="#17FFFFFF"/>
+                <Setter Property="BorderBrush" Value="{StaticResource IconBoxEdge}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
@@ -77,12 +73,8 @@
         <!-- The list is as tall as its rows, up to the height that is left (UpdateListMax), and scrolls inside it. The
              first measure is capped at the minimum: an unbounded one would build every row of a long list. -->
         <Grid x:Name="ListHost" Grid.Row="2" MinHeight="80" MaxHeight="80">
-            <Border Background="#66000000" CornerRadius="8" Margin="6,10,6,-10" IsHitTestVisible="False">
-                <Border.Effect>
-                    <BlurEffect Radius="14"/>
-                </Border.Effect>
-            </Border>
-            <Border Background="#E816171C" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="8">
+            <local:SoftShadow Style="{StaticResource CardShade}"/>
+            <local:PageCard Style="{StaticResource PageCard}">
                 <Grid>
                     <!-- Only the rows in view are built (RowList and the virtualizing panel): thousands of codes open at once.
                          One Tab stop: the rows take focus (RowList moves it), the list itself never does. The list box's own
@@ -113,44 +105,7 @@
                                 <ScrollViewer x:Name="RowScroll" Focusable="False" VerticalScrollBarVisibility="Auto" CanContentScroll="True">
                                     <ScrollViewer.Resources>
                                         <!-- A thin dark scroll bar for this list: a 6 px pale thumb on a clear track. -->
-                                        <Style TargetType="ScrollBar">
-                                            <Setter Property="Width" Value="10"/>
-                                            <Setter Property="Background" Value="Transparent"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="ScrollBar">
-                                                        <Border Background="Transparent" Width="10">
-                                                            <Track x:Name="PART_Track" IsDirectionReversed="True">
-                                                                <Track.DecreaseRepeatButton>
-                                                                    <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
-                                                                </Track.DecreaseRepeatButton>
-                                                                <Track.IncreaseRepeatButton>
-                                                                    <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
-                                                                </Track.IncreaseRepeatButton>
-                                                                <Track.Thumb>
-                                                                    <Thumb>
-                                                                        <Thumb.Template>
-                                                                            <ControlTemplate TargetType="Thumb">
-                                                                                <Border x:Name="Bar" Width="6" CornerRadius="3" Background="#33FFFFFF"
-                                                                                        Margin="0,2"/>
-                                                                                <ControlTemplate.Triggers>
-                                                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                                                        <Setter TargetName="Bar" Property="Background" Value="#55FFFFFF"/>
-                                                                                    </Trigger>
-                                                                                    <Trigger Property="IsDragging" Value="True">
-                                                                                        <Setter TargetName="Bar" Property="Background" Value="#55FFFFFF"/>
-                                                                                    </Trigger>
-                                                                                </ControlTemplate.Triggers>
-                                                                            </ControlTemplate>
-                                                                        </Thumb.Template>
-                                                                    </Thumb>
-                                                                </Track.Thumb>
-                                                            </Track>
-                                                        </Border>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
+                                        <Style TargetType="ScrollBar" BasedOn="{StaticResource PageScrollBar}"/>
                                     </ScrollViewer.Resources>
                                     <ItemsPresenter/>
                                 </ScrollViewer>
@@ -165,17 +120,13 @@
                     <TextBlock x:Name="EmptyText" Style="{StaticResource MutedText}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                 </Grid>
-            </Border>
+            </local:PageCard>
         </Grid>
 
         <!-- The actions: one card, two rows (whom to contact for an import, delete all). -->
         <Grid x:Name="ActsHost" Grid.Row="3" Margin="0,18,0,0">
-            <Border Background="#66000000" CornerRadius="8" Margin="6,10,6,-10" IsHitTestVisible="False">
-                <Border.Effect>
-                    <BlurEffect Radius="14"/>
-                </Border.Effect>
-            </Border>
-            <Border Background="#E816171C" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="8">
+            <local:SoftShadow Style="{StaticResource CardShade}"/>
+            <local:PageCard Style="{StaticResource PageCard}">
                 <StackPanel>
                     <Grid MinHeight="64" Margin="12,0,14,0">
                         <Grid.ColumnDefinitions>
@@ -185,37 +136,31 @@
                         </Grid.ColumnDefinitions>
                         <Border Style="{StaticResource IconBox}"><Image x:Name="ImportIcon" Width="26" Height="26"/></Border>
                         <StackPanel Grid.Column="1" Margin="14,0,14,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="ImportTitle" FontFamily="{DynamicResource UiFont}" Foreground="White" FontSize="15" FontWeight="SemiBold"
+                            <TextBlock x:Name="ImportTitle" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold"
                                        FlowDirection="{DynamicResource TextFlow}"/>
                             <TextBlock x:Name="ImportNote" Style="{StaticResource MutedText}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                         <Button x:Name="ContactButton" Grid.Column="2" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Click="OnContact"/>
                     </Grid>
-                    <Border CornerRadius="0,0,7,7">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                <GradientStop Color="#12EF4444" Offset="0"/>
-                                <GradientStop Color="#00EF4444" Offset="0.55"/>
-                            </LinearGradientBrush>
-                        </Border.Background>
+                    <Border CornerRadius="0,0,7,7" Background="{StaticResource DangerRow}">
                         <Grid MinHeight="64" Margin="12,0,14,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Border Style="{StaticResource IconBox}" Background="#14EF4444" BorderBrush="#33EF4444"><Image x:Name="DeleteIcon" Width="26" Height="26"/></Border>
+                            <Border x:Name="DeleteBox" Style="{StaticResource IconBox}"><Image x:Name="DeleteIcon" Width="26" Height="26"/></Border>
                             <StackPanel Grid.Column="1" Margin="14,0,14,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="DeleteTitle" FontFamily="{DynamicResource UiFont}" Foreground="White" FontSize="15" FontWeight="SemiBold"
+                                <TextBlock x:Name="DeleteTitle" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold"
                                        FlowDirection="{DynamicResource TextFlow}"/>
                                 <TextBlock x:Name="DeleteNote" Style="{StaticResource MutedText}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                             <Button x:Name="DeleteAllButton" Grid.Column="2" Style="{StaticResource DangerButton}" VerticalAlignment="Center" Click="OnDeleteAll"/>
-                            <Rectangle Grid.ColumnSpan="3" Height="1" Fill="#0FFFFFFF" VerticalAlignment="Top" Margin="-12,0,-14,0"/>
+                            <Rectangle Grid.ColumnSpan="3" Height="1" Fill="{StaticResource CardLine}" VerticalAlignment="Top" Margin="-12,0,-14,0"/>
                         </Grid>
                     </Border>
                 </StackPanel>
-            </Border>
+            </local:PageCard>
         </Grid>
 
         <!-- The result line, and at its end the one quiet line with the community count (hidden while there are none). -->

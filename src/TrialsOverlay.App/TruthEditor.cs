@@ -54,11 +54,15 @@ internal sealed record TruthEntrySize
     /// <summary>The signs and the keys go in a row under the rooms (design 6) instead of beside them.</summary>
     public required bool Stacked { get; init; }
 
-    /// <summary>Design 5 (truth-entry): one line, four chips a row.</summary>
+    /// <summary>
+    /// Design 5 (truth-entry): one line, five chips a row. The mockup had four; the Hourglass made Zemin kat nine rooms
+    /// (2026-12-24), and a third row of four would push the editor's bottom 14 px past the page, so five a row keeps
+    /// every floor's rows (Zemin kat 5 + 4, Üst katlar 5 + 1, Rabbit Hole 4) and the editor's height, at the same chip size.
+    /// </summary>
     public static readonly TruthEntrySize Wide = new()
     {
         BarWidth = 1006, SwitcherWidth = 420, CardsTop = 8, LabelWidth = 100, LabelSpacing = 1.5,
-        ChipWidth = 106, ChipHeight = 24, ChipFont = 14, ChipsPerRow = 4, ChipGapX = 4, ChipGapY = 4,
+        ChipWidth = 106, ChipHeight = 24, ChipFont = 14, ChipsPerRow = 5, ChipGapX = 4, ChipGapY = 4,
         Tile = 44, KeyWidth = 46, KeyHeight = 44, KeyFont = 22, GroupGap = 22, Stacked = false,
     };
 
@@ -87,7 +91,8 @@ internal sealed record TruthEntrySize
 /// The Win the Truth editor under the round's cards: the room chips grouped by floor (labels on the left), the nine
 /// sign tiles (icons only; the name is the accessible name and the tooltip) and the keypad 1-9. A pick goes to the
 /// owner's callback; <see cref="Mark"/> shows the active device's parts as picked. Wide: rooms, signs and keys in one
-/// line; stacked (design 6): the signs and the keys in a row under the rooms. Every key is a non-focusable button.
+/// line; stacked (design 6): the signs and the keys in a row under the rooms. Every key is a non-focusable button. It draws
+/// nothing before the first <see cref="SetLook"/>.
 /// </summary>
 internal sealed class TruthEditor
 {
@@ -123,8 +128,9 @@ internal sealed class TruthEditor
     readonly List<Floor> floors = new();
     readonly List<SignKey> signs = new();
     readonly List<DigitKey> keys = new();
-    readonly Brush? keyPlate = ArtBrush.Fill(ArtNames.TagBase);
+    Brush? keyPlate; // asked for when Dark is first drawn
     CodeLook look;
+    bool drawn;
     TruthEntrySize size = TruthEntrySize.Wide;
     string? markedRoom;
     string? markedSign;
@@ -146,9 +152,6 @@ internal sealed class TruthEditor
         }
         foreach (var sign in TruthCode.Signs) signs.Add(AddSign(sign, pickSign));
         for (var d = 1; d <= 9; d++) keys.Add(AddKey(d, pickDigit));
-        Arrange();
-        ApplyLanguage();
-        Paint();
     }
 
     /// <summary>The editor; its owner places it.</summary>
@@ -158,11 +161,15 @@ internal sealed class TruthEditor
     public void SetLook(CodeLook newLook, CodeShape newShape)
     {
         look = newLook;
+        drawn = true;
         size = TruthEntrySize.For(newLook, newShape);
         Arrange();
         ApplyLanguage();
         Paint();
     }
+
+    /// <summary>The room chip marked as picked (null: none).</summary>
+    public string? MarkedRoom => markedRoom;
 
     /// <summary>Marks the active device's room chip, sign tile and digit key (null: nothing of that part).</summary>
     public void Mark(string? room, string? sign, int? digit)
@@ -188,7 +195,7 @@ internal sealed class TruthEditor
                 _ => RabbitHole.ToUpperInvariant(),
             };
             if (paper) SpacedText.Fill(floor.Letters, text, 12, PaperInk.Soft, "MonoFont", FontWeights.Bold, size.LabelSpacing);
-            else SpacedText.Fill(floor.Letters, text, 12, LabelInk, "UiFont", FontWeights.SemiBold, size.LabelSpacing);
+            else SpacedText.Fill(floor.Letters, text, 12, look == CodeLook.Glass ? GlassInk.Faint : LabelInk, "UiFont", FontWeights.SemiBold, size.LabelSpacing);
         }
         foreach (var sign in signs)
         {
@@ -243,7 +250,7 @@ internal sealed class TruthEditor
         {
             sign.Tile.SetSize(size.Tile);
             sign.Tile.SetLook(look);
-            Motion.SetFeedback(sign.Button, paper ? Feedback.LivePaper : Feedback.LiveDark);
+            Motion.SetFeedback(sign.Button, LookTokens.Feedback(look));
         }
         Cells(keyGrid, size.KeyWidth, size.KeyHeight);
         foreach (var key in keys) StyleKey(key, paper);
@@ -262,47 +269,60 @@ internal sealed class TruthEditor
     {
         chip.Face.Width = size.ChipWidth;
         chip.Face.Height = size.ChipHeight;
-        chip.Face.CornerRadius = paper ? new CornerRadius(3, 4, 3, 4) : new CornerRadius(4);
+        chip.Face.CornerRadius = LookTokens.Pick(look, new CornerRadius(4), new CornerRadius(3, 4, 3, 4), new CornerRadius(GlassInk.KeyRadius));
         chip.Face.BorderThickness = new Thickness(paper ? 1.5 : 1);
-        chip.Text.FontSize = size.ChipFont;
+        // Glass: 13, where its font at 14 cuts the two longest room names in the chip.
+        chip.Text.FontSize = look == CodeLook.Glass ? 13 : size.ChipFont;
         chip.Text.FontWeight = paper ? FontWeights.Bold : FontWeights.SemiBold;
-        chip.Text.SetResourceReference(TextBlock.FontFamilyProperty, paper ? "MonoFont" : "SignFont");
-        Motion.SetFeedback(chip.Button, paper ? Feedback.LivePaper : Feedback.LiveDark);
+        chip.Text.SetResourceReference(TextBlock.FontFamilyProperty, LookTokens.Pick(look, "SignFont", "MonoFont", "UiFont"));
+        Motion.SetFeedback(chip.Button, LookTokens.Feedback(look));
     }
 
     void StyleKey(DigitKey key, bool paper)
     {
         key.Face.Width = size.KeyWidth;
         key.Face.Height = size.KeyHeight;
-        key.Face.BorderThickness = new Thickness(paper ? 2 : 0);
-        key.Face.CornerRadius = paper ? new CornerRadius(3, 4, 3, 4) : new CornerRadius(0);
+        key.Face.BorderThickness = new Thickness(LookTokens.Pick(look, 0, 2, 1));
+        key.Face.CornerRadius = LookTokens.Pick(look, new CornerRadius(0), new CornerRadius(3, 4, 3, 4), new CornerRadius(GlassInk.KeyRadius));
         key.Text.FontSize = size.KeyFont;
-        key.Text.FontWeight = paper ? FontWeights.Normal : FontWeights.Bold;
-        key.Text.SetResourceReference(TextBlock.FontFamilyProperty, paper ? "TitleFont" : "MonoFont");
-        Motion.SetFeedback(key.Button, paper ? Feedback.LivePaper : Feedback.LiveDark);
+        if (look == CodeLook.Glass) GlassInk.Digits(key.Text);
+        else
+        {
+            key.Text.FontWeight = paper ? FontWeights.Normal : FontWeights.Bold;
+            key.Text.SetResourceReference(TextBlock.FontFamilyProperty, paper ? "TitleFont" : "MonoFont");
+            key.Text.ClearValue(System.Windows.Documents.Typography.NumeralAlignmentProperty);
+        }
+        Motion.SetFeedback(key.Button, LookTokens.Feedback(look));
     }
 
-    // The marks follow the active device; everything the look decides about them is set here for both looks.
+    // The marks follow the active device; everything the look decides about them is set here for every look.
     void Paint()
     {
+        if (!drawn) return;
         var paper = look == CodeLook.Paper;
+        var glass = look == CodeLook.Glass;
         foreach (var floor in floors)
             foreach (var chip in floor.Chips)
             {
                 var on = chip.Room == markedRoom;
-                chip.Face.Background = paper ? (on ? PaperInk.RedWash : Brushes.Transparent) : on ? ChipFillOn : ChipFill;
-                chip.Face.BorderBrush = paper ? (on ? PaperInk.Red : PaperInk.Line) : on ? Red : ChipRim;
-                chip.Face.Effect = on && !paper ? ChipGlow : null;
-                chip.Text.Foreground = paper ? (on ? PaperInk.Red : PaperInk.Ink) : on ? Brushes.White : ChipText;
+                chip.Face.Background = LookTokens.Pick(look, on ? ChipFillOn : ChipFill, on ? PaperInk.RedWash : Brushes.Transparent,
+                    on ? GlassInk.Accent : GlassInk.KeyFace);
+                chip.Face.BorderBrush = LookTokens.Pick(look, on ? Red : ChipRim, on ? PaperInk.Red : PaperInk.Line,
+                    on ? GlassInk.Accent : GlassInk.KeyBorder);
+                chip.Face.Effect = on && look == CodeLook.Dark ? ChipGlow : null;
+                chip.Text.Foreground = LookTokens.Pick(look, on ? Brushes.White : ChipText, on ? PaperInk.Red : PaperInk.Ink,
+                    on ? GlassInk.OnAccent : GlassInk.Ink);
             }
         foreach (var sign in signs) sign.Tile.SetMarked(sign.Sign == markedSign);
         foreach (var key in keys)
         {
             var on = key.Digit == markedDigit;
-            key.Face.Background = paper ? (on ? PaperInk.RedWash : Brushes.Transparent) : keyPlate;
-            key.Face.BorderBrush = paper ? (on ? PaperInk.Red : PaperInk.Ink) : null;
-            key.Face.Effect = on && !paper ? KeyGlow : null;
-            key.Text.Foreground = paper ? (on ? PaperInk.Red : PaperInk.Ink) : on ? KeyInkOn : KeyInk;
+            key.Face.Background = paper ? (on ? PaperInk.RedWash : Brushes.Transparent)
+                : glass ? on ? GlassInk.Accent : GlassInk.KeyFace
+                : keyPlate ??= ArtBrush.Fill(ArtNames.TagBase);
+            key.Face.BorderBrush = paper ? (on ? PaperInk.Red : PaperInk.Ink) : glass ? on ? GlassInk.Accent : GlassInk.KeyBorder : null;
+            key.Face.Effect = on && look == CodeLook.Dark ? KeyGlow : null;
+            key.Text.Foreground = LookTokens.Pick(look, on ? KeyInkOn : KeyInk, on ? PaperInk.Red : PaperInk.Ink, on ? GlassInk.OnAccent : GlassInk.Ink);
         }
     }
 

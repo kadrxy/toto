@@ -1,6 +1,8 @@
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
@@ -13,7 +15,9 @@ namespace TrialsOverlay.App;
 /// One Beguile the Children monitor: the murder machine (<see cref="MurderMachine"/>) with a cream plaque numbered 1-4
 /// above its CRT. A set monitor is lit near-white and shows the game's symbol; an empty one keeps the machine's
 /// blue-grey glass with the dim hint; the active one is lit (empty) and its plate glows red. On paper it is an ink box
-/// with the symbol in ink, tilted by hand, the active box in red ink with a red caret.
+/// with the symbol in ink, tilted by hand, the active box in red ink with a red caret. In the Glass look it is the Glass
+/// machine with a pill for a plaque, the symbol in the game's art on an inset screen. It draws nothing before the first
+/// <see cref="SetLook"/>.
 /// </summary>
 internal sealed class BeguileMonitor : Border
 {
@@ -24,8 +28,8 @@ internal sealed class BeguileMonitor : Border
     // The paper boxes' slight hand-drawn tilt in degrees, by monitor number 1-4.
     static readonly double[] PaperTilts = { -0.8, 0.9, -0.4, 0.6 };
 
-    /// <summary>The space between two monitors in a row: 24 px between the dark plates, 32 px between the paper boxes.</summary>
-    public static double Gap(CodeLook look) => look == CodeLook.Paper ? 32 : 24;
+    /// <summary>The space between two monitors in a row: 24 px between the dark or Glass plates, 32 px between the paper boxes.</summary>
+    public static double Gap(CodeLook look) => LookTokens.Pick<double>(look, 24, 32, 24);
 
     readonly int number;
     readonly double paperTilt;
@@ -37,8 +41,11 @@ internal sealed class BeguileMonitor : Border
     readonly Rectangle ink;
     readonly TextBlock hint;
     readonly Rectangle caret;
-    readonly Brush? darkPlate = ArtBrush.Fill(ArtNames.ListBackgroundDouble);
-    CodeLook look;
+    readonly StackPanel column = new();
+    Border? creamSign; // built, and its art asked for, when Dark or Paper is first drawn
+    Border? pill;
+    Brush? darkPlate;
+    CodeLook? look;
     string? key;
     bool showHint;
     bool active;
@@ -51,7 +58,7 @@ internal sealed class BeguileMonitor : Border
         paperTilt = PaperTilts[(number - 1) % PaperTilts.Length];
         this.compact = compact;
 
-        symbol = new Image { Width = 62, Height = 62, Stretch = Stretch.Uniform, Effect = SymbolHalo };
+        symbol = new Image { Width = 62, Height = 62, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(symbol, BitmapScalingMode.HighQuality);
         ink = new Rectangle { Fill = PaperInk.Ink, Opacity = 0.94, IsHitTestVisible = false };
         hint = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -67,15 +74,12 @@ internal sealed class BeguileMonitor : Border
         foreach (var part in new UIElement[] { scanLines, highlight, symbol, ink, hint, caret }) glass.Children.Add(part);
         screen = new Border { BorderThickness = new Thickness(3), Child = glass };
 
-        var column = new StackPanel();
-        column.Children.Add(MurderMachine.BuildSign(number.ToString(System.Globalization.CultureInfo.InvariantCulture), 21));
         column.Children.Add(screen);
         Child = column;
-        Apply();
         ApplyLanguage();
     }
 
-    /// <summary>Draws the monitor as the dark machine or as an ink box on paper. The shown state stays.</summary>
+    /// <summary>Draws the monitor as the dark machine, as an ink box on paper or as the Glass plate. The shown state stays.</summary>
     public void SetLook(CodeLook newLook)
     {
         look = newLook;
@@ -104,13 +108,18 @@ internal sealed class BeguileMonitor : Border
         ToolTip = name;
     }
 
-    // Everything the look decides is set here for both looks, so switching back and forth leaves nothing behind.
+    // Everything the look decides is set here for every look, so switching back and forth leaves nothing behind.
     void Apply()
     {
+        if (look is null) return;
         var paper = look == CodeLook.Paper;
+        var glass = look == CodeLook.Glass;
         var set = key is not null;
-        var lit = !paper && (set || active);
+        var lit = look == CodeLook.Dark && (set || active);
+        var plaque = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        MurderMachine.ShowSign(column, glass ? pill ??= Pill(plaque) : creamSign ??= MurderMachine.BuildSign(plaque, 21));
 
+        // The Glass screen shows the game's art too.
         symbol.Source = set && !paper ? Art.Image(ArtNames.BeguileSymbol(key!)) : null;
         symbol.Visibility = set && !paper ? Visibility.Visible : Visibility.Collapsed;
         ink.OpacityMask = set && paper ? SymbolInk.Mask(key!) : null;
@@ -120,7 +129,15 @@ internal sealed class BeguileMonitor : Border
         hint.Text = !set && !active && showHint ? WindowText.MurderUnknown : "";
         highlight.Visibility = lit ? Visibility.Visible : Visibility.Collapsed;
 
-        if (paper)
+        symbol.Effect = look == CodeLook.Dark ? SymbolHalo : null;
+        hint.ClearValue(Typography.NumeralAlignmentProperty);
+        MurderMachine.DrawPlate(glass, active, this, screen, scanLines, hint);
+        if (glass)
+        {
+            Width = 150;
+            hint.Foreground = GlassInk.IdleHint;
+        }
+        else if (paper)
         {
             Width = 128;
             Padding = new Thickness(0);
@@ -149,7 +166,7 @@ internal sealed class BeguileMonitor : Border
         {
             Width = 150;
             Padding = new Thickness(10, 10, 10, 12);
-            Background = darkPlate;
+            Background = darkPlate ??= ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate);
             Effect = active ? MurderMachine.GlowEffect : MurderMachine.ShadowEffect;
             screen.Width = 114;
             screen.Height = 88;
@@ -167,6 +184,23 @@ internal sealed class BeguileMonitor : Border
             hint.Opacity = 0.82;
             hint.Effect = MurderMachine.DigitShadow;
         }
+    }
+
+    // The Glass plaque: a pill the monitor's content wide, with the number.
+    static Border Pill(string number)
+    {
+        var text = new TextBlock
+        {
+            Text = number, FontSize = 21, FontWeight = FontWeights.SemiBold, Foreground = GlassInk.Ink,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        text.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
+        Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+        return new Border
+        {
+            Height = 36, CornerRadius = new CornerRadius(18), Background = GlassInk.KeyFace, BorderBrush = GlassInk.KeyBorder,
+            BorderThickness = new Thickness(1), Child = text,
+        };
     }
 
     // The lit screen: near-white in the middle, cooling to grey-blue at the rim.
@@ -206,7 +240,8 @@ internal sealed class BeguileMonitor : Border
 internal static class SymbolInk
 {
     // A failed decode is cached as null too, so a bad image is not decoded again on every redraw.
-    static readonly Dictionary<ImageSource, Brush?> Cache = new(ReferenceEqualityComparer.Instance);
+    // Each mask lives as long as its art image does: a theme switch lets both go.
+    static readonly ConditionalWeakTable<ImageSource, StrongBox<Brush?>> Cache = new();
 
     /// <summary>The mask for a Beguile symbol key, or null when its art is missing or cannot be read.</summary>
     public static Brush? Mask(string key) => MaskArt(ArtNames.BeguileSymbol(key));
@@ -215,7 +250,7 @@ internal static class SymbolInk
     public static Brush? MaskArt(string artName)
     {
         if (Art.Image(artName) is not BitmapSource source) return null;
-        if (Cache.TryGetValue(source, out var cached)) return cached;
+        if (Cache.TryGetValue(source, out var cached)) return cached.Value;
         Brush? mask = null;
         try
         {
@@ -239,7 +274,7 @@ internal static class SymbolInk
         {
             mask = null;
         }
-        Cache[source] = mask;
+        Cache.Add(source, new StrongBox<Brush?>(mask));
         return mask;
     }
 }

@@ -6,8 +6,10 @@ namespace TrialsOverlay.App;
 
 /// <summary>
 /// The one network file (anti-goal 6): it talks only to the app's own server, the server.txt host over https, on the
-/// fixed paths of the API contract. Every call is total: a network error, a timeout (8 s; 60 s for a chunk of an update)
-/// or an unexpected answer gives the Core failure value, never an exception.
+/// fixed paths of the API contract, plus <see cref="RouteAsync"/>, whose caller-named route must pass
+/// <see cref="ServiceRoute.IsValid"/> first. Every request with a session carries the token, the device id and the app's
+/// version (<c>X-Version</c>). Every call is total: a network error, a timeout (8 s; 60 s for a chunk of an update) or an
+/// unexpected answer gives the Core failure value, never an exception.
 /// </summary>
 internal sealed class ServiceClient : IDisposable
 {
@@ -20,6 +22,9 @@ internal sealed class ServiceClient : IDisposable
 
     // The base address, from server.txt through DataFolder.LoadServer (ServerConfig.Parse); never from a caller.
     readonly Uri _server;
+
+    // The X-Version value of every request with a session: the app's own version, X.Y.Z.
+    readonly string _version = App.OwnVersion.ToString();
 
     ServiceClient(Uri server) => _server = server;
 
@@ -46,6 +51,33 @@ internal sealed class ServiceClient : IDisposable
     {
         var (status, body) = await SendAsync(_client, HttpMethod.Get, "api/session", session, null, OnlineJson.ProfileHeader(profileId)).ConfigureAwait(false);
         return OnlineJson.Session(status, body);
+    }
+
+    /// <summary><c>POST /api/session</c> <c>{"profile":...}</c>: stores the outlasttrialsstats link (a link
+    /// <see cref="ProfileLink.Normalize"/> accepted) or clears it (<c>""</c>).</summary>
+    public async Task<ProfileSave> SetProfileAsync(SessionData session, string profile)
+    {
+        var (status, body) = await SendAsync(HttpMethod.Post, "api/session", session, OnlineJson.ProfileBody(profile)).ConfigureAwait(false);
+        return OnlineJson.ProfileSave(status, body);
+    }
+
+    /// <summary><c>GET /api/codes?op=notes</c>: the roadmap and the Murkoff notes; null for a failure.</summary>
+    public async Task<NoteList?> NotesAsync(SessionData session)
+    {
+        var (status, body) = await SendAsync(HttpMethod.Get, "api/codes?op=notes", session, null).ConfigureAwait(false);
+        return OnlineJson.Notes(status, body);
+    }
+
+    /// <summary>
+    /// A GET (<paramref name="json"/> null) or a POST of <paramref name="json"/> on <paramref name="route"/> of the app's own
+    /// server, with the session. The route is checked first (<see cref="ServiceRoute.IsValid"/>: <c>api/&lt;word&gt;</c> with
+    /// an optional <c>?op=</c>, relative to the server.txt base); an invalid one sends nothing and gives status 0 and no
+    /// body, like a network failure. The caller reads the answer.
+    /// </summary>
+    public async Task<(int Status, byte[] Body)> RouteAsync(SessionData session, string route, byte[]? json)
+    {
+        if (!ServiceRoute.IsValid(route)) return (0, Array.Empty<byte>());
+        return await SendAsync(json is null ? HttpMethod.Get : HttpMethod.Post, route, session, json).ConfigureAwait(false);
     }
 
     /// <summary><c>GET /api/codes</c>; null for a failure.</summary>
@@ -111,7 +143,7 @@ internal sealed class ServiceClient : IDisposable
         return status == 200 && body.Length == expected ? body : null;
     }
 
-    // Status 0 and no body for any failure. The path is one of the fixed relative paths above.
+    // Status 0 and no body for any failure. The path is one of the fixed relative paths above, or a route RouteAsync checked.
     Task<(int Status, byte[] Body)> SendAsync(HttpMethod method, string path, SessionData? auth, byte[]? json) =>
         SendAsync(_client, method, path, auth, json);
 
@@ -125,6 +157,7 @@ internal sealed class ServiceClient : IDisposable
             {
                 request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + auth.Token);
                 request.Headers.TryAddWithoutValidation("X-Device", auth.DeviceId);
+                request.Headers.TryAddWithoutValidation("X-Version", _version);
             }
             if (profile is not null) request.Headers.TryAddWithoutValidation("X-Profile", profile);
             if (json is not null) request.Content = new StringContent(Encoding.UTF8.GetString(json), Encoding.UTF8, "application/json");

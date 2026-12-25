@@ -10,8 +10,8 @@ namespace TrialsOverlay.App;
 
 /// <summary>
 /// Dosya: a sheet of paper (a torn bottom edge, two faint stains, a strip of tape, turned half a degree, with a shadow) in the look of the
-/// game's own evaluation sheet: the trial and its map as a header, an ink stamp for the outcome, the symbols as paper boxes and a table of
-/// ruled cells (time, code, candidates; or grade, time, score). The body is clear: it is the extent, which holds the tape, the turn and the
+/// game's own evaluation sheet: the trial and its map as a header, an ink stamp for the outcome and a table of ruled cells (time, code,
+/// candidates; or grade, time, score). The body is clear: it is the extent, which holds the tape, the turn and the
 /// shadow's whole reach, so nothing of the drawing falls outside what the pill reports. The rich, short-lived kinds (Found and Candidates
 /// expanded, Entry, RefEntry) draw Klasik's content on Klasik's black pill (spec ruling), as Şerit and Kapsül do.
 /// </summary>
@@ -22,7 +22,6 @@ internal sealed class DossierSkin : IIslandSkin
     const double SideRoom = 18, TopRoom = 12, BottomRoom = 24, TurnSlack = 3;
     const double ShadowBlur = 18, ShadowDepth = 6;
     const double TapeWidth = 70, TapeHeight = 14, TapeRise = 6;
-    const double BoxSize = 30, BoxGlyph = 20, BoxGap = 4, MiniSize = 26, MiniGlyph = 17;
     const double PhotoWidth = 104, PhotoHeight = 66, PhotoBorder = 4, PhotoGap = 12;
     const double RuleWidth = 1.5;
 
@@ -31,7 +30,6 @@ internal sealed class DossierSkin : IIslandSkin
     static readonly Brush Second = SpacedText.Hex("#555555");
     static readonly Brush Red = SpacedText.Hex("#C62828");
     static readonly Brush Green = SpacedText.Hex("#2E7D32");
-    static readonly Brush BoxFill = SpacedText.Hex("#40FFFFFF");
     static readonly Brush TapeFill = SpacedText.Hex("#D9E6DEC8");
     static readonly Brush PencilInk = SpacedText.Hex("#8C464646");
     static readonly Brush PhotoEdge = SpacedText.Hex("#F6F3EC");
@@ -60,7 +58,7 @@ internal sealed class DossierSkin : IIslandSkin
     // The sheet is the shape; a morph must not cut its torn edge or its shadow with the moving rectangle.
     public bool ClipsBody => false;
 
-    double Limit => Math.Min(pill.Cap, IslandFit.WidthLimit);
+    double Limit => pill.Limit;
 
     // The widest the sheet may be: the cap less the room around it.
     double Room => Limit - 2 * SideRoom - TurnSlack;
@@ -110,11 +108,11 @@ internal sealed class DossierSkin : IIslandSkin
         }
         var inner = Room - SheetPadding.Left - SheetPadding.Right;
         var header = Header(null, m.Title, SubLine(info?.MapName, info?.Difficulty?.Label), Marks(m, null), inner);
-        return Sheet(Column(header, Row(cells, info?.Modifiers, inner)), SheetPadding);
+        return Sheet(Column(header, Row(cells, inner)), SheetPadding);
     }
 
-    // The trial's photo on the left, taped like a snapshot; the title, the map with the difficulty as a small stamp and the symbols on
-    // its right. No table.
+    // The trial's photo on the left, taped like a snapshot; the title and the map with the difficulty as a small stamp on its right. No
+    // table.
     Grid Start(IslandModel m)
     {
         var photo = Photo(m.Photo);
@@ -129,11 +127,6 @@ internal sealed class DossierSkin : IIslandSkin
         if (m.Difficulty is { } badge)
             sub.Children.Add(Spaced(DifficultyStamp(badge), sub.Children.Count == 0 ? 0 : 8));
         if (sub.Children.Count > 0) stack.Children.Add(sub);
-        if (Boxes(m.Info?.Modifiers, MiniSize, MiniGlyph, inner) is { } boxes)
-        {
-            boxes.Margin = new Thickness(0, 6, 0, 0);
-            stack.Children.Add(boxes);
-        }
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -160,7 +153,7 @@ internal sealed class DossierSkin : IIslandSkin
         var above = Language(WindowText.IslandSheetLast, 9, FontWeights.Bold, Second);
         var inner = Room - SheetPadding.Left - SheetPadding.Right;
         var header = Header(above, m.Title, SubLine(info?.MapName, info?.Difficulty?.Label), Marks(m, m.SavedChip), inner);
-        return Sheet(Column(header, Row(cells, info?.Modifiers, inner)), SheetPadding);
+        return Sheet(Column(header, Row(cells, inner)), SheetPadding);
     }
 
     // The saved card: the heading, the code (the one text that may trim) and, for a seedless entry, a stamp. Every column is as wide as its
@@ -373,7 +366,7 @@ internal sealed class DossierSkin : IIslandSkin
         return parts.Length == 0 ? null : string.Join(" – ", parts);
     }
 
-    // The outcome's stamp (TAMAMLANDI or BAŞARISIZ; none while the run is on), the lobby's saved chip as a small green stamp, the F1 keycap.
+    // The outcome's stamp (TAMAMLANDI or BAŞARISIZ; none while the run is on), the lobby's saved chip as a small green stamp, the quick key's keycap.
     static FrameworkElement? Marks(IslandModel m, string? saved)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -421,7 +414,7 @@ internal sealed class DossierSkin : IIslandSkin
         Child = ClassicSkin.Data(name, Art.UiFont, 10, FontWeights.Bold, Ink),
     };
 
-    // ---- the row: symbol boxes and the table ----
+    // ---- the row: the table ----
 
     sealed record Cell(string Key, string Label, FrameworkElement Value, double Weight, TextBlock? Code = null);
 
@@ -466,21 +459,23 @@ internal sealed class DossierSkin : IIslandSkin
         return chip[start..end];
     }
 
-    // The row under the header: the symbol boxes (when the info is on), then the table filling the rest. The room goes to the table
-    // first at its natural width; the boxes take what is left (they drop to a "+N" box when not all fit), and only then the code ends
-    // in an ellipsis. Null when there is neither.
-    FrameworkElement? Row(List<Cell> cells, IReadOnlyList<IslandModifier>? modifiers, double inner)
+    // The row under the header: the table, each cell at least its natural width. When the table does not fit, the code ends in an
+    // ellipsis (the title, on the header, gives last). Null when there are no cells.
+    FrameworkElement? Row(List<Cell> cells, double inner)
     {
+        if (cells.Count == 0) return null;
         var borders = cells.Select(CellBorder).ToList();
         for (var i = 1; i < borders.Count; i++) borders[i].Margin = new Thickness(-RuleWidth, 0, 0, 0);
         // A cell's width is read before the code is trimmed: an element measured outside a layout pass keeps its cached size when a child changes.
-        var minimums = borders.Select(Width).ToList();
-        var table = minimums.Sum();
-        var gap = table > 0 ? RowGap : 0;
-        var boxes = Boxes(modifiers, BoxSize, BoxGlyph, inner - table - gap);
-        // Two DIP of slack: the layout rounds each star column up to a device pixel, which would push the row past the cap.
+        // It is read as drawn (DrawnWidth): the columns are held at these widths, and a cell measured on its own, unrounded, came out up to a
+        // device pixel narrower than the cell the layout rounds (at 100 % the code cell 445.3 against its 446: the sheet a DIP short of its content).
+        var minimums = borders.Select(DrawnWidth).ToList();
+        // Two DIP of slack where the pill rounds its layout (at 100 %): the drawn minimums are whole device pixels, but a trimmed code is
+        // given its natural width less the excess, which is not (nor is the inner width: 790.33 DIP, 1185.5 px, on 1440p150), and the
+        // layout rounds that cell and the cells' overlapping rules to the nearest device pixel, so the table can come out past the room.
+        // Drawn at another size nothing rounds, and the code takes exactly the room there is.
         var trimmed = 0.0;
-        var excess = (boxes is null ? 0 : Width(boxes) + gap) + table - inner + 2;
+        var excess = minimums.Sum() - inner + (pill.UseLayoutRounding ? 2 : 0);
         if (excess > 0 && cells.FirstOrDefault(c => c.Code is not null)?.Code is { } code)
         {
             code.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -489,30 +484,15 @@ internal sealed class DossierSkin : IIslandSkin
             trimmed = natural - code.Width;
             pill.CodeLineBlock = code;
         }
-        if (boxes is null && borders.Count == 0) return null;
-        var row = new Grid { FlowDirection = FlowDirection.LeftToRight };
-        AutomationProperties.SetAutomationId(row, "dossier-row");
-        if (boxes is not null)
+        var table = new Grid { FlowDirection = FlowDirection.LeftToRight };
+        AutomationProperties.SetAutomationId(table, "dossier-table");
+        for (var i = 0; i < borders.Count; i++)
         {
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            boxes.VerticalAlignment = VerticalAlignment.Top;
-            row.Children.Add(boxes);
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(cells[i].Weight, GridUnitType.Star), MinWidth = minimums[i] - (cells[i].Code is not null ? trimmed : 0) });
+            Grid.SetColumn(borders[i], i);
+            table.Children.Add(borders[i]);
         }
-        if (borders.Count > 0)
-        {
-            var grid = new Grid { Margin = new Thickness(boxes is null ? 0 : RowGap, 0, 0, 0) };
-            AutomationProperties.SetAutomationId(grid, "dossier-table");
-            for (var i = 0; i < borders.Count; i++)
-            {
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(cells[i].Weight, GridUnitType.Star), MinWidth = minimums[i] - (cells[i].Code is not null ? trimmed : 0) });
-                Grid.SetColumn(borders[i], i);
-                grid.Children.Add(borders[i]);
-            }
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(grid, row.ColumnDefinitions.Count - 1);
-            row.Children.Add(grid);
-        }
-        return row;
+        return table;
     }
 
     // One ruled cell: the label (bold mono, small) on top, the value centred (both ways) in the room under it; the row stretches every
@@ -533,33 +513,6 @@ internal sealed class DossierSkin : IIslandSkin
         var border = new Border { BorderBrush = Ink, BorderThickness = new Thickness(RuleWidth), Padding = new Thickness(6, 1, 6, 3), Child = stack };
         AutomationProperties.SetAutomationId(border, "dossier-cell-" + cell.Key);
         return border;
-    }
-
-    // The symbols as paper boxes in log order (an ink frame, a pale fill, the glyph in its paper tint), at most what fits <room>; when
-    // not all fit the last box is a "+N" for the ones left out. At least one box (the "+N") is always drawn. Null for no modifiers.
-    static StackPanel? Boxes(IReadOnlyList<IslandModifier>? modifiers, double size, double glyph, double room)
-    {
-        if (modifiers is not { Count: > 0 }) return null;
-        var capacity = Math.Max(1, (int)Math.Floor((room + BoxGap) / (size + BoxGap)));
-        var shown = modifiers.Count > capacity ? capacity - 1 : modifiers.Count;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight };
-        for (var i = 0; i < shown; i++)
-            row.Children.Add(Boxed(SymbolCell.Create(modifiers[i], size - 2 * RuleWidth, glyph, true, CellShape.Bare), i, size));
-        if (shown < modifiers.Count)
-            row.Children.Add(Boxed(SymbolCell.Plus(modifiers.Count - shown, size - 2 * RuleWidth, true, CellShape.Bare), shown, size));
-        return row;
-    }
-
-    static FrameworkElement Boxed(FrameworkElement symbol, int index, double size)
-    {
-        var box = new Border
-        {
-            Width = size, Height = size, BorderBrush = Ink, BorderThickness = new Thickness(RuleWidth), Background = BoxFill,
-            Margin = new Thickness(index == 0 ? 0 : BoxGap, 0, 0, 0), Child = symbol,
-        };
-        AutomationProperties.SetName(box, AutomationProperties.GetName(symbol));
-        AutomationProperties.SetAutomationId(box, "dossier-box");
-        return box;
     }
 
     // ---- parts ----
@@ -609,5 +562,17 @@ internal sealed class DossierSkin : IIslandSkin
     {
         part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         return part.DesiredSize.Width;
+    }
+
+    // A part's width as the pill draws it: measured in a root at the body's DPI that rounds its layout when the pill does. The part must
+    // not have a parent yet; it leaves the root again before it is placed.
+    double DrawnWidth(FrameworkElement part)
+    {
+        var root = new Border { UseLayoutRounding = pill.UseLayoutRounding, Child = part };
+        VisualTreeHelper.SetRootDpi(root, VisualTreeHelper.GetDpi(pill.Body));
+        root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var width = part.DesiredSize.Width;
+        root.Child = null;
+        return width;
     }
 }

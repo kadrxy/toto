@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              SnapsToDevicePixels="True">
     <!-- The 30-button panel: letters A-O left of the divider, numbers 01-05 / 11-15 / 21-25 right of it. -->
+    <Grid>
     <Border x:Name="PanelFrame" Padding="26,16">
         <StackPanel Orientation="Horizontal">
             <UniformGrid x:Name="LetterGrid" Columns="5"/>
@@ -19,4 +20,8 @@
             <UniformGrid x:Name="NumberGrid" Columns="5"/>
         </StackPanel>
     </Border>
+    <!-- The Glass look's 1 px edge, laid over the frame: a border of the frame's own, with a padding of its own, is rounded
+         to device pixels apart from Dark's padding, and at 150 % the panel would no longer be 660 x 230. -->
+    <Border x:Name="PanelEdge" BorderThickness="1" IsHitTestVisible="False" Visibility="Collapsed"/>
+    </Grid>
 </UserControl>

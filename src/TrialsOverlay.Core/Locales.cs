@@ -61,6 +61,10 @@ public static class Locales
         return culture;
     }
 
+    /// <summary>A date as <paramref name="culture"/> writes it (its short date) without invisible format characters: Arabic's
+    /// short-date pattern itself holds right-to-left marks, which the bundled fonts draw as boxes. Shown left to right, like all data.</summary>
+    public static string ShortDate(DateOnly date, CultureInfo culture) => WithoutFormatCharacters(date.ToString("d", culture));
+
     /// <summary>The text without its invisible format characters (Unicode category Format: direction and letter marks),
     /// which the bundled fonts draw as boxes.</summary>
     internal static string WithoutFormatCharacters(string text) =>

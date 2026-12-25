@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeSql } from './fake-sql.js';
+import { fakeSql, textOf } from './fake-sql.js';
 
 vi.mock('../lib/db.js', () => ({ ensureSchema: vi.fn(async () => {}), sql: vi.fn() }));
 vi.mock('../lib/auth.js', () => ({ authenticate: vi.fn() }));
@@ -8,7 +8,7 @@ vi.mock('../lib/store.js', () => ({ communityFor: vi.fn(async () => ({ version: 
 vi.mock('@vercel/functions', () => ({ waitUntil: vi.fn() }));
 
 import { waitUntil } from '@vercel/functions';
-import { GET as sessionGET } from '../api/session.js';
+import { GET as sessionGET, POST as sessionPOST } from '../api/session.js';
 import { authenticate } from '../lib/auth.js';
 import { sql } from '../lib/db.js';
 import {
@@ -143,22 +143,58 @@ describe('preview parsing', () => {
     expect(parsePreview(page('<meta property="og:title" property="og:image" content="F - The Outlast Trials Stats">'))?.name).toBe('F');
   });
   it('hostile pages of 512 KiB parse in linear time', () => {
-    const size = 512 * 1024;
-    const fill = (unit: string) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
-    for (const hostile of [
-      fill('<meta '),
-      fill('<meta content="'),
-      `<meta ${fill('a')}>`,
-      fill(`<meta ${'a'.repeat(2040)}>`),
-      fill(`<meta ${'a='.repeat(1000)}>`),
-      fill('<meta property="og:title" content=\'x - The Outlast Trials Stats'),
-      fill('&#x2014;'),
-      fill(`${'<meta '.repeat(300)}>`),
-    ]) {
+    const timeOf = (run: () => void) => {
       const t = performance.now();
-      parsePreview(hostile);
-      expect(performance.now() - t, hostile.slice(0, 30)).toBeLessThan(250);
-    }
+      run();
+      return performance.now() - t;
+    };
+    const median = (times: number[]) => [...times].sort((x, y) => x - y)[Math.floor(times.length / 2)];
+    const repeat = (n: number, run: () => void) => median(Array.from({ length: n }, () => timeOf(run)));
+    // What the bound proves: the 512 KiB page may cost at most 24x the 64 KiB page (the same shape, 8x smaller; linear
+    // parsing is about 8x, quadratic about 64x), with a 100 ms floor so a baseline of a few microseconds cannot make the
+    // bound tighter than timer and load noise. Both sides are medians of several runs after a warm-up. The control below
+    // shows the same bound rejects a quadratic scan; it is a stand-in, not the real parser's worst case.
+    const bound = (baseline: number) => Math.max(24 * baseline, 100);
+    const hostiles = (size: number) => {
+      const fill = (unit: string) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+      return [
+        fill('<meta '),
+        fill('<meta content="'),
+        `<meta ${fill('a')}>`,
+        fill(`<meta ${'a'.repeat(2040)}>`),
+        fill(`<meta ${'a='.repeat(1000)}>`),
+        fill('<meta property="og:title" content=\'x - The Outlast Trials Stats'),
+        fill('&#x2014;'),
+        fill(`${'<meta '.repeat(300)}>`),
+      ];
+    };
+    const small = hostiles(64 * 1024);
+    const big = hostiles(512 * 1024);
+    for (const page of [...small, ...big]) parsePreview(page); // warm-up
+    big.forEach((page, i) => {
+      const baseline = repeat(5, () => parsePreview(small[i]));
+      const cost = repeat(3, () => parsePreview(page));
+      // The timing goes into the failure message only, so a passing run prints nothing.
+      const timing = `linear-time ${i}: baseline ${baseline.toFixed(2)} ms, page ${cost.toFixed(2)} ms, bound ${bound(baseline).toFixed(2)} ms`;
+      expect(cost, `${page.slice(0, 30)} (${timing})`).toBeLessThan(bound(baseline));
+    });
+
+    // Control: a deliberately quadratic scan (every position looks at every later one), timed the same way at 8x the size
+    // (1 KiB baseline of a few ms, 8 KiB page, well under the test timeout). It proves the ratio rule (page > 24x baseline)
+    // catches a quadratic parser on any machine speed; the 100 ms floor above only keeps a sub-millisecond baseline from
+    // flaking, so the control does not compare against it.
+    let sink = 0;
+    const quadratic = (n: number) => {
+      const page = 'a'.repeat(n);
+      return () => {
+        for (let i = 0; i < n; i++) for (let j = i; j < n; j++) if (page.charCodeAt(j) === 0) sink++;
+      };
+    };
+    const controlBase = repeat(5, quadratic(1024));
+    const controlCost = repeat(3, quadratic(8 * 1024));
+    const controlTiming = `linear-time control: baseline ${controlBase.toFixed(2)} ms, page ${controlCost.toFixed(2)} ms, ratio ${(controlCost / controlBase).toFixed(1)}`;
+    expect(controlCost, controlTiming).toBeGreaterThan(24 * controlBase);
+    expect(sink).toBe(0);
   });
   it('entities', () => {
     expect(decodeEntities('a &amp; b &lt;c&gt; &quot;d&quot; &#39;e&#39; &#x2014; &mdash; &bogus; &#0; &#xD800;')).toBe(
@@ -283,6 +319,8 @@ interface Row {
   game_level: number | null;
   /** Minutes since the last preview check; null: never checked, or the page changed (due). */
   checked: number | null;
+  /** The page changed inside the fetch cooldown: read once the cooldown ends. */
+  pending: boolean;
 }
 let users: Map<string, Row>;
 const DAY = 24 * 60;
@@ -297,13 +335,17 @@ const row = (over: Partial<Row> = {}): Row => ({
   game_prestige: null,
   game_level: null,
   checked: null,
+  pending: false,
   ...over,
 });
 
 // The model applies a clause only when the statement carries it, so a test fails when a clause goes missing.
 const has = (text: string, part: string) => text.includes(part);
 const HEADER_CLEARS = 'game_checked_at = NULL, game_name = NULL, game_icon = NULL, game_prestige = NULL, game_level = NULL';
-const HEADER_COOLDOWN = "AND (game_checked_at IS NULL OR game_checked_at < now() - interval '10 minutes')";
+// The fetch cooldown is one constant (10 minutes) sent as a parameter, shared by the header and the player's link.
+const HEADER_COOLDOWN = 'AND (game_checked_at IS NULL OR game_checked_at < now() - $::interval)';
+// A page changed inside the cooldown is claimed once the cooldown is over (not only after 24 h).
+const CLAIM_PENDING = 'OR (game_pending AND game_checked_at < now() - $::interval)';
 const LOCK_CLEARS = [
   'game_name = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url THEN NULL ELSE users.game_name END',
   'game_icon = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url THEN NULL ELSE users.game_icon END',
@@ -315,7 +357,8 @@ beforeEach(() => {
   users = new Map([[ME, row()]]);
   const fake = fakeSql((text, v) => {
     if (text.startsWith('UPDATE users SET profile_url = $, game_checked_at = NULL')) {
-      const [url, id, same] = v as string[];
+      const [url, id, same, cooldown] = v as string[];
+      expect(cooldown).toBe('10 minutes');
       const u = users.get(id);
       const cooling = has(text, HEADER_COOLDOWN) && u?.checked !== null && u!.checked < 10;
       if (u && !u.profile_locked && u.profile_url !== same && !cooling) {
@@ -324,10 +367,14 @@ beforeEach(() => {
       return [];
     }
     if (text.startsWith('UPDATE users SET game_checked_at = now()')) {
-      expect(text).toContain("AND (game_checked_at IS NULL OR game_checked_at < now() - interval '24 hours')");
+      expect(text).toContain("AND (game_checked_at IS NULL OR game_checked_at < now() - interval '24 hours'");
       const u = users.get(v[0] as string);
-      if (!u || u.profile_url === null || (u.checked !== null && u.checked < DAY)) return [];
+      const pendingRule = has(text, CLAIM_PENDING);
+      if (pendingRule) expect(v[1]).toBe('10 minutes');
+      if (!u || u.profile_url === null) return [];
+      if (!(u.checked === null || u.checked >= DAY || (pendingRule && u.pending && u.checked >= 10))) return [];
       u.checked = 0;
+      if (has(text, 'game_pending = false')) u.pending = false;
       return [{ profile_url: u.profile_url }];
     }
     if (text.startsWith('UPDATE users SET game_name = $')) {
@@ -453,21 +500,239 @@ describe('stored profile', () => {
 });
 
 describe('GET /api/session and X-Profile', () => {
-  beforeEach(() => {
-    vi.mocked(authenticate).mockResolvedValue({ ok: true, user: { id: ME, name: 'Ben' } });
+  // The player's link, the player's clear and the session's read of the stored page, on the same users model as above.
+  const UNLOCK: [string, Partial<Row>][] = [
+    ['profile_url = NULL', { profile_url: null }],
+    ['profile_locked = false', { profile_locked: false }],
+    ['game_pending = false', { pending: false }],
+    ['game_name = NULL', { game_name: null }],
+    ['game_icon = NULL', { game_icon: null }],
+    ['game_prestige = NULL', { game_prestige: null }],
+    ['game_level = NULL', { game_level: null }],
+  ];
+  const LINK_START = 'INSERT INTO users (discord_id, name, profile_url, profile_locked) VALUES ($, $, $, true)';
+  const LINK_GUARD = 'WHERE users.profile_url IS DISTINCT FROM EXCLUDED.profile_url OR NOT users.profile_locked';
+  const LINK_DUE =
+    'game_checked_at = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url ' +
+    'AND (users.game_checked_at IS NULL OR users.game_checked_at < now() - $::interval) THEN NULL ELSE users.game_checked_at END';
+  const LINK_RETURNING = 'RETURNING game_checked_at IS NULL AS due';
+  const LINK_PENDING = 'game_pending = users.game_pending OR users.profile_url IS DISTINCT FROM EXCLUDED.profile_url';
+  const COOLDOWN = 10;
+  /** Player-link statements that changed the row (passed the guard). */
+  let linkWrites: number;
+
+  /** Runs one session call and the work it handed to waitUntil (the header, the preview). */
+  const session = async (req: Request) => {
     vi.mocked(waitUntil).mockClear();
+    const res = await (req.method === 'POST' ? sessionPOST(req) : sessionGET(req));
+    for (const [p] of vi.mocked(waitUntil).mock.calls) await p;
+    return (await res.json()) as Record<string, unknown>;
+  };
+  const withHeader = (guid: string) => new Request('https://x.test/api/session', { headers: { 'x-profile': guid } });
+  const setLink = (profile: string) => new Request('https://x.test/api/session', { method: 'POST', body: JSON.stringify({ profile }) });
+  const OTHER_PAGE = 'https://outlasttrialsstats.com/@Other';
+  /** Every fetch of a stats page, counted. */
+  const counting = (html = KADRXY) => {
+    const f = vi.fn(async () => new Response(html));
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+
+  beforeEach(() => {
+    vi.mocked(authenticate).mockResolvedValue({ ok: true, user: { id: ME, name: 'Ben', allowed: true } });
+    vi.mocked(waitUntil).mockClear();
+    linkWrites = 0;
+    const model = vi.mocked(sql)();
+    const q = (strings: TemplateStringsArray, ...v: unknown[]) => {
+      const text = textOf(strings);
+      if (text.startsWith('SELECT profile_url FROM users WHERE discord_id = $')) {
+        return Promise.resolve().then(() => {
+          const u = users.get(v[0] as string);
+          return u ? [{ profile_url: u.profile_url }] : [];
+        });
+      }
+      if (text.startsWith('UPDATE users SET profile_url = NULL')) {
+        // The clear keeps the last read time: clearing and setting again must not skip the cooldown.
+        expect(text).not.toContain('game_checked_at');
+        return Promise.resolve().then(() => {
+          const u = users.get(v[0] as string);
+          if (u) for (const [part, change] of UNLOCK) if (has(text, part)) Object.assign(u, change);
+          return [];
+        });
+      }
+      if (text.startsWith(LINK_START) && has(text, LINK_RETURNING)) {
+        const [id, name, url, cooldown] = v as string[];
+        expect(cooldown).toBe('10 minutes');
+        return Promise.resolve().then(() => {
+          const u = users.get(id);
+          if (!u) {
+            users.set(id, row({ name, profile_url: url, profile_locked: true }));
+            linkWrites++;
+            return [{ due: true }];
+          }
+          const changed = u.profile_url !== url;
+          if (has(text, LINK_GUARD) && !changed && u.profile_locked) return [];
+          linkWrites++;
+          const cooled = u.checked === null || u.checked >= COOLDOWN;
+          if (changed && LOCK_CLEARS.every((part) => has(text, part))) Object.assign(u, CARD_CLEARED);
+          if (has(text, LINK_DUE) ? changed && cooled : true) u.checked = null;
+          if (has(text, LINK_PENDING)) u.pending ||= changed;
+          Object.assign(u, { profile_url: url, profile_locked: true });
+          return [{ due: u.checked === null }];
+        });
+      }
+      return model(strings, ...v);
+    };
+    vi.mocked(sql).mockReturnValue(q as unknown as ReturnType<typeof sql>);
   });
   it('answers at once and hands the profile work to waitUntil', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(KADRXY)));
-    const res = await sessionGET(new Request('https://x.test/api/session', { headers: { 'x-profile': GUID } }));
-    expect(await res.json()).toEqual({ ok: true, user: { id: ME, name: 'Ben' }, latest: null, codesVersion: 'abcdefabcdef' });
+    const res = await sessionGET(withHeader(GUID));
+    const { profile, ...rest } = (await res.json()) as Record<string, unknown>;
+    expect(rest).toEqual({ ok: true, user: { id: ME, name: 'Ben' }, contributor: true, latest: null, codesVersion: 'abcdefabcdef' });
+    // Read next to the header work, which is not waited for: the old page or the new one.
+    expect([null, PAGE]).toContain(profile);
     expect(waitUntil).toHaveBeenCalledTimes(1);
     await vi.mocked(waitUntil).mock.calls[0][0];
     expect(users.get(ME)).toMatchObject({ profile_url: PAGE, game_level: 45 });
+    expect((await session(new Request('https://x.test/api/session'))).profile).toBe(PAGE);
   });
   it('ignores a header that is not a lowercase GUID', async () => {
     await sessionGET(new Request('https://x.test/api/session', { headers: { 'x-profile': 'https://evil.example' } }));
     await vi.mocked(waitUntil).mock.calls[0][0];
     expect(users.get(ME)!.profile_url).toBeNull();
+  });
+  it('two POSTs with different links within 10 minutes give one fetch', async () => {
+    const f = counting();
+    expect(await session(setLink(SLUG_PAGE))).toEqual({ ok: true, profile: SLUG_PAGE });
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(users.get(ME)).toMatchObject({ profile_url: SLUG_PAGE, profile_locked: true, game_name: 'Kadrxy 620km/h', checked: 0 });
+    // Nine minutes later another link: stored and locked, the old card gone, no fetch; the read time stays.
+    users.get(ME)!.checked = COOLDOWN - 1;
+    expect(await session(setLink(OTHER_PAGE))).toEqual({ ok: true, profile: OTHER_PAGE });
+    expect(users.get(ME)).toEqual(row({ profile_url: OTHER_PAGE, profile_locked: true, checked: COOLDOWN - 1, pending: true }));
+    expect(waitUntil).not.toHaveBeenCalled();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('change, change again within 10 min, then at 10 min one session check gives exactly one fetch, of the latest page', async () => {
+    const f = counting();
+    // The header sets the game's page on app start and reads it.
+    await session(withHeader(GUID));
+    expect(f.mock.calls.map((c) => (c as unknown[])[0])).toEqual([PAGE]);
+    // Minutes later the player pastes a link, then corrects it: no fetch inside the cooldown, the session checks read nothing.
+    users.get(ME)!.checked = 3;
+    await session(setLink(OTHER_PAGE));
+    await session(new Request('https://x.test/api/session'));
+    users.get(ME)!.checked = 6;
+    await session(setLink(SLUG_PAGE));
+    users.get(ME)!.checked = COOLDOWN - 1;
+    await session(withHeader(GUID));
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(users.get(ME)).toMatchObject({ profile_url: SLUG_PAGE, profile_locked: true, ...CARD_CLEARED, pending: true });
+    // The cooldown is over: the next session check reads the latest page, once.
+    users.get(ME)!.checked = COOLDOWN;
+    await session(withHeader(GUID));
+    expect(f.mock.calls.map((c) => (c as unknown[])[0])).toEqual([PAGE, SLUG_PAGE]);
+    expect(users.get(ME)).toMatchObject({ profile_url: SLUG_PAGE, game_name: 'Kadrxy 620km/h', checked: 0, pending: false });
+    await session(new Request('https://x.test/api/session'));
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+  it('a waiting read that fails is not tried again before 24 h, like any failed read', async () => {
+    const f = counting();
+    await session(setLink(SLUG_PAGE));
+    users.get(ME)!.checked = 2;
+    await session(setLink(OTHER_PAGE));
+    vi.stubGlobal('fetch', f.mockImplementation(async () => new Response('down', { status: 503 })));
+    users.get(ME)!.checked = COOLDOWN;
+    await session(new Request('https://x.test/api/session'));
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(users.get(ME)).toEqual(row({ profile_url: OTHER_PAGE, profile_locked: true, checked: 0 }));
+    users.get(ME)!.checked = 2 * COOLDOWN;
+    await session(new Request('https://x.test/api/session'));
+    expect(f).toHaveBeenCalledTimes(2);
+    users.get(ME)!.checked = DAY;
+    await session(new Request('https://x.test/api/session'));
+    expect(f).toHaveBeenCalledTimes(3);
+  });
+  it('the same link twice gives no extra write and no fetch', async () => {
+    const f = counting();
+    await session(setLink(SLUG_PAGE));
+    expect([linkWrites, f.mock.calls.length]).toEqual([1, 1]);
+    const before = { ...users.get(ME)! };
+    // The same page however it is written, also long after the cooldown.
+    users.get(ME)!.checked = before.checked = COOLDOWN + 1;
+    for (const same of [SLUG_PAGE, `${SLUG_PAGE}/`, `  ${SLUG_PAGE}  `]) {
+      expect(await session(setLink(same))).toEqual({ ok: true, profile: SLUG_PAGE });
+    }
+    expect([linkWrites, f.mock.calls.length]).toEqual([1, 1]);
+    expect(users.get(ME)).toEqual(before);
+    // A page the header set (unlocked) is only locked: its card and read time stay, nothing is fetched.
+    const card = { game_name: 'Kadrxy 620km/h', game_icon: 38, game_prestige: 12, game_level: 45 };
+    users.set(ME, row({ profile_url: PAGE, checked: 3, ...card }));
+    expect(await session(setLink(PAGE))).toEqual({ ok: true, profile: PAGE });
+    expect(users.get(ME)).toEqual(row({ profile_url: PAGE, profile_locked: true, checked: 3, ...card }));
+    expect([linkWrites, f.mock.calls.length]).toEqual([2, 1]);
+  });
+  it('a POST after the cooldown fetches again', async () => {
+    const f = counting(REORDERED);
+    await session(setLink(SLUG_PAGE));
+    users.get(ME)!.checked = COOLDOWN;
+    expect(await session(setLink(OTHER_PAGE))).toEqual({ ok: true, profile: OTHER_PAGE });
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(f.mock.calls.map((c) => (c as unknown[])[0])).toEqual([SLUG_PAGE, OTHER_PAGE]);
+    expect(users.get(ME)).toMatchObject({ profile_url: OTHER_PAGE, profile_locked: true, game_name: 'Ali & Veli', checked: 0 });
+  });
+  it('"" (clear) never fetches', async () => {
+    const f = counting();
+    await session(setLink(SLUG_PAGE));
+    expect(f).toHaveBeenCalledTimes(1);
+    // Clearing and setting again in a loop: the cooldown still holds, only the clear and the lock change.
+    for (const link of [OTHER_PAGE, SLUG_PAGE, PAGE]) {
+      expect(await session(setLink(''))).toEqual({ ok: true, profile: null });
+      expect(users.get(ME)).toEqual(row({ checked: 0, pending: false }));
+      expect(await session(setLink(link))).toEqual({ ok: true, profile: link });
+    }
+    expect(f).toHaveBeenCalledTimes(1);
+    // A clear long after the last read fetches nothing either.
+    users.get(ME)!.checked = DAY + 1;
+    await session(setLink(''));
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('POST {profile: ""} clears the link and the card and unlocks; the next X-Profile may set it again after the cooldown', async () => {
+    const f = counting();
+    users.set(ME, row({ profile_url: SLUG_PAGE, profile_locked: true, game_name: 'Old', game_icon: 1, game_prestige: 2, game_level: 3, checked: 0 }));
+    // Locked: the header changes nothing.
+    await session(withHeader(GUID));
+    expect(users.get(ME)!.profile_url).toBe(SLUG_PAGE);
+    expect(await session(setLink(''))).toEqual({ ok: true, profile: null });
+    expect(users.get(ME)).toEqual(row({ name: 'Ben', checked: 0 }));
+    // Unlocked, but read a moment ago: the header waits out the cooldown, then sets the page and reads it.
+    await session(withHeader(GUID));
+    expect(users.get(ME)!.profile_url).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+    users.get(ME)!.checked = COOLDOWN;
+    await session(withHeader(GUID));
+    expect(users.get(ME)).toMatchObject({ profile_url: PAGE, profile_locked: false, game_name: 'Kadrxy 620km/h', game_level: 45 });
+    expect(f).toHaveBeenCalledTimes(1);
+    expect((await session(new Request('https://x.test/api/session'))).profile).toBe(PAGE);
+  });
+  it("the player's link replaces a bot-set one; X-Profile replaces neither", async () => {
+    counting();
+    // The owner's link from the bot, then the game's header: the bot's link stays.
+    await lockProfile(ME, SLUG_PAGE, 'ignored');
+    await refreshProfile(ME);
+    await session(withHeader(GUID));
+    expect(users.get(ME)).toMatchObject({ profile_url: SLUG_PAGE, profile_locked: true, game_name: 'Kadrxy 620km/h' });
+    // The player's own link replaces it, locked, with the old card gone; read a moment ago, so not read again yet.
+    const f = counting(REORDERED);
+    expect(await session(setLink(`${OTHER_PAGE}/`))).toEqual({ ok: true, profile: OTHER_PAGE });
+    expect(users.get(ME)).toMatchObject({ profile_url: OTHER_PAGE, profile_locked: true, ...CARD_CLEARED });
+    expect(f).not.toHaveBeenCalled();
+    // The header leaves the player's link alone; once the cooldown is over the session check reads the new page.
+    users.get(ME)!.checked = COOLDOWN;
+    await session(withHeader(GUID));
+    expect(users.get(ME)).toMatchObject({ profile_url: OTHER_PAGE, profile_locked: true, game_name: 'Ali & Veli', game_level: 7 });
+    expect(f).toHaveBeenCalledTimes(1);
+    expect((await session(new Request('https://x.test/api/session'))).profile).toBe(OTHER_PAGE);
   });
 });

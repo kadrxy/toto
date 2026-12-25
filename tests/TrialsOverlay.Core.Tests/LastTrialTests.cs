@@ -163,12 +163,14 @@ public sealed class LastTrialTests : TempLogTestBase
         Assert.Equal("Paylaşılacak bilgi yok", LineFor("ORS_MT01", "296296", "Taç 1").CodeLine);
     }
 
-    [Fact] public void LastTrial_Soon_LikeNone()
+    // Final fix wave (ruling 1(b)): a Soon trial's stored code shows as for a known code; without one it is like a no-code trial.
+    [Fact] public void LastTrial_Soon_ShowsItsStoredCode_ElseLikeNone()
     {
         var soon = LineFor("SRR_MT01", "296296", "Taç 1");
-        Assert.Equal("Paylaşılacak bilgi yok", soon.CodeLine);
-        Assert.Equal("Paylaşılacak bilgi yok", LineFor("ORS_MT01", "296296", "Taç 1").CodeLine);
+        Assert.Equal("Şifre: Taç 1", soon.CodeLine);
         Assert.Null(soon.Symbols);
+        Assert.Equal("Paylaşılacak bilgi yok", LineFor("SRR_MT01", "296296", null).CodeLine);
+        Assert.Equal("Paylaşılacak bilgi yok", LineFor("ORS_MT01", "296296", "Taç 1").CodeLine);
     }
 
     [Fact] public void Seedless_LastTrialLine_TitleOnly_NoCodeLine()

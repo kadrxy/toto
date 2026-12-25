@@ -27,7 +27,8 @@ public partial class BroadcastDisplay : UserControl, ILookable
 
     /// <summary>
     /// <see cref="CodeLook.Dark"/> is the entry's dark panel (designs 5 and 6), <see cref="CodeLook.Paper"/> its paper panel
-    /// (design 7). Changing the look keeps the code.
+    /// (design 7), <see cref="CodeLook.Glass"/> its glass panel (Modern). The panel draws nothing before the first call.
+    /// Changing the look keeps the code.
     /// </summary>
     public void SetLook(CodeLook look) => panel.SetLook(look);
 

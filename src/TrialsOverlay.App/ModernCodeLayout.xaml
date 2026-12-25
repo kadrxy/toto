@@ -1,0 +1,44 @@
+<UserControl x:Class="TrialsOverlay.App.ModernCodeLayout"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App"
+             Width="1092" Height="348" SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <!-- The Modern buttons of the live view, never focusable. No least height: the round switcher's line and the column with the
+             candidates card are lower than the theme's 36. -->
+        <Style x:Key="GlassPrimary" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="MinHeight" Value="0"/>
+        </Style>
+        <Style x:Key="GlassSecondary" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="MinHeight" Value="0"/>
+        </Style>
+    </UserControl.Resources>
+    <!-- The Modern code area under the tiles: CodeLayout5's structure at the area's 1092 width. Children marked "part" are filled by
+         Arrange with the code section's parts. -->
+    <Grid x:Name="Root" Width="1092">
+        <StackPanel x:Name="Column" HorizontalAlignment="Center">
+            <!-- parts: Header, then Stamp beside it (in its own column for a saved broadcast code) -->
+            <StackPanel x:Name="HeaderRow" Orientation="Horizontal" HorizontalAlignment="Center" Height="56"/>
+
+            <!-- Known: the saved code, then who saved it and the edit button. -->
+            <StackPanel x:Name="KnownPanel" Margin="0,4,0,0" Visibility="Collapsed">
+                <Border x:Name="KnownHost" HorizontalAlignment="Center"/>
+                <!-- parts: Source, Votes, EditButton -->
+                <StackPanel x:Name="OwnRow" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+            </StackPanel>
+
+            <!-- Entry: the format's input, with Kaydet and Temizle at its side. -->
+            <StackPanel x:Name="EntryPanel" Margin="0,4,0,0" Visibility="Collapsed" HorizontalAlignment="Center"
+                        Orientation="Horizontal">
+                <Border x:Name="InputHost" VerticalAlignment="Top"/>
+                <!-- parts: SaveButton, ClearButton, ErrorLine -->
+                <StackPanel x:Name="ActionColumn" Width="212" Margin="30,0,0,0" VerticalAlignment="Top"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- A trial without a code: the no-code panel only, centred in the area (part: NoCode). -->
+        <Border x:Name="NoCodeHost" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+    </Grid>
+</UserControl>

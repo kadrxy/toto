@@ -4,10 +4,6 @@
              Visibility="Collapsed">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-
             <!-- The close glyph's button: quiet until hovered, a white edge with keyboard focus. -->
             <Style x:Key="BarIconButton" TargetType="Button">
                 <Setter Property="Cursor" Value="{DynamicResource PointerCursor}"/>
@@ -39,7 +35,7 @@
     </UserControl.Resources>
     <!-- The update bar's slot and look; the text wraps when a language needs more than one line. It rounds its own layout
          as the update bar does (maximized, the bottom line lands on device pixels). -->
-    <Border MinHeight="38" Background="#E61C1214" BorderBrush="#33EF4444" BorderThickness="0,0,0,1" Padding="16,6,10,6"
+    <Border MinHeight="38" Style="{StaticResource NoticeBar}" Padding="16,6,10,6"
             UseLayoutRounding="True">
         <Grid HorizontalAlignment="Center" MaxWidth="1040">
             <Grid.ColumnDefinitions>
@@ -48,10 +44,12 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Ellipse Width="8" Height="8" Fill="{StaticResource Red}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <!-- The theme shows one of the two: Outlast the red dot, Modern the line icon (the code sets its figure). -->
+            <Ellipse Style="{StaticResource NoticeDot}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <Image x:Name="NoticeMark" Style="{StaticResource NoticeIcon}" Margin="0,0,10,0" VerticalAlignment="Center"/>
             <TextBlock x:Name="BarText" Grid.Column="1" Style="{StaticResource BodyText}" FontWeight="SemiBold" TextWrapping="Wrap"
                        VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <Button x:Name="AcceptButton" Grid.Column="2" Style="{StaticResource PrimaryButton}" Height="26" Padding="14,0" FontSize="12.5"
+            <Button x:Name="AcceptButton" Grid.Column="2" Style="{StaticResource PrimaryButton}" Height="26" MinHeight="26" Padding="14,0" FontSize="12.5"
                     VerticalAlignment="Center" Click="OnAccept"/>
             <Button x:Name="LaterButton" Grid.Column="3" Style="{StaticResource BarIconButton}" Width="26" Height="26" Margin="8,0,0,0"
                     VerticalAlignment="Center" Click="OnLater">

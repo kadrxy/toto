@@ -2,14 +2,6 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              SnapsToDevicePixels="True">
-    <UserControl.Resources>
-        <!-- PickKey: a symbol key (dark plate or ink box, set in code). -->
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
-    </UserControl.Resources>
     <!-- Given more height than it needs, the extra goes between the monitors and the keys (design 6 uses this). -->
     <Grid HorizontalAlignment="Center">
         <Grid.RowDefinitions>

@@ -9,33 +9,114 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using TrialsOverlay.App;
 using TrialsOverlay.Core;
+using static PageScenes;
 
 // Offscreen render harness: draws the window's views with fake states to PNG files, so views can be checked
 // without launching the app. Usage: RenderPreview <outDir> [assetsDir]. It writes only inside <outDir>, never
-// creates App, MainWindow or a timer, and never reads a log. Every scene is in Turkish from the repo's locales/
-// folder, except the language scenes (-en, -zh, -ar, -de, -es, -ru: that language from the start) and the nolocale-*
-// scenes (an empty locales folder inside <outDir>: the compiled English). The switch gates then draw a language switch
-// and the same state drawn in the target language from the start, and print SWITCH-GATE same|DIFF <name>. The frame
-// checks draw the maximized window on 16:9, 1440p (at 100 % and at 150 %), ultrawide, 5:4 and portrait work areas and
-// print FRAME-GATE ok|BAD <name>; the restore gates maximize a scene, change it, restore it and print RESTORE-GATE
-// same|DIFF <name> against the scene never maximized.
+// creates App, MainWindow or a timer, and never reads a log (a plain Application holds the theme, as the app's does:
+// Shells). Every scene is in Turkish from the repo's locales/ folder, except the language scenes (-en, -zh, -ar, -de,
+// -es, -ru: that language from the start) and the nolocale-* scenes (an empty locales folder inside <outDir>: the
+// compiled English). The switch gates then draw a language switch and the same state drawn in the target language from
+// the start, and print SWITCH-GATE same|DIFF <name>. The frame checks draw the maximized window at Otomatik on 16:9, 1440p
+// (at 100 % and at 150 %), ultrawide, 5:4 and portrait work areas and print FRAME-GATE ok|BAD <name> (each also as the lobby
+// on a Modern shell, -modern); the restore gates maximize a scene, change it, restore it and print RESTORE-GATE same|DIFF <name>
+// against the scene never maximized (some on a Modern shell, -modern; some at a fixed percent, -75 and -100). A FRAME-GATE or
+// EDGE-CHECK BAD and a RESTORE-GATE DIFF make the exit non-zero (after every line is printed), in the full run and in --frames.
+// So does a SCALE-GATE BAD (ScaleChecks: the UI scale on the normal and the maximized window, its shortcut keys and the Genel
+// row), a PAGE-GATE BAD (PageChecks: the pages in a maximized page area larger than 1120 x 684, the page art across it
+// and, under Outlast, in the normal window with and without a bar), a STATS-FOLLOW BAD (also in the full run), a TRUTH-ENTRY /
+// TRUTH-FIT BAD (in the full run and in --seedless) and, in every mode, a SWITCH-GATE DIFF (GateDiffs).
 // RenderPreview --compare <dirA> <dirB> [fromRow] compares two such folders pixel by pixel and writes nothing.
 // RenderPreview --candidates <outDir> [assetsDir] draws only the piece candidate scenes and their gate, and runs
 // CANDIDATE-CHECK (a quick loop while working on the card). RenderPreview --frames <outDir> [assetsDir] runs only the
-// frame checks and the restore gates (FRAME-GATE, RESTORE-GATE and their PNGs; no key is typed).
+// frame checks, the restore gates, the edge checks, the Modern theme's switch gates, the shell's rail checks, the one shell build's
+// checks, the UI scale's checks, the page area's checks and the theme switch's (FRAME-GATE, RESTORE-GATE and their PNGs, EDGE-CHECK,
+// SWITCH-GATE switch-lang-modern-ar, switch-lang-modern-trial-ar and switch-lang-modern-last-de, THEME-KEYS, EXTRA-TAB and RAIL-CHECK with theirs, SHELL-SETUP, SCALE-GATE with scale-16x9-150.png and
+// scale-16x9-50.png, PAGE-GATE with its page-*.png and the owner's owner-*.png, SWITCH-GATE switch-theme-modern and switch-theme-outlast with
+// theirs, THEME-SWITCH: ThemeChecks, and the Modern shell's ambient light, AMBIENT-CHECK with its ambient-*.png and
+// settings-design-ambient-<tr|ar>.png: AmbientChecks; the full run runs it too).
+// The live scenes are drawn in design 5 (the stage 1 names), designs 6 and 7 (-d6, -d7) and on a Modern shell (-m: every scene with a
+// -d7 twin, by its design 5 build, which under Modern draws ModernLayout; PageScenes.ThemeOf gives a scene's theme by its name, -m- with
+// a language after it too; one exception: last-trial-scene-change has a -m twin and no -d7 one).
+// RenderPreview --live <outDir> [assetsDir] draws Scenes() (every -m scene with them) and runs the live page's
+// gates and checks: SWITCH-GATE (Gates), CODE-CHECK, SEEDLESS-LAYOUT, CANDIDATE-CHECK (their -m lines included), SEEDLESS-CHECK,
+// REF-CHECK, DECODER-CHECK, BAR-CHECK, TRUTH-ENTRY / TRUTH-FIT (all with -m lines on a Modern shell), SOON-CHECK (its m lines too)
+// LOOK-CHECK (LookChecks: the Glass code look of every -m scene and its code area geometry), EFFECT-BUDGET (EffectChecks: no large
+// blur, shadow, opacity mask or faded group in any -m scene)
+// and MODERN-CHECK (ModernChecks: the Modern Canlı durum's hero, tiles, code area, scene card, last trial view and seed tile, with modern-tiles-fit-<lang>.png); any BAD or DIFF is a non-zero
+// exit after every line. The full run runs MODERN-CHECK, LOOK-CHECK and EFFECT-BUDGET too, after CANDIDATE-CHECK.
 // RenderPreview --seedless <outDir> [assetsDir] draws the seedless-run scenes (saved and complete codes, the seedless candidates,
 // Veriler with seedless rows), runs SEEDLESS-CHECK, SEEDLESS-LAYOUT and CANDIDATE-CHECK.
 // RenderPreview --island <outDir> [assetsDir] draws the floating island's states (IslandPill) in all ten languages on three screens
 // and runs ISLAND-CHECK, ISLAND-SETTING (the Yüzen ada card in Ayarlar > Genel) and the island SWITCH-GATEs; any BAD is a non-zero exit.
-// The work areas of the maximized (wide) scenes: 1920 x 1032 (a 1080p monitor; design 1318.6 x 708.7, page scale 1.456)
-// and 3440 x 1392 (ultrawide; design 1735.2 x 702.2, page scale 1.982). Laid out as MainWindow does it (UseFrame).
+// RenderPreview --panel <outDir> [assetsDir] draws the modifier panel (PanelChecks: PANEL-CHECK, panel-*.png) and runs ICON-CHECK (every glyph, every game icon decodes).
+// RenderPreview --soon <outDir> [assetsDir] draws the read-only Soon code scenes (trial-soon-known-pf*.png) and runs SOON-CHECK (the soon panel
+// for every trial without a built code design, a Soon trial's stored code read-only, a stored code that does not parse shown raw, the soon
+// texts fitting, the Season 8 trials by name, map and photo).
+// RenderPreview --layout <outDir> [assetsDir] draws Ayarlar > Düzen in all ten languages (settings-layout-<lang>.png), runs its language switch gate
+// (switch-layout-ar) and LAYOUT-CHECK (LayoutChecks: drags, snapping, keys, reset, the switch, the miniature against HudFit.Place).
+// RenderPreview --keys <outDir> [assetsDir] draws Ayarlar > Kısayollar in all ten languages (settings-keys-<lang>.png, settings-keys-capture-tr.png),
+// runs KEYS-CHECK (KeysChecks: the capture, the probe, the pauses, the reset, the rows fitting) and its language switch gate (switch-keys-ar),
+// then BACKGROUND-CHECK and STARTUP-CHECK (GeneralSwitchChecks: Genel's background card and the startup card under it at the page's end,
+// settings-general-end-<lang>.png) and ISLAND-SETTING toggle-clears-stale-errors (the Yüzen ada card's save errors).
+// RenderPreview --profile <outDir> [assetsDir] draws Ayarlar > Genel with the profile row in ten languages and four states (settings-profile-<lang>-<state>.png) and runs PROFILE-FIT (ProfileChecks).
+// RenderPreview --notes <outDir> [assetsDir] draws Notlar's three pages in all ten languages (notes-<page>-<lang>.png, the repo's
+// notes/updates.json and marked samples for the server pages) and runs NOTES-CHECK (NotesChecks).
+// RenderPreview --pages <outDir> [assetsDir] draws every page in both themes (ModernPageChecks: <outDir>/outlast and <outDir>/modern)
+// and runs PAGES-CHECK, EFFECT-BUDGET and the Modern pages' SWITCH-GATEs (switch-theme-modern-<page>, switch-lang-modern-<page>-ar); any BAD
+// or DIFF is a non-zero exit. The full run draws the Modern pages and runs the same checks, before the soon checks.
+// RenderPreview --fonts <outDir> [assetsDir] runs the UI font's checks (FontChecks: FONT-WIDTH, FONT-FIT and the font SWITCH-GATEs, with
+// their four pictures); any BAD or DIFF is a non-zero exit. The full run runs them too, after the shell's checks.
+// RenderPreview --memory <outlast|modern|switch|tray|ambient> [assetsDir] prints MEMORY ok <reading> <MB> <pct>: the private memory one shell
+// build costs (the Outlast shell, the Modern shell, a Modern shell switched to Outlast and back, the Modern shell with a tray icon built but not
+// shown, the Modern shell with a trial's photo lighting its ambient) against the recorded baseline of today's shell (MemoryChecks); it writes
+// nothing.
+// RenderPreview --memory window <modern|outlast> [assetsDir] [card] prints WINDOW-MEMORY <theme> <moment> <MB> MB (private <MB>) for the
+// app as a cloaked 2560 x 1440 window stands it, then WINDOW-MEMORY ok|BAD <theme> max <MB> usual <MB> (exit 1 on BAD); with card it
+// draws on the graphics card, without a gate. RenderPreview --memory smooth <modern|outlast> [assetsDir] prints WINDOW-SMOOTH <theme>
+// <what> <mean ms> <longest ms> (WindowMemory). After its gate, window prints WINDOW-COLLECT ok|BAD <theme> <case>: when the app gives its
+// garbage back (IdleCollector; exit 1 on BAD).
+// RenderPreview --memory art [assetsDir] prints ART-WIDTH ok|BAD <case>: every picture is held once, at the size it is drawn, and Tasarım's
+// design miniatures are pictures (ArtChecks; exit 1 on BAD).
+// RenderPreview --memory shadows [assetsDir] prints SHADOW ok|BAD <case>: the shadows held as pictures against WPF's live ones, and the pages without a large Effect (ShadowChecks; no window, no file); any BAD is a non-zero exit.
+// The work areas of the maximized (wide) scenes, at Otomatik: 1920 x 1032 (a 1080p monitor; step 1, design 1318.6 x 708.7, page scale
+// 1.456) and 3440 x 1392 (ultrawide; step 1.25, design 1746.8 x 706.8, page scale 1.969). Laid out as MainWindow does it (UseFrame).
 const double WideAreaWidth = 1920, WideAreaHeight = 1032;
 const double UltraAreaWidth = 3440, UltraAreaHeight = 1392;
-const string Usage = "Usage: RenderPreview <outDir> [assetsDir] | RenderPreview --candidates <outDir> [assetsDir] | RenderPreview --frames <outDir> [assetsDir] | RenderPreview --seedless <outDir> [assetsDir] | RenderPreview --island <outDir> [assetsDir] | RenderPreview --compare <dirA> <dirB> [fromRow] | RenderPreview --icon <path>";
+// A stored code that does not parse in its trial's format (shown raw), and the length of the longest such code the island stress scenes use.
+const string RawCode = "Ta\u00E7 1, Kupa 5";
+const int LongRawCodeLength = 60;
+const string Usage = "Usage: RenderPreview <outDir> [assetsDir] | RenderPreview --candidates <outDir> [assetsDir] [--part k/n] | RenderPreview --frames <outDir> [assetsDir] | RenderPreview --live <outDir> [assetsDir] [--part k/n] | RenderPreview --seedless <outDir> [assetsDir] [--part k/n] | RenderPreview --island <outDir> [assetsDir] | RenderPreview --panel <outDir> [assetsDir] | RenderPreview --layout <outDir> [assetsDir] | RenderPreview --keys <outDir> [assetsDir] | RenderPreview --profile <outDir> [assetsDir] | RenderPreview --notes <outDir> [assetsDir] | RenderPreview --soon <outDir> [assetsDir] | RenderPreview --fonts <outDir> [assetsDir] | RenderPreview --pages <outDir> [assetsDir] | RenderPreview --rest <outDir> [assetsDir] | RenderPreview --memory <outlast|modern|switch|tray|ambient> [assetsDir] | RenderPreview --memory window <modern|outlast> [assetsDir] [card] | RenderPreview --memory smooth <modern|outlast> [assetsDir] | RenderPreview --memory art [assetsDir] | RenderPreview --memory shadows [assetsDir] | RenderPreview --compare <dirA> <dirB> [fromRow] | RenderPreview --icon <path>";
 if (args.Length < 1)
 {
     Console.Error.WriteLine(Usage);
     return 2;
+}
+if (Part.Take(args) is not { } ownArgs)
+{
+    Console.Error.WriteLine(Usage);
+    return 2;
+}
+args = ownArgs;
+if (ExtraChecks.TryRun(args) is { } extraExit) return extraExit;
+if (args[0] == "--memory")
+{
+    if (args.Length > 1 && args[1] is "window" or "smooth")
+    {
+        var windowExit = WindowMemory.Run(args[1..]);
+        if (windowExit == 2) Console.Error.WriteLine(Usage);
+        return windowExit;
+    }
+    if (args.Length is < 2 or > 3)
+    {
+        Console.Error.WriteLine(Usage);
+        return 2;
+    }
+    if (args[1] == "art") return ArtChecks.Run(args.Length > 2 ? args[2] : Path.Combine("publish", "assets"));
+    if (args[1] == "shadows") return ShadowChecks.Run(args.Length > 2 ? args[2] : Path.Combine("publish", "assets"));
+    var memoryExit = MemoryChecks.Run(args[1], args.Length > 2 ? args[2] : Path.Combine("publish", "assets"));
+    if (memoryExit == 2) Console.Error.WriteLine(Usage);
+    return memoryExit;
 }
 if (args[0] == "--compare")
 {
@@ -71,9 +152,19 @@ if (args[0] == "--icon")
 
 var candidatesOnly = args[0] == "--candidates";
 var framesOnly = args[0] == "--frames";
+var liveOnly = args[0] == "--live";
 var seedlessOnly = args[0] == "--seedless";
 var islandOnly = args[0] == "--island";
-if (candidatesOnly || framesOnly || seedlessOnly || islandOnly)
+var panelOnly = args[0] == "--panel";
+var layoutOnly = args[0] == "--layout";
+var keysOnly = args[0] == "--keys";
+var profileOnly = args[0] == "--profile";
+var notesOnly = args[0] == "--notes";
+var soonOnly = args[0] == "--soon";
+var fontsOnly = args[0] == "--fonts";
+var pagesOnly = args[0] == "--pages";
+var restOnly = args[0] == "--rest";
+if (candidatesOnly || framesOnly || liveOnly || seedlessOnly || islandOnly || panelOnly || layoutOnly || keysOnly || profileOnly || notesOnly || soonOnly || fontsOnly || pagesOnly || restOnly)
 {
     if (args.Length is < 2 or > 3)
     {
@@ -91,12 +182,111 @@ var thread = new Thread(() =>
     try
     {
         Directory.CreateDirectory(outDir);
+        // The theme the views read: the application's resources hold Outlast unless a scene builds a shell in another.
+        Shells.Start();
         Art.Folder = assets;
         var locales = Path.Combine(RepoRoot(), "locales");
         if (framesOnly)
         {
-            FrameChecks(outDir, locales);
-            RestoreGates(outDir, locales);
+            var frameBad = FrameChecks(outDir, locales) + RestoreGates(outDir, locales) + EdgeChecks(locales);
+            SwitchGates(outDir, locales, ThemeGates(), AppTheme.Modern);
+            var frameShellBad = ShellChecks.Run(outDir, locales);
+            var frameScaleBad = ScaleChecks.Run(outDir, locales);
+            var framePageBad = PageChecks.Run(outDir, locales, Path.Combine(RepoRoot(), "notes"));
+            var frameThemeBad = ThemeChecks.Run(outDir, locales);
+            var frameAmbientBad = AmbientChecks.Run(outDir, locales);
+            if (StatsFollowChecks.Run(outDir, locales) is var statsFollowBad and > 0) throw new InvalidOperationException("STATS-FOLLOW: " + statsFollowBad + " BAD line(s) above.");
+            if (frameBad > 0) throw new InvalidOperationException("FRAME-GATE / RESTORE-GATE / EDGE-CHECK: " + frameBad + " BAD or DIFF line(s) above.");
+            if (frameShellBad > 0) throw new InvalidOperationException("THEME-KEYS / EXTRA-TAB / RAIL-CHECK / SHELL-SETUP: " + frameShellBad + " BAD line(s) above.");
+            if (frameScaleBad > 0) throw new InvalidOperationException("SCALE-GATE: " + frameScaleBad + " BAD line(s) above.");
+            if (framePageBad > 0) throw new InvalidOperationException("PAGE-GATE: " + framePageBad + " BAD line(s) above.");
+            if (frameThemeBad > 0) throw new InvalidOperationException("THEME-SWITCH: " + frameThemeBad + " BAD line(s) above.");
+            if (frameAmbientBad > 0) throw new InvalidOperationException("AMBIENT-CHECK: " + frameAmbientBad + " BAD line(s) above.");
+            return;
+        }
+        if (liveOnly)
+        {
+            // The live page in every design and on a Modern shell: its scenes, its language gates and its checks, no other page.
+            foreach (var (name, build) in Part.Of(Scenes())) Render(outDir, name, build, locales);
+            SwitchGates(outDir, locales, Part.Of(Gates()));
+            var liveCodeBad = Part.Check(() => CodeChecks(locales));
+            var liveSeedlessBad = Part.Check(() => SeedlessLayoutChecks(locales));
+            var liveCandidateBad = Part.Check(() => CandidateChecks(locales));
+            Part.Check(() => SeedlessChecks(locales));
+            Part.Check(() => RefChecks(locales));
+            Part.Check(() => DecoderChecks(locales));
+            Part.Check(() => BarChecks(locales));
+            var liveTruthBad = Part.Check(() => TruthEntryChecks.Run(null, locales));
+            var liveSoonBad = Part.Check(() => SoonChecks(locales));
+            var liveModernBad = Part.Check(() => ModernChecks(outDir, locales));
+            var liveLookBad = Part.Check(() => LookChecks(locales));
+            var liveEffectBad = Part.Check(() => EffectChecks(locales));
+            if (liveCodeBad > 0) throw new InvalidOperationException("CODE-CHECK: " + liveCodeBad + " BAD line(s) above.");
+            if (liveSeedlessBad > 0) throw new InvalidOperationException("SEEDLESS-LAYOUT: " + liveSeedlessBad + " BAD line(s) above.");
+            if (liveCandidateBad > 0) throw new InvalidOperationException("CANDIDATE-CHECK: " + liveCandidateBad + " BAD line(s) above.");
+            if (liveTruthBad > 0) throw new InvalidOperationException("TRUTH-ENTRY / TRUTH-FIT: " + liveTruthBad + " BAD line(s) above.");
+            if (liveSoonBad > 0) throw new InvalidOperationException("SOON-CHECK: " + liveSoonBad + " BAD line(s) above.");
+            if (liveModernBad > 0) throw new InvalidOperationException("MODERN-CHECK: " + liveModernBad + " BAD line(s) above.");
+            if (liveLookBad > 0) throw new InvalidOperationException("LOOK-CHECK: " + liveLookBad + " BAD line(s) above.");
+            if (liveEffectBad > 0) throw new InvalidOperationException("EFFECT-BUDGET: " + liveEffectBad + " BAD line(s) above.");
+            return;
+        }
+        if (panelOnly)
+        {
+            // The modifier panel's checks and the icon checks (the game art decodes); no island scene.
+            var iconProblems = IconChecks(outDir);
+            var panelProblems = PanelChecks.Run(outDir, locales);
+            if (iconProblems + panelProblems > 0) throw new InvalidOperationException("PANEL-CHECK / ICON-CHECK: " + (iconProblems + panelProblems) + " BAD line(s) above.");
+            return;
+        }
+        if (soonOnly)
+        {
+            foreach (var (name, build) in SoonKnownScenes()) Render(outDir, name, build, locales);
+            var soonProblems = SoonChecks(locales);
+            if (soonProblems > 0) throw new InvalidOperationException("SOON-CHECK: " + soonProblems + " BAD line(s) above.");
+            foreach (var (name, build) in PrisonScenes())
+            {
+                Render(outDir, name, build, locales);
+                Render(outDir, name + "-d6", s => { s.Live.SetDesign(DesignId.Design6); build(s); }, locales);
+                Render(outDir, name + "-d7", s => { s.Live.SetDesign(DesignId.Design7); build(s); }, locales);
+            }
+            return;
+        }
+        if (layoutOnly)
+        {
+            var layoutProblems = LayoutAll(outDir, locales);
+            if (layoutProblems > 0) throw new InvalidOperationException("LAYOUT-CHECK: " + layoutProblems + " BAD line(s) above.");
+            return;
+        }
+        if (keysOnly)
+        {
+            var keysProblems = KeysChecks.Run(outDir, locales);
+            if (keysProblems > 0) throw new InvalidOperationException("KEYS-CHECK / BACKGROUND-CHECK / STARTUP-CHECK / ISLAND-SETTING: " + keysProblems + " BAD line(s) above.");
+            return;
+        }
+        if (profileOnly)
+        {
+            var profileProblems = ProfileChecks.Run(outDir, locales);
+            if (profileProblems > 0) throw new InvalidOperationException("PROFILE-FIT: " + profileProblems + " BAD line(s) above.");
+            return;
+        }
+        if (fontsOnly)
+        {
+            var fontProblems = FontChecks.Run(outDir, locales, Path.Combine(RepoRoot(), "notes"));
+            if (fontProblems > 0) throw new InvalidOperationException("FONT-WIDTH / FONT-FIT: " + fontProblems + " BAD line(s) above.");
+            return;
+        }
+        if (pagesOnly)
+        {
+            var scenes = Scenes().ToDictionary(scene => scene.Name, scene => scene.Build, StringComparer.Ordinal);
+            var pagesProblems = ModernPageChecks.Run(outDir, locales, Path.Combine(RepoRoot(), "notes"), scenes, true);
+            if (pagesProblems > 0) throw new InvalidOperationException("PAGES-CHECK / EFFECT-BUDGET: " + pagesProblems + " BAD line(s) above.");
+            return;
+        }
+        if (notesOnly)
+        {
+            var notesProblems = NotesChecks.Run(outDir, locales, Path.Combine(RepoRoot(), "notes"));
+            if (notesProblems > 0) throw new InvalidOperationException("NOTES-CHECK: " + notesProblems + " BAD line(s) above.");
             return;
         }
         if (islandOnly)
@@ -107,31 +297,55 @@ var thread = new Thread(() =>
         }
         if (seedlessOnly)
         {
-            foreach (var (name, language, build) in SeedlessRenders()) Render(outDir, name, build, locales, language);
-            SeedlessChecks(locales);
-            RefChecks(locales);
-            SwitchGates(outDir, locales, RefGates());
-            var layoutBad = SeedlessLayoutChecks(locales);
-            var candidateProblems = CandidateChecks(locales);
+            foreach (var (name, language, build) in Part.Of(SeedlessRenders())) Render(outDir, name, build, locales, language);
+            Part.Check(() => SeedlessChecks(locales));
+            Part.Check(() => RefChecks(locales));
+            var truthEntryBad = Part.Check(() => TruthEntryChecks.Run(outDir, locales));
+            SwitchGates(outDir, locales, Part.Of(RefGates()));
+            var layoutBad = Part.Check(() => SeedlessLayoutChecks(locales));
+            var candidateProblems = Part.Check(() => CandidateChecks(locales));
+            if (truthEntryBad > 0) throw new InvalidOperationException("TRUTH-ENTRY / TRUTH-FIT: " + truthEntryBad + " BAD line(s) above.");
             if (layoutBad > 0) throw new InvalidOperationException("SEEDLESS-LAYOUT: " + layoutBad + " BAD line(s) above.");
             if (candidateProblems > 0) throw new InvalidOperationException("CANDIDATE-CHECK: " + candidateProblems + " BAD line(s) above.");
             return;
         }
         if (candidatesOnly)
         {
-            foreach (var (name, language, build) in CandidateRenders()) Render(outDir, name, build, locales, language);
-            SwitchGates(outDir, locales, CandidateGates());
-            var bad = CandidateChecks(locales);
+            foreach (var (name, language, build) in Part.Of(CandidateRenders())) Render(outDir, name, build, locales, language);
+            SwitchGates(outDir, locales, Part.Of(CandidateGates()));
+            var bad = Part.Check(() => CandidateChecks(locales));
             if (bad > 0) throw new InvalidOperationException("CANDIDATE-CHECK: " + bad + " BAD line(s) above.");
+            return;
+        }
+        if (restOnly)
+        {
+            // What only the full run has: with every other mode's run it adds up to the full run.
+            foreach (var logoSize in AppLogo.IconSizes) File.WriteAllBytes(Path.Combine(outDir, $"logo-{logoSize}.png"), AppLogo.Png(logoSize));
+            foreach (var (name, language, build) in LanguageScenes()) Render(outDir, name, build, locales, language);
+            TruthChecks(locales);
+            DraftChecks(locales);
+            BroadcastChecks(locales);
+            SourceChecks(locales);
+            DataKeysChecks(locales);
+            var restNoLocales = Path.Combine(outDir, "nolocale");
+            Directory.CreateDirectory(restNoLocales);
+            foreach (var (name, build) in NoLocaleScenes()) Render(outDir, name, build, restNoLocales);
+            Art.LocalesFolder = locales;
+            UiLanguage.Use(Locales.Turkish);
+            CursorChecks(outDir);
+            NewArtSheet(outDir);
             return;
         }
         foreach (var logoSize in AppLogo.IconSizes) File.WriteAllBytes(Path.Combine(outDir, $"logo-{logoSize}.png"), AppLogo.Png(logoSize));
         foreach (var (name, build) in Scenes()) Render(outDir, name, build, locales);
         foreach (var (name, language, build) in LanguageScenes()) Render(outDir, name, build, locales, language);
         SwitchGates(outDir, locales, Gates());
-        FrameChecks(outDir, locales);
-        RestoreGates(outDir, locales);
+        var frameGateBad = FrameChecks(outDir, locales) + RestoreGates(outDir, locales);
+        SwitchGates(outDir, locales, ThemeGates(), AppTheme.Modern);
         TruthChecks(locales);
+        // Counted like the gates below: a BAD fails the run at its end, after every later line is printed (review Minor 7).
+        var fullTruthEntryBad = TruthEntryChecks.Run(outDir, locales);
+        var fullStatsFollowBad = StatsFollowChecks.Run(outDir, locales);
         SeedlessChecks(locales);
         RefChecks(locales);
         DraftChecks(locales);
@@ -140,10 +354,13 @@ var thread = new Thread(() =>
         SourceChecks(locales);
         BarChecks(locales);
         DataKeysChecks(locales);
-        EdgeChecks(locales);
+        var edgeBad = EdgeChecks(locales);
         var codeBad = CodeChecks(locales);
         var seedlessBad = SeedlessLayoutChecks(locales);
         var candidateBad = CandidateChecks(locales);
+        var modernBad = ModernChecks(outDir, locales);
+        var lookBad = LookChecks(locales);
+        var effectBad = EffectChecks(locales);
         var noLocales = Path.Combine(outDir, "nolocale");
         Directory.CreateDirectory(noLocales);
         if (Directory.EnumerateFileSystemEntries(noLocales).Any())
@@ -161,10 +378,77 @@ var thread = new Thread(() =>
         var islandBad = IslandAll(outDir, locales);
         Art.LocalesFolder = locales;
         UiLanguage.Use(Locales.Turkish);
+        // The modifier panel: its cells, anchors and fallbacks on three screens.
+        var panelBad = PanelChecks.Run(outDir, locales);
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // Ayarlar > Düzen: the tab in ten languages, its language switch gate and LAYOUT-CHECK.
+        var layoutPageBad = LayoutAll(outDir, locales);
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // Ayarlar > Kısayollar: the tab in ten languages, the capture's checks and its language switch gate.
+        var keysPageBad = KeysChecks.Run(outDir, locales);
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // The two theme dictionaries' keys; the shell's rail in each theme and its extra item: order, names in ten languages, keys, the
+        // lock, the symbols; the extra item hidden by default, shown, cleared, locked, in Turkish and Arabic.
+        var shellBad = ShellChecks.Run(outDir, locales);
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // The UI font: each face's width against Inter, the pages in the four other faces in ten languages, the overlays left alone and
+        // the font switch gates.
+        var fontBad = FontChecks.Run(outDir, locales, Path.Combine(RepoRoot(), "notes"));
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // The UI scale: the normal window at six scales on six screens, the maximized chrome at 50 and 150 %, the shortcut keys and the
+        // Genel row in ten languages.
+        var scaleBad = ScaleChecks.Run(outDir, locales);
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // The pages in a maximized page area larger than 1120 x 684 (their top, the live page's free edges), Outlast's page art in the
+        // normal window with and without a bar and the owner's pictures of the maximized window on his screen.
+        var pageBad = PageChecks.Run(outDir, locales, Path.Combine(RepoRoot(), "notes"));
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // The theme switch: the two theme gates (a shell rebuilt in the other theme against one built in it) and THEME-SWITCH (the old
+        // shell collected, what moves to the new one, quick entry, the lazy design miniatures, the theme cards in ten languages).
+        var themeBad = ThemeChecks.Run(outDir, locales);
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // The Modern shell's ambient light: the glow, the photo, the shade, the switch on Tasarım, the crossfade, the theme switch's hand-over.
+        var ambientBad = AmbientChecks.Run(outDir, locales);
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // The Modern pages: their pictures (<outDir>/modern), PAGES-CHECK, EFFECT-BUDGET and their switch gates.
+        var pageScenes = Scenes().ToDictionary(scene => scene.Name, scene => scene.Build, StringComparer.Ordinal);
+        var modernPagesBad = ModernPageChecks.Run(outDir, locales, Path.Combine(RepoRoot(), "notes"), pageScenes, false);
+        Art.LocalesFolder = locales;
+        UiLanguage.Use(Locales.Turkish);
+        // The soon checks run last: run before the island, their many shells (in any of their three families) left every island body a
+        // device pixel off centre at 150 % (WPF state the island checks are sensitive to; one shell alone does not), though the island
+        // passes on its own and these pass on their own.
+        var soonBad = SoonChecks(locales);
+        if (fullTruthEntryBad > 0) throw new InvalidOperationException("TRUTH-ENTRY / TRUTH-FIT: " + fullTruthEntryBad + " BAD line(s) above.");
+        if (fullStatsFollowBad > 0) throw new InvalidOperationException("STATS-FOLLOW: " + fullStatsFollowBad + " BAD line(s) above.");
+        if (frameGateBad + edgeBad > 0) throw new InvalidOperationException("FRAME-GATE / RESTORE-GATE / EDGE-CHECK: " + (frameGateBad + edgeBad) + " BAD or DIFF line(s) above.");
         if (codeBad > 0) throw new InvalidOperationException("CODE-CHECK: " + codeBad + " BAD line(s) above.");
         if (seedlessBad > 0) throw new InvalidOperationException("SEEDLESS-LAYOUT: " + seedlessBad + " BAD line(s) above.");
         if (candidateBad > 0) throw new InvalidOperationException("CANDIDATE-CHECK: " + candidateBad + " BAD line(s) above.");
+        if (modernBad > 0) throw new InvalidOperationException("MODERN-CHECK: " + modernBad + " BAD line(s) above.");
+        if (lookBad > 0) throw new InvalidOperationException("LOOK-CHECK: " + lookBad + " BAD line(s) above.");
+        if (effectBad > 0) throw new InvalidOperationException("EFFECT-BUDGET: " + effectBad + " BAD line(s) above.");
+        if (soonBad > 0) throw new InvalidOperationException("SOON-CHECK: " + soonBad + " BAD line(s) above.");
         if (islandBad > 0) throw new InvalidOperationException("ISLAND-CHECK: " + islandBad + " BAD line(s) above.");
+        if (panelBad > 0) throw new InvalidOperationException("PANEL-CHECK: " + panelBad + " BAD line(s) above.");
+        if (layoutPageBad > 0) throw new InvalidOperationException("LAYOUT-CHECK: " + layoutPageBad + " BAD line(s) above.");
+        if (keysPageBad > 0) throw new InvalidOperationException("KEYS-CHECK / BACKGROUND-CHECK / STARTUP-CHECK / ISLAND-SETTING: " + keysPageBad + " BAD line(s) above.");
+        if (shellBad > 0) throw new InvalidOperationException("THEME-KEYS / EXTRA-TAB / RAIL-CHECK / SHELL-SETUP: " + shellBad + " BAD line(s) above.");
+        if (fontBad > 0) throw new InvalidOperationException("FONT-WIDTH / FONT-FIT: " + fontBad + " BAD line(s) above.");
+        if (scaleBad > 0) throw new InvalidOperationException("SCALE-GATE: " + scaleBad + " BAD line(s) above.");
+        if (pageBad > 0) throw new InvalidOperationException("PAGE-GATE: " + pageBad + " BAD line(s) above.");
+        if (themeBad > 0) throw new InvalidOperationException("THEME-SWITCH: " + themeBad + " BAD line(s) above.");
+        if (ambientBad > 0) throw new InvalidOperationException("AMBIENT-CHECK: " + ambientBad + " BAD line(s) above.");
+        if (modernPagesBad > 0) throw new InvalidOperationException("PAGES-CHECK / EFFECT-BUDGET: " + modernPagesBad + " BAD line(s) above.");
     }
     catch (Exception e)
     {
@@ -175,18 +459,47 @@ var thread = new Thread(() =>
 thread.SetApartmentState(ApartmentState.STA);
 thread.Start();
 thread.Join();
+// A SWITCH-GATE DIFF fails the run in every mode that prints one, after all of its lines are out.
+if (exit == 0 && GateDiffs.Count > 0)
+{
+    Console.Error.WriteLine("SWITCH-GATE: " + GateDiffs.Count + " DIFF line(s) above.");
+    exit = 1;
+}
 return exit;
 
-// One scene: the language first (the views read their strings when they are built), then a fresh shell.
-static void Render(string outDir, string name, Action<ShellView> build, string localesFolder, string language = Locales.Turkish)
+// One scene: the language first (the views read their strings when they are built), then a fresh shell in the theme (by default the
+// one the scene's name gives, PageScenes.ThemeOf).
+static void Render(string outDir, string name, Action<ShellView> build, string localesFolder, string language = Locales.Turkish,
+    AppTheme? theme = null)
 {
     Art.LocalesFolder = localesFolder;
     UiLanguage.Use(language);
-    var shell = new ShellView();
-    Art.Apply(shell.Resources);
+    var shell = Shells.New(theme ?? ThemeOf(name));
     build(shell);
     Save(shell, Path.Combine(outDir, name + ".png"));
     Console.WriteLine(name + ".png");
+    Shells.LetGo();
+}
+
+// Ayarlar > Düzen: the tab in all ten languages (settings-layout-<lang>.png: the four tab labels, the screen and the switch card and
+// Varsayılana dön on one row), its language switch gate and LAYOUT-CHECK (LayoutChecks). Returns the number of BAD lines.
+static int LayoutAll(string outDir, string localesFolder)
+{
+    foreach (var language in Locales.All)
+        Render(outDir, "settings-layout-" + language[..2], s => LayoutChecks.Scene(s), localesFolder, language);
+    SwitchGates(outDir, localesFolder, LayoutGates());
+    return LayoutChecks.Run(outDir, localesFolder);
+}
+
+// The Düzen tab with both blocks moved, the panel off and a save error on the row, switched to Arabic: the miniatures, the row and the
+// error re-text in place.
+static IEnumerable<(string Name, Action<ShellView> Switched, string Language, Action<ShellView> Direct)> LayoutGates()
+{
+    yield return ("switch-layout-ar", s =>
+    {
+        LayoutChecks.GateScene(s);
+        Switch(s, "ar-SA");
+    }, "ar-SA", LayoutChecks.GateScene);
 }
 
 // The folder holding TrialsOverlay.sln, walking up from the harness's own folder.
@@ -205,7 +518,28 @@ static IEnumerable<(string Name, Action<ShellView> Build)> NoLocaleScenes()
     yield return ("nolocale-trial-known-murder", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[2]));
 }
 
-static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
+// Every scene of the full run: the live scenes in designs 5, 6 and 7, the other pages, then the live scenes on a Modern shell (-m).
+static IEnumerable<(string Name, Action<ShellView> Build)> Scenes() => WithModern(DesignScenes());
+
+// <scenes>, then (name + "-m", the build of name) for every name whose design 7 twin (name + "-d7") is among them, and for
+// last-trial-scene-change, which has no -d7 twin (Ruling: generated, so no live scene is missed): on a Modern shell (PageScenes.ThemeOf)
+// the design 5 build draws ModernLayout. NoModern leaves out a build that asserts a fact only a design's own layout has.
+static IEnumerable<(string Name, Action<ShellView> Build)> WithModern(IEnumerable<(string Name, Action<ShellView> Build)> scenes)
+{
+    var all = scenes.ToList();
+    foreach (var scene in all) yield return scene;
+    var names = all.Select(scene => scene.Name).ToHashSet(StringComparer.Ordinal);
+    var noModern = NoModern();
+    foreach (var (name, build) in all)
+        if ((names.Contains(name + "-d7") || name == "last-trial-scene-change") && !noModern.Contains(name)) yield return (name + "-m", build);
+}
+
+// The scenes with a design 7 twin whose design 5 build asserts a design-5-only fact (it throws on a Modern shell), so they have no -m scene.
+// None today: every such build ran on a Modern shell in the first --live run (2026-12-24); a build that starts to throw there goes here,
+// with its reason.
+static HashSet<string> NoModern() => new(StringComparer.Ordinal);
+
+static IEnumerable<(string Name, Action<ShellView> Build)> DesignScenes()
 {
     // Every live scene in design 5 (the stage 1 names) and again in designs 6 and 7 (-d6, -d7).
     foreach (var (name, build) in LiveScenes())
@@ -327,37 +661,11 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
         s.Live.SetDesign(DesignId.Design7);
         BeguileKey(s, "trial-entry-beguile-pressed-d7", MotionState.Pressed);
     });
-    yield return ("buttons", ButtonsSheet);
+    yield return ("buttons", s => ButtonsSheet(s, AppTheme.Outlast));
+    yield return ("buttons-modern", s => ButtonsSheet(s, AppTheme.Modern));
     // The Decoder's shared parts (task 4): the keypads and the stations on the live page's background, then on paper.
     yield return ("decoder-parts", s => DecoderParts(s, CodeLook.Dark));
     yield return ("decoder-parts-paper", s => DecoderParts(s, CodeLook.Paper));
-    yield return ("credits", s => s.ShowTab(ShellTab.Credits));
-    // The longest footers wrap to three lines; Render puts Turkish back before the next scene.
-    yield return ("credits-de", s =>
-    {
-        UiLanguage.Use("de-DE");
-        s.ApplyLanguage();
-        s.ShowTab(ShellTab.Credits);
-    });
-    // Release 1.3.0, Emeği geçenler with contributors (spec E): 3, 30 and 100 people at the top, at the Katkı verenler
-    // block (-list) and at the end, at 1120 and on a maximized 1920 x 1032 work area (-wide: 1318.6 design width; -ultra:
-    // 3440 x 1392, 1735.2). "credits" above is the offline page (no contributors, no owner). With 1 or 2 people the
-    // podium holds only those (2-1 centred, or #1 alone) and there is no ranked list.
-    yield return ("credits-1-list", s => CreditsScene(s, 1, "list"));
-    yield return ("credits-2-list", s => CreditsScene(s, 2, "list"));
-    yield return ("credits-3", s => CreditsScene(s, 3));
-    yield return ("credits-3-list", s => CreditsScene(s, 3, "list"));
-    yield return ("credits-30", s => CreditsScene(s, 30));
-    yield return ("credits-30-list", s => CreditsScene(s, 30, "list"));
-    yield return ("credits-30-end", s => CreditsScene(s, 30, "end"));
-    yield return ("credits-100-list", s => CreditsScene(s, 100, "list"));
-    yield return ("credits-100-end", s => CreditsScene(s, 100, "end"));
-    yield return ("credits-0-wide", s => CreditsScene(s, 0, wide: true));
-    yield return ("credits-3-wide-list", s => CreditsScene(s, 3, "list", true));
-    yield return ("credits-30-wide", s => CreditsScene(s, 30, wide: true));
-    yield return ("credits-30-wide-list", s => CreditsScene(s, 30, "list", true));
-    yield return ("credits-100-wide-end", s => CreditsScene(s, 100, "end", true));
-    yield return ("credits-100-ultra-list", s => Maximized(s, () => CreditsScene(s, 100, "list"), UltraAreaWidth, UltraAreaHeight));
     // The title bar normal (the middle caption button a square) and maximized (two squares) with the pages on the wide
     // shell: each keeps its content centred at 1120, the page art keeps its 1120 size (its edges fade); maximized the
     // title bar is drawn smaller in the shell (its design size on screen) and the page row keeps its 684 height.
@@ -394,10 +702,6 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
     yield return ("stats-contributors-3", s => StatsContributors(s, 3));
     yield return ("stats-contributors-0", s => StatsContributors(s, 0));
     yield return ("stats-contributors-signout", s => StatsContributors(s, 30).SetCommunity(CommunityCodes.Empty));
-    // Emeği geçenler fed through the store (the codes sync's contributors and owner): must match credits-30; a sign-out
-    // hides the block again: must match credits.
-    yield return ("credits-store", s => CreditsStore(s, signOut: false));
-    yield return ("credits-store-signout", s => CreditsStore(s, signOut: true));
     yield return ("settings-list", s => SettingsScene(s, Sample(), null, false, page: SettingsPage.Data));
     yield return ("settings-empty", s => SettingsScene(s, AnswerTable.Empty, null, false, page: SettingsPage.Data));
     yield return ("settings-broken", s => SettingsScene(s, AnswerTable.Empty, "answers.broken-20261206-143205.json", false, page: SettingsPage.Data));
@@ -412,19 +716,18 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
         Click(s, Locales.NativeName(Locales.English));
     });
     // Online access: the locked window in every state, the update bar over the live page, and Genel with an account row.
-    foreach (var (name, state) in new[] { ("access-login", AccessState.Login), ("access-waiting", AccessState.Waiting), ("access-norole", AccessState.NoRole),
+    foreach (var (name, state) in new[] { ("access-login", AccessState.Login), ("access-waiting", AccessState.Waiting),
         ("access-offline", AccessState.Offline), ("access-expired", AccessState.Expired), ("access-noserver", AccessState.NoServer) })
         yield return (name, s => { s.Access.Visibility = Visibility.Visible; s.Access.Show(state); });
-    // Release 1.3.0: the longer no-role and consent texts wrap inside the card (English, the longest languages, Arabic).
+    // Release 1.3.0: the longer consent text wraps inside the card (English, the longest languages, Arabic).
     foreach (var (suffix, language) in new[] { ("en", Locales.English), ("de", "de-DE"), ("ru", "ru-RU"), ("ar", "ar-SA") })
-        foreach (var (name, state) in new[] { ("access-login", AccessState.Login), ("access-norole", AccessState.NoRole) })
-            yield return (name + "-" + suffix, s =>
-            {
-                UiLanguage.Use(language);
-                s.ApplyLanguage();
-                s.Access.Visibility = Visibility.Visible;
-                s.Access.Show(state);
-            });
+        yield return ("access-login-" + suffix, s =>
+        {
+            UiLanguage.Use(language);
+            s.ApplyLanguage();
+            s.Access.Visibility = Visibility.Visible;
+            s.Access.Show(AccessState.Login);
+        });
     yield return ("update-bar", s =>
     {
         s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive));
@@ -498,7 +801,7 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
     {
         s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive));
         s.ShowTab(ShellTab.Settings);
-        s.Lock(AccessState.NoRole);
+        s.Lock(AccessState.Offline);
         s.Unlock();
     });
     // Veriler with community codes arriving after the page was bound: the count line at the end of the result row.
@@ -519,19 +822,14 @@ static IEnumerable<(string Name, Action<ShellView> Build)> Scenes()
 }
 
 // Scenes drawn in another language from the start (the app started with that language saved): the live screen in all
-// three designs, the Genel and Veriler pages and Emeği geçenler in English, Chinese and Arabic; and the trial view and
+// three designs, the Genel and Veriler pages in English, Chinese and Arabic; and the trial view and
 // the lobby strip in the languages whose labels were shortened to fit (German, Spanish, Russian).
 static IEnumerable<(string Name, string Language, Action<ShellView> Build)> LanguageScenes()
 {
     var scenes = Scenes().ToDictionary(scene => scene.Name, scene => scene.Build, StringComparer.Ordinal);
-    // Release 1.3.0: Emeği geçenler with contributors and the maximized shell, in English and Arabic.
-    string[] credits =
-    {
-        "credits-3", "credits-30", "credits-30-list", "credits-30-end", "credits-0-wide", "credits-30-wide",
-        "credits-30-wide-list", "shell-maximized",
-    };
+    // Release 1.3.0: the maximized shell, in English and Arabic.
     foreach (var (suffix, language) in new[] { ("en", Locales.English), ("ar", "ar-SA") })
-        foreach (var name in credits) yield return (name + "-" + suffix, language, scenes[name]);
+        yield return ("shell-maximized-" + suffix, language, scenes["shell-maximized"]);
     // Release 1.3.0 (review I1): the consent bar in Arabic and in the long languages, alone and under the update bar.
     foreach (var (suffix, language) in new[] { ("ar", "ar-SA"), ("de", "de-DE"), ("fr", "fr-FR"), ("ru", "ru-RU"), ("en", Locales.English) })
     {
@@ -542,8 +840,8 @@ static IEnumerable<(string Name, string Language, Action<ShellView> Build)> Lang
         yield return (name + "-de", "de-DE", scenes[name]);
     // Under the German consent bar (two lines) the scaled layout's page still spans the live page edge to edge, no strips
     // at its sides (2026-12-08): every live state in every design, normal (bar-) and maximized (bar-wide-).
-    foreach (var state in new[] { "lobby-last-known", "trial-known-murder", "trial-known-broadcast", "trial-entry-freetext", "trial-nocode" })
-        foreach (var suffix in new[] { "", "-d6", "-d7" })
+    foreach (var state in new[] { "lobby-last-known", "trial-known-murder", "trial-known-broadcast", "trial-entry-murder", "trial-nocode" })
+        foreach (var suffix in new[] { "", "-d6", "-d7", "-m" })
         {
             var build = scenes[state + suffix];
             yield return ("bar-" + state + suffix + "-de", "de-DE", s =>
@@ -562,7 +860,7 @@ static IEnumerable<(string Name, string Language, Action<ShellView> Build)> Lang
     string[] sources =
     {
         "source-murder-by-up", "source-murder-by-up-d6", "source-murder-by-up-d7", "source-broadcast-archive-down",
-        "source-broadcast-archive-down-d6", "source-broadcast-archive-down-d7", "source-freetext-by-none", "source-freetext-by-none-d7",
+        "source-broadcast-archive-down-d6", "source-broadcast-archive-down-d7", "source-raw-by-none", "source-raw-by-none-d7",
         "source-murder-own", "last-source-broadcast-by-up", "stats-contributors-10",
         // Review R1, R4: a 64-character adder's name ends in an ellipsis inside every design; right to left in design 6.
         "source-murder-long-name", "source-murder-long-name-d6", "source-murder-long-name-d7", "source-broadcast-long-name-d6",
@@ -580,7 +878,7 @@ static IEnumerable<(string Name, string Language, Action<ShellView> Build)> Lang
     {
         "scene-lobby", "lobby-last-known", "trial-known-murder", "trial-known-murder-d6", "trial-known-murder-d7",
         "trial-entry-error", "trial-known-broadcast", "trial-known-broadcast-d6", "trial-known-broadcast-d7",
-        "last-trial-broadcast", "settings-general", "settings-list", "credits",
+        "last-trial-broadcast", "settings-general", "settings-list",
         "trial-nocode", "lobby-last-nocode", "lobby-last-nocode-d7", "settings-list-community", "access-locked",
     };
     // The long languages: the murder rows and, for the floor labels (PLANTAS SUPERIORES), the Win the Truth entry.
@@ -620,25 +918,34 @@ static AnswerTable SeedlessDataTable()
         .Put(new AnswerEntry("RES_MT01", "", "625", null, at));
 }
 
-// The maximized window on work areas of six shapes, laid out as MainWindow does it (UseFrame: ShellFrame.Maximized's
-// design size and chrome factor), the shell in a Viewbox top-aligned in the area, with the caption area tinted red over
-// it. Each area three times: the lobby (design 5), the lobby under the update bar (-bar) and design 7's live trial (-d7).
+// The maximized window at Otomatik (the default choice) on work areas of six shapes, laid out as MainWindow does it (UseFrame:
+// ShellFrame.Maximized's design size and chrome factor), the shell in a Viewbox top-aligned in the area, with the caption area
+// tinted red over it. Each area four times: the lobby (design 5), the lobby under the update bar (-bar), design 7's live trial
+// (-d7) and the lobby on a Modern shell (-modern: every geometry check, the shell's page art collapsed, so no art offset or art box).
 // The areas and checks are in DIP; each PNG is drawn at its area's DPI (1440p at 150 %, the owner's screen: 2560 x 1368
-// device px at 144 DPI, where WPF's layout rounding lands on device pixels; the others at 96).
-// FRAME-GATE ok: the shell starts at the top and is as wide as the area; the title bar's bottom edge is the caption
-// area's bottom edge (40 c, c = min(1, page scale): 40 DIP once the page scales up; I1: a 5:4 or portrait area must not
-// push the title bar below it); a tab is 40 c tall and the close button 46 c x 40 c at the area's right edge; the page row
-// starts at 36 c and ends at the frame's page bottom; the side the table expects decides the page scale (the height: the
-// page ends at the area's bottom; the width: 1120 design wide with spare height below the page); the page art starts
-// 36 design px above the page row, as at 1120. The lobby: design 5's own copy of the page art (StagePage) lines up with
-// the shell's art at the 1120 edges (the bands inside them drawn with that copy hidden must match, seam = the mean
-// channel difference). The bar: the update bar 38 c tall, 4 c under the title row, full width. Design 7: the layout (its
-// desk) covers exactly the centred 1120 x 684 page rect. Above 96 DPI the chrome's 1 DIP lines are rounded to whole
+// device px at 144 DPI, where WPF's layout rounding lands on device pixels; the others at 96). The fixed percents are SCALE-GATE's.
+// FRAME-GATE ok: the shell fills the area (the live feedback of 2026-12-24: on every area, also 5:4 and portrait); the rail
+// runs down its left side from the top to the area's bottom, 64 c wide (c, the chrome's scale, written out: Otomatik's step
+// where the page fitted right of the rail and under the title row reaches it, else the whole shell's fit) and as tall as the
+// shell, every shown rail item at least 40 c x 40 c and inside it; the title bar runs from the rail's right edge to the area's
+// right edge and its bottom edge is the caption area's bottom edge (40 c); the close button is 46 c x 40 c at the area's right
+// edge; the page row runs from the rail's right edge (the frame's PageLeft) to the area's right edge, from 36 c to the area's
+// bottom; the side the table expects decides the page scale (the height: the page row 684 design px high; the width: the page
+// area 1120 design wide, the design less the rail's, and taller than 684); the page art starts 36 design px above the page
+// row, as at 1184 x 720, and its box is the rule's (ruling L21, written out here: up to the width the art has at 720 high that
+// box, 720 high, else the page area's width at the art's aspect; centred on the page area; the backdrop, its shade, as tall as
+// the box). The lobby and design 7's trial: the page area is larger than the layout, so the layout's own page gives way (hidden)
+// and the full page lies behind it over the whole live page (design 7's desk; none for design 5 under Outlast, whose shell's art
+// shows). The Modern lobby draws ModernLayout, which has no page of its own (the ambient light is its page): nothing lies behind
+// it (re-based from the page art the Modern lobby drew before ModernLayout). The bar: the update bar 38 c tall, 4 c under the
+// title row, as wide as the page area. Design 7 and the lobby: the layout covers exactly the 1120 x 684 page rect centred in the
+// page area and at its top. Above 96 DPI the chrome's 1 DIP lines are rounded to whole
 // device pixels as in the normal window: the title bar's bottom line spans whole pixels, and the update bar's bottom
 // border fills both of its rows (blur = its upper row against its lower one, relative to the bar above: 0 sharp, about
-// 0.5 for a line 1.5 px tall at a half pixel).
-static void FrameChecks(string outDir, string localesFolder)
+// 0.5 for a line 1.5 px tall at a half pixel). Returns the number of BAD lines.
+static int FrameChecks(string outDir, string localesFolder)
 {
+    var badLines = 0;
     Art.LocalesFolder = localesFolder;
     UiLanguage.Use(Locales.Turkish);
     var areas = new (string Name, double Width, double Height, double Dpi, bool HeightDecides)[]
@@ -651,11 +958,11 @@ static void FrameChecks(string outDir, string localesFolder)
         ("frame-maximized-portrait", 1080, 1872, 96, false),
     };
     foreach (var (area, width, height, dpi, heightDecides) in areas)
-        foreach (var variant in new[] { "", "-bar", "-d7" })
+        foreach (var variant in new[] { "", "-bar", "-d7", "-modern" })
         {
             var name = area + variant;
-            var shell = new ShellView();
-            Art.Apply(shell.Resources);
+            var modern = variant == "-modern";
+            var shell = Shells.New(modern ? AppTheme.Modern : AppTheme.Outlast);
             var frame = UseFrame(shell, width, height);
             if (variant == "-d7")
             {
@@ -664,7 +971,8 @@ static void FrameChecks(string outDir, string localesFolder)
             }
             else shell.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive));
             if (variant == "-bar") shell.Update.Show("1.4.0");
-            var root = new Grid { Width = width, Height = height, Background = new SolidColorBrush(Color.FromRgb(0x0D, 0x0E, 0x12)) };
+            // The window's background is the theme's (MainWindow: Bg).
+            var root = new Grid { Width = width, Height = height, Background = (Brush)shell.FindResource("Bg") };
             root.Children.Add(new Viewbox { Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, Child = shell });
             var tint = new System.Windows.Shapes.Rectangle
             {
@@ -675,28 +983,53 @@ static void FrameChecks(string outDir, string localesFolder)
             FrameLayOut(root, width, height);
 
             var c = frame.ChromeScale;
+            var step = UiScales.AutoStep(height);
+            var fitted = Math.Min((width - ShellFrame.RailWidth * step) / ShellFrame.PageWidth, (height - ShellFrame.TitleHeight * step) / ShellFrame.PageHeight);
+            var expectedC = fitted >= step ? step : Math.Min(width / ShellFrame.DesignWidth, height / ShellFrame.DesignHeight);
+            var railWidth = ShellFrame.RailWidth * c;
             var shellBox = BoxIn(shell, root);
+            var rail = BoxIn((FrameworkElement)shell.FindName("Rail"), root);
             var title = BoxIn((FrameworkElement)shell.FindName("TitleBar"), root);
-            var tab = BoxIn((FrameworkElement)shell.FindName("TabLive"), root);
             var close = BoxIn((FrameworkElement)shell.FindName("CloseButton"), root);
             var pageRow = (FrameworkElement)shell.Update.Parent;
             var page = BoxIn(pageRow, root);
-            var artOffset = pageRow.TransformToAncestor(shell).Transform(new Point(0, 0)).Y
-                - ((FrameworkElement)shell.FindName("Backdrop")).TransformToAncestor(shell).Transform(new Point(0, 0)).Y;
+            var backdrop = (FrameworkElement)shell.FindName("Backdrop");
+            var artOffset = pageRow.TransformToAncestor(shell).Transform(new Point(0, 0)).Y - backdrop.TransformToAncestor(shell).Transform(new Point(0, 0)).Y;
             var bad = new List<string>();
             void Expect(bool ok, string what) { if (!ok) bad.Add(what); }
             static bool Near(double a, double b, double tolerance = 0.5) => Math.Abs(a - b) < tolerance;
             Expect(Near(shellBox.Top, 0) && Near(shellBox.Left, 0) && Near(shellBox.Width, width), "shell");
-            Expect(shellBox.Height <= height + 0.5, "taller than the area");
-            Expect(Near(frame.CaptionHeight, ShellFrame.CaptionHeight * c, 1e-6) && c <= 1 + 1e-9, "caption");
-            Expect(Near(title.Top, 0) && Near(title.Bottom, frame.CaptionHeight) && Near(title.Width, width), "title bar");
-            Expect(Near(tab.Height, ShellFrame.CaptionHeight * c), "tab height");
+            Expect(Near(shellBox.Height, height), "shell height");
+            Expect(Near(frame.CaptionHeight, ShellFrame.CaptionHeight * c, 1e-6) && Near(c, expectedC, 1e-9), "caption");
+            Expect(Near(rail.Left, 0) && Near(rail.Top, 0) && Near(rail.Width, railWidth) && Near(rail.Height, shellBox.Height) && Near(rail.Bottom, height), "rail");
+            // Every shown item keeps the 40 x 40 hit target at its chrome scale and lies inside the rail.
+            foreach (var item in new[] { "TabLive", "TabStats", "TabNotes", "TabExtra", "TabSettings" }.Select(n => (FrameworkElement)shell.FindName(n)))
+            {
+                if (item.Visibility != Visibility.Visible) continue;
+                var box = BoxIn(item, root);
+                Expect(box.Width >= 40 * c - 0.5 && box.Height >= 40 * c - 0.5 && box.Left >= rail.Left - 0.5 && box.Right <= rail.Right + 0.5
+                    && box.Top >= rail.Top - 0.5 && box.Bottom <= rail.Bottom + 0.5, "rail item " + item.Name);
+            }
+            Expect(Near(title.Top, 0) && Near(title.Bottom, frame.CaptionHeight) && Near(title.Left, railWidth) && Near(title.Right, width), "title bar");
             Expect(Near(close.Width, 46 * c) && Near(close.Height, ShellFrame.CaptionHeight * c) && Near(close.Right, width), "close button");
-            Expect(Near(page.Top, frame.PageTop) && Near(page.Top, ShellFrame.TitleHeight * c) && Near(page.Bottom, frame.PageBottom), "page row");
-            Expect(Near(frame.ShellHeight, height, 1e-6) == heightDecides, "limiting side");
-            if (heightDecides) Expect(Near(page.Bottom, height), "page bottom");
-            else Expect(Near(frame.DesignWidth, ShellFrame.DesignWidth, 1e-6) && page.Bottom < height - 0.5, "spare height below the page");
-            Expect(Near(artOffset, ShellFrame.TitleHeight, 0.01), "art offset");
+            Expect(Near(page.Left, frame.PageLeft) && Near(page.Right, width) && Near(page.Top, frame.PageTop) && Near(page.Top, ShellFrame.TitleHeight * c)
+                && Near(page.Bottom, frame.PageBottom), "page row");
+            Expect(Near(page.Bottom, height), "page bottom");
+            if (heightDecides) Expect(Near(frame.PageAreaHeight, ShellFrame.PageHeight, 1e-6) && frame.PageAreaWidth > ShellFrame.PageWidth + 1, "limiting side");
+            else Expect(Near(frame.PageAreaWidth, ShellFrame.PageWidth, 1e-6) && frame.PageAreaHeight > ShellFrame.PageHeight + 1, "limiting side");
+            var artText = "";
+            if (modern) Expect(backdrop.Visibility == Visibility.Collapsed, "page art shown");
+            else
+            {
+                Expect(Near(artOffset, ShellFrame.TitleHeight, 0.01), "art offset");
+                var image = (Image)shell.FindName("PageImage");
+                var (artWidth, artHeight) = PageChecks.ArtBoxWrittenOut(frame.PageAreaWidth, (BitmapSource)image.Source);
+                var drawnArt = BoxIn(image, root);
+                Expect(Near(drawnArt.Width, artWidth * frame.Scale) && Near(drawnArt.Height, artHeight * frame.Scale)
+                    && Near((drawnArt.Left + drawnArt.Right) / 2, (page.Left + page.Right) / 2)
+                    && Near(drawnArt.Top, page.Top - ShellFrame.TitleHeight * frame.Scale) && Near(backdrop.ActualHeight, artHeight, 0.01), "art box");
+                artText = $", art {artWidth:0.#} x {artHeight:0.#} drawn {drawnArt.Width / frame.Scale:0.#} x {drawnArt.Height / frame.Scale:0.#}";
+            }
             var px = dpi / 96;
             var bmp = new RenderTargetBitmap((int)Math.Round(width * px), (int)Math.Round(height * px), dpi, dpi, PixelFormats.Pbgra32);
             bmp.Render(root);
@@ -712,7 +1045,7 @@ static void FrameChecks(string outDir, string localesFolder)
             if (variant == "-bar")
             {
                 var bar = BoxIn(shell.Update, root);
-                Expect(Near(bar.Height, 38 * c) && Near(bar.Top, page.Top + 4 * c) && Near(bar.Width, width), "update bar");
+                Expect(Near(bar.Height, 38 * c) && Near(bar.Top, page.Top + 4 * c) && Near(bar.Left, railWidth) && Near(bar.Width, width - railWidth), "update bar");
                 detail += $", update bar {bar.Height:0.##} at {bar.Top - page.Top:0.##}";
                 if (dpi != 96)
                 {
@@ -724,29 +1057,51 @@ static void FrameChecks(string outDir, string localesFolder)
             }
             else
             {
-                var layout = VisualDescendants(shell.Live).OfType<FrameworkElement>().First(e => e is Design5Layout or Design7Layout);
+                var layout = VisualDescendants(shell.Live).OfType<FrameworkElement>().First(e => e is Design5Layout or Design7Layout or ModernLayout);
                 var box = BoxIn(layout, root);
-                var expectedLeft = (width - ShellFrame.DesignWidth * frame.Scale) / 2;
-                Expect(Near(box.Left, expectedLeft) && Near(box.Top, page.Top) && Near(box.Width, ShellFrame.DesignWidth * frame.Scale)
+                var expectedLeft = railWidth + (width - railWidth - ShellFrame.PageWidth * frame.Scale) / 2;
+                Expect(Near(box.Left, expectedLeft) && Near(box.Top, page.Top) && Near(box.Width, ShellFrame.PageWidth * frame.Scale)
                     && Near(box.Height, ShellFrame.PageHeight * frame.Scale), "layout rect");
                 detail += $", layout {box.Left:0.#}..{box.Right:0.#}";
-                if (layout is Design5Layout design5)
+                var fullPage = ((Border)shell.Live.FindName("FullPageHost")).Child as FrameworkElement;
+                var live = BoxIn(shell.Live, root);
+                if (modern)
                 {
-                    var seam = Seam(root, design5, box);
-                    Expect(seam <= 0.1, "seam");
-                    detail += $", seam {seam:0.###}";
+                    // ModernLayout has no page of its own: the ambient light (or the plain window background) is its page at every
+                    // window size, so nothing stands in for it.
+                    Expect(layout is ModernLayout, "the Modern lobby is not ModernLayout");
+                    Expect(fullPage is null, "a full page under Modern");
+                    detail += fullPage is null ? ", no full page" : ", a full page";
+                }
+                else
+                {
+                    // The page area is larger than the layout: its own page gives way and the full page lies over the whole live page
+                    // (design 7's desk), or none (design 5 under Outlast: the shell's art shows).
+                    var ownPage = (FrameworkElement)layout.FindName("PageHost");
+                    Expect(ownPage.Visibility != Visibility.Visible, "own page shown");
+                    if (variant == "-d7")
+                    {
+                        var full = fullPage is null ? Rect.Empty : BoxIn(fullPage, root);
+                        Expect(fullPage is not null && Near(full.Left, live.Left) && Near(full.Top, live.Top) && Near(full.Right, live.Right)
+                            && Near(full.Bottom, live.Bottom), "full page");
+                        detail += fullPage is null ? ", no full page" : $", full page {full.Width:0.#} x {full.Height:0.#}";
+                    }
+                    else Expect(fullPage is null, "full page over the shell's art");
                 }
             }
             var ok = bad.Count == 0;
+            if (!ok) badLines++;
             Console.WriteLine($"FRAME-GATE {(ok ? "ok" : "BAD")} {name} (c {c:0.###}, k {frame.ChromeFactor:0.###}, design {frame.DesignWidth:0.#} x {frame.DesignHeight:0.#}, " +
-                $"title bar bottom {title.Bottom:0.##}, caption {frame.CaptionHeight:0.##}, tab {tab.Height:0.##}, close {close.Width:0.##} x {close.Height:0.##}, " +
-                $"page {page.Top:0.##}..{page.Bottom:0.##} of {height:0.##}, {(heightDecides ? "height" : "width")} decides, art offset {artOffset:0.##}{detail}){(ok ? "" : " " + string.Join(", ", bad))}");
+                $"title bar bottom {title.Bottom:0.##}, caption {frame.CaptionHeight:0.##}, rail {rail.Width:0.##}, close {close.Width:0.##} x {close.Height:0.##}, " +
+                $"page {page.Top:0.##}..{page.Bottom:0.##} of {height:0.##}, page area {frame.PageAreaWidth:0.#} x {frame.PageAreaHeight:0.#}, {(heightDecides ? "height" : "width")} decides, " +
+                $"{(modern ? "no page art" : $"art offset {artOffset:0.##}")}{artText}{detail}){(ok ? "" : " " + string.Join(", ", bad))}");
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bmp));
             using var stream = File.Create(Path.Combine(outDir, name + ".png"));
             encoder.Save(stream);
             Console.WriteLine(name + ".png");
         }
+    return badLines;
 }
 
 static void FrameLayOut(FrameworkElement root, double width, double height)
@@ -780,55 +1135,33 @@ static double LineBlur(BitmapSource bmp, int bottom, int left, int right)
     return edge == 0 ? double.NaN : (double)inner / edge;
 }
 
-// Design 5's page copy against the shell's art: the two bands 120 design px wide just inside the layout's 1120 edges,
-// from 8 to 88 design px under the page row's top (where the art shows most; lower down the right band meets a small
-// difference that is there at 1120 too), drawn with the copy shown and again with it hidden (the shell's art shows
-// through). The mean channel difference over both bands: about 0.03 when the copy lines up with the art, 0.19 to 0.48
-// with the art drawn at the page row's top instead (4.5 to 17.5 design px off; the art is dark there).
-static double Seam(Grid root, Design5Layout layout, Rect box)
+// Each restore gate draws <name>-ref.png (the scene at 1184 x 720, never maximized) and <name>.png (the same scene built
+// at 1184 x 720, maximized on the 1440p work area (UseFrame) at Otomatik (step 1.25 there: the chrome drawn smaller in the
+// shell) or at a fixed percent (-75, -100: the whole shell at the percent, the chrome at its own size in a design size that is
+// no whole number), changed while maximized and changed back, then restored as MainWindow does it, through ShellFit). The two
+// must be the same PNG bytes: a restore leaves no chrome size, transform or unrounded layout behind (layout rounding is off
+// while maximized, and a page that keeps its size is not laid out again by the restore alone). The changes: a language switch
+// and back (lobby, update bar), another live state and back (design 7's known trial), another tab and back (Ayarlar). Maximized,
+// the page area is larger than the live layout, whose own page gives way to the full page; the restore must show it again (the
+// lobbies, -75 in both themes). On a
+// Modern shell (-modern): the lobby, design 5's known trial and the update bar, each with a language switch and back (design 5's
+// known trial rebuilt while maximized, by another live state and back, leaves its CRT screens' rims up to 4/255 off after the
+// restore in either theme; a known gap older than the themes). Returns the number of DIFF lines.
+static int RestoreGates(string outDir, string localesFolder)
 {
-    var scale = box.Width / ShellFrame.DesignWidth;
-    var band = (int)Math.Floor(120 * scale);
-    var top = (int)Math.Ceiling(box.Top + 8 * scale);
-    var rows = (int)Math.Floor(box.Top + 88 * scale) - top;
-    var lefts = new[] { (int)Math.Ceiling(box.Left) + 1, (int)Math.Floor(box.Right) - 1 - band };
-    byte[] Bands()
-    {
-        var bmp = new RenderTargetBitmap((int)root.Width, (int)root.Height, 96, 96, PixelFormats.Pbgra32);
-        bmp.Render(root);
-        var all = new List<byte>();
-        foreach (var left in lefts)
-        {
-            var pixels = new byte[band * 4 * rows];
-            bmp.CopyPixels(new Int32Rect(left, top, band, rows), pixels, band * 4, 0);
-            all.AddRange(pixels);
-        }
-        return all.ToArray();
-    }
-    var shown = Bands();
-    layout.ShowPage(false);
-    FrameLayOut(root, root.Width, root.Height);
-    var hidden = Bands();
-    layout.ShowPage(true);
-    FrameLayOut(root, root.Width, root.Height);
-    long sum = 0;
-    for (var i = 0; i < shown.Length; i++) sum += Math.Abs(shown[i] - hidden[i]);
-    return shown.Length == 0 ? double.NaN : (double)sum / shown.Length;
-}
-
-// Each restore gate draws <name>-ref.png (the scene at 1120, never maximized) and <name>.png (the same scene built at
-// 1120, maximized on the 1440p work area (UseFrame), changed while maximized and changed back, then restored as
-// MainWindow does it). The two must be the same PNG bytes: a restore leaves no chrome size, transform or unrounded layout
-// behind (layout rounding is off while the page scales up, and a page that keeps its size is not laid out again by the
-// restore alone). The changes: a language switch and back (lobby, update bar), another live state and back (design 7's
-// known trial), a scroll and back (Emeği geçenler).
-static void RestoreGates(string outDir, string localesFolder)
-{
+    var diffs = 0;
     static void Lobby5(ShellView s) => s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive));
+    static void Known(ShellView s) => ShowTrial(s, PreviewData.Cycle(Clock.Started)[2]);
     static void KnownD7(ShellView s)
     {
         s.Live.SetDesign(DesignId.Design7);
-        ShowTrial(s, PreviewData.Cycle(Clock.Started)[2]);
+        Known(s);
+    }
+    static void LobbyAndBack(ShellView s)
+    {
+        Lobby5(s);
+        LayOut(s);
+        Known(s);
     }
     static void UpdateBarShown(ShellView s)
     {
@@ -841,54 +1174,95 @@ static void RestoreGates(string outDir, string localesFolder)
         LayOut(s);
         Switch(s, Locales.Turkish);
     }
-    var gates = new (string Name, Action<ShellView> Build, Action<ShellView> Change)[]
+    var gates = new (string Name, Action<ShellView> Build, Action<ShellView> Change, AppTheme Theme, UiScale Scale)[]
     {
-        ("restore-lobby", Lobby5, LanguageAndBack),
-        ("restore-trial-known-murder-d7", KnownD7, s =>
-        {
-            Lobby5(s);
-            LayOut(s);
-            ShowTrial(s, PreviewData.Cycle(Clock.Started)[2]);
-        }),
-        ("restore-update-bar", UpdateBarShown, LanguageAndBack),
-        ("restore-credits-30", s => CreditsScene(s, 30), s =>
-        {
-            s.Credits.ScrollToContributors();
-            LayOut(s);
-            s.Credits.ScrollToTop();
-        }),
+        ("restore-lobby", Lobby5, LanguageAndBack, AppTheme.Outlast, UiScale.Auto),
+        ("restore-trial-known-murder-d7", KnownD7, LobbyAndBack, AppTheme.Outlast, UiScale.Auto),
+        ("restore-update-bar", UpdateBarShown, LanguageAndBack, AppTheme.Outlast, UiScale.Auto),
+        ("restore-lobby-modern", Lobby5, LanguageAndBack, AppTheme.Modern, UiScale.Auto),
+        ("restore-trial-known-murder-modern", Known, LanguageAndBack, AppTheme.Modern, UiScale.Auto),
+        ("restore-lobby-75", Lobby5, LanguageAndBack, AppTheme.Outlast, UiScale.Percent75),
+        ("restore-lobby-modern-75", Lobby5, LanguageAndBack, AppTheme.Modern, UiScale.Percent75),
+        ("restore-update-bar-modern-75", UpdateBarShown, LanguageAndBack, AppTheme.Modern, UiScale.Percent75),
+        ("restore-trial-known-murder-d7-100", KnownD7, LobbyAndBack, AppTheme.Outlast, UiScale.Percent100),
     };
-    foreach (var (name, build, change) in gates)
+    foreach (var (name, build, change, theme, scale) in gates)
     {
-        Render(outDir, name + "-ref", build, localesFolder);
+        Render(outDir, name + "-ref", build, localesFolder, Locales.Turkish, theme);
         Render(outDir, name, s =>
         {
             build(s);
             LayOut(s);
-            UseFrame(s, 2560, 1368);
+            UseFrame(s, 2560, 1368, scale);
             LayOut(s);
             change(s);
             LayOut(s);
             Restore(s);
-        }, localesFolder);
+        }, localesFolder, Locales.Turkish, theme);
         var same = File.ReadAllBytes(Path.Combine(outDir, name + ".png")).AsSpan()
             .SequenceEqual(File.ReadAllBytes(Path.Combine(outDir, name + "-ref.png")));
+        if (!same) diffs++;
         Console.WriteLine("RESTORE-GATE " + (same ? "same" : "DIFF") + " " + name);
     }
+    return diffs;
 }
 
 // Each gate draws <name>.png (built in Turkish, then switched like a pick in Genel does) and <name>-ref.png (the same
-// steps, in the target language from the start). The two must be the same PNG bytes: a switch leaves nothing stale.
-static void SwitchGates(string outDir, string localesFolder, IEnumerable<(string Name, Action<ShellView> Switched, string Language, Action<ShellView> Direct)> gates)
+// steps, in the target language from the start), each on a shell in <theme>. The two must be the same PNG bytes: a switch
+// leaves nothing stale.
+static void SwitchGates(string outDir, string localesFolder, IEnumerable<(string Name, Action<ShellView> Switched, string Language, Action<ShellView> Direct)> gates,
+    AppTheme theme = AppTheme.Outlast)
 {
     foreach (var (name, switched, language, direct) in gates)
     {
-        Render(outDir, name, switched, localesFolder);
-        Render(outDir, name + "-ref", direct, localesFolder, language);
+        Render(outDir, name, switched, localesFolder, Locales.Turkish, theme);
+        Render(outDir, name + "-ref", direct, localesFolder, language, theme);
         var same = File.ReadAllBytes(Path.Combine(outDir, name + ".png")).AsSpan()
             .SequenceEqual(File.ReadAllBytes(Path.Combine(outDir, name + "-ref.png")));
-        Console.WriteLine("SWITCH-GATE " + (same ? "same" : "DIFF") + " " + name);
+        GateDiffs.Report(same, name);
     }
+}
+
+// The gates SwitchGates draws on a Modern shell (ModernLayout): the lobby with the last trial's strip, built in Turkish and switched
+// to Arabic; the known murder in a Düzelt entry with a failed save, switched to Arabic; and the last trial view opened from the strip,
+// switched to German; each against the same steps in that language from the start.
+static IEnumerable<(string Name, Action<ShellView> Switched, string Language, Action<ShellView> Direct)> ThemeGates()
+{
+    yield return ("switch-lang-modern-ar", s =>
+    {
+        Lobby(s, PreviewData.Last("978978"));
+        Switch(s, "ar-SA");
+    }, "ar-SA", s => Lobby(s, PreviewData.Last("978978")));
+    yield return ("switch-lang-modern-trial-ar", s =>
+    {
+        EditWithError(s);
+        Switch(s, "ar-SA");
+    }, "ar-SA", EditWithError);
+    static void LastView(ShellView s)
+    {
+        Lobby(s, PreviewData.Last("978978"));
+        Click(s, WindowText.ShowLastTrial);
+    }
+    yield return ("switch-lang-modern-last-de", s =>
+    {
+        LastView(s);
+        Switch(s, "de-DE");
+    }, "de-DE", LastView);
+    // The lobby with the match summary (two Hunt teams), built in Turkish and switched to Arabic.
+    yield return ("switch-summary-modern-ar", s =>
+    {
+        LobbySummary(s, PreviewData.Summary());
+        Switch(s, "ar-SA");
+    }, "ar-SA", s => LobbySummary(s, PreviewData.Summary()));
+    // switch-bar-gone-d5 on a Modern shell: a bar that goes gives back the page untouched.
+    yield return ("switch-bar-gone-m", s =>
+    {
+        KnownSource(s, DesignId.Design5);
+        s.Consent.ShowBar();
+        LayOut(s);
+        if (s.Live.LayoutScale == 1) throw new InvalidOperationException("switch-bar-gone-m: the layout is not scaled under the bar.");
+        s.Consent.HideBar();
+    }, Locales.Turkish, s => KnownSource(s, DesignId.Design5));
 }
 
 static IEnumerable<(string Name, Action<ShellView> Switched, string Language, Action<ShellView> Direct)> Gates()
@@ -1092,60 +1466,55 @@ static void BarChecks(string localesFolder)
             }
         }),
     };
-    // German (the consent text on two lines), each design: the bottom row lies inside the window, the layout scaled down.
-    foreach (var design in new[] { DesignId.Design5, DesignId.Design6, DesignId.Design7 })
-        checks.Add(("consent-room-known-" + design, s =>
-        {
-            Switch(s, "de-DE");
-            ConsentKnown(s, design);
-            LayOut(s);
-            var parts = s.Live.Code.Parts;
-            var scene = "consent-room-known " + design;
-            Expect(s.Live.LayoutScale < 1, scene + ": the layout is not scaled under the bar.");
-            Expect(parts.Votes.Visibility == Visibility.Visible, scene + ": no vote row.");
-            ExpectInWindow(s, parts.Source, scene);
-            ExpectInWindow(s, parts.Votes, scene);
-            ExpectInWindow(s, parts.EditButton, scene);
-        }));
-    foreach (var design in new[] { DesignId.Design5, DesignId.Design6, DesignId.Design7 })
-        checks.Add(("consent-room-known-decoder-" + design, s =>
-        {
-            Switch(s, "de-DE");
-            ConsentKnown(s, design, PreviewData.Cycle(Clock.Started)[14]);
-            LayOut(s);
-            var parts = s.Live.Code.Parts;
-            var scene = "consent-room-known-decoder " + design;
-            Expect(s.Live.LayoutScale < 1, scene + ": the layout is not scaled under the bar.");
-            Expect(parts.Votes.Visibility == Visibility.Visible, scene + ": no vote row.");
-            ExpectInWindow(s, parts.Source, scene);
-            ExpectInWindow(s, parts.Votes, scene);
-            ExpectInWindow(s, parts.EditButton, scene);
-        }));
-    checks.Add(("consent-room-entry-decoder-Design7", s =>
+    // German (the consent text on two lines), each design: the bottom row lies inside the page area, the layout scaled down.
+    static void RoomKnown(ShellView s, DesignId design, string scene, TrialState? state = null)
     {
         Switch(s, "de-DE");
-        ConsentEntry(s, DesignId.Design7, PreviewData.Cycle(Clock.Started)[17]);
-        LayOut(s);
-        ExpectInWindow(s, s.Live.Code.Parts.SaveButton, "consent-room-entry-decoder Design7");
-        ExpectInWindow(s, s.Live.Code.Parts.ClearButton, "consent-room-entry-decoder Design7");
-    }));
-    checks.Add(("consent-room-entry-Design7", s =>
-    {
-        Switch(s, "de-DE");
-        ConsentEntry(s, DesignId.Design7);
+        ConsentKnown(s, design, state);
         LayOut(s);
         var parts = s.Live.Code.Parts;
-        ExpectInWindow(s, parts.SaveButton, "consent-room-entry Design7");
-        ExpectInWindow(s, parts.ClearButton, "consent-room-entry Design7");
-    }));
+        Expect(s.Live.LayoutScale < 1, scene + ": the layout is not scaled under the bar.");
+        Expect(parts.Votes.Visibility == Visibility.Visible, scene + ": no vote row.");
+        ExpectInPageArea(s, parts.Source, scene);
+        ExpectInPageArea(s, parts.Votes, scene);
+        ExpectInPageArea(s, parts.EditButton, scene);
+    }
+    static void RoomEntry(ShellView s, DesignId design, string scene, TrialState? state = null)
+    {
+        Switch(s, "de-DE");
+        ConsentEntry(s, design, state);
+        LayOut(s);
+        ExpectInPageArea(s, s.Live.Code.Parts.SaveButton, scene);
+        ExpectInPageArea(s, s.Live.Code.Parts.ClearButton, scene);
+    }
+    foreach (var design in new[] { DesignId.Design5, DesignId.Design6, DesignId.Design7 })
+        checks.Add(("consent-room-known-" + design, s => RoomKnown(s, design, "consent-room-known " + design)));
+    foreach (var design in new[] { DesignId.Design5, DesignId.Design6, DesignId.Design7 })
+        checks.Add(("consent-room-known-decoder-" + design, s => RoomKnown(s, design, "consent-room-known-decoder " + design, PreviewData.Cycle(Clock.Started)[14])));
+    checks.Add(("consent-room-entry-decoder-Design7", s => RoomEntry(s, DesignId.Design7, "consent-room-entry-decoder Design7", PreviewData.Cycle(Clock.Started)[17])));
+    checks.Add(("consent-room-entry-Design7", s => RoomEntry(s, DesignId.Design7, "consent-room-entry Design7")));
+    // The same on a Modern shell (-m), which draws one layout whatever the design.
+    var modernChecks = new List<(string Name, Action<ShellView> Check)>
+    {
+        ("no-bar-no-scale", s =>
+        {
+            ShowSource(s, PreviewData.Cycle(Clock.Started)[2], Sources.ByUp);
+            LayOut(s);
+            Expect(s.Live.LayoutScale == 1, "no-bar-no-scale-m: scaled to " + s.Live.LayoutScale + " with no bar.");
+        }),
+        ("consent-room-known", s => RoomKnown(s, DesignId.Design5, "consent-room-known-m")),
+        ("consent-room-known-decoder", s => RoomKnown(s, DesignId.Design5, "consent-room-known-decoder-m", PreviewData.Cycle(Clock.Started)[14])),
+        ("consent-room-entry-decoder", s => RoomEntry(s, DesignId.Design5, "consent-room-entry-decoder-m", PreviewData.Cycle(Clock.Started)[17])),
+        ("consent-room-entry", s => RoomEntry(s, DesignId.Design5, "consent-room-entry-m")),
+    };
     // The maximized shell (1920 x 1032, laid out as MainWindow does) under the two-line German consent bar, the bar-wide-* scenes'
-    // states: the bar is full width, at the top of the page row (4 c under it) and taller than the one-line update bar; the live
-    // page starts under it, reaches the area's bottom and spans its width; every shown part of the code section lies inside the
-    // live page.
+    // states: the bar spans the page area (the rail's right edge, the frame's PageLeft, to the area's right edge), at the top of
+    // the page row (4 c under it) and taller than the one-line update bar; the live page starts under it, reaches the area's
+    // bottom and spans the page area; every shown part of the code section lies inside the live page.
     var wideScenes = Scenes().ToDictionary(scene => scene.Name, scene => scene.Build, StringComparer.Ordinal);
-    foreach (var state in new[] { "lobby-last-known", "trial-known-murder", "trial-known-broadcast", "trial-entry-freetext", "trial-nocode" })
-        foreach (var suffix in new[] { "", "-d6", "-d7" })
-            checks.Add(("wide-consent-" + state + suffix, s =>
+    foreach (var state in new[] { "lobby-last-known", "trial-known-murder", "trial-known-broadcast", "trial-entry-murder", "trial-nocode" })
+        foreach (var suffix in new[] { "", "-d6", "-d7", "-m" })
+            (suffix == "-m" ? modernChecks : checks).Add(("wide-consent-" + state + (suffix == "-m" ? "" : suffix), s =>
             {
                 var scene = "wide-consent " + state + suffix;
                 Switch(s, "de-DE");
@@ -1160,14 +1529,18 @@ static void BarChecks(string localesFolder)
                 var bar = BoxIn(s.Consent, root);
                 var page = BoxIn((FrameworkElement)s.Update.Parent, root);
                 var live = BoxIn(s.Live, root);
-                Expect(Math.Abs(bar.Left) < 0.5 && Math.Abs(bar.Width - WideAreaWidth) < 0.5, scene + ": the consent bar at " + bar + " is not the area's full width.");
+                Expect(Math.Abs(bar.Left - frame.PageLeft) < 0.5 && Math.Abs(bar.Right - WideAreaWidth) < 0.5, scene + ": the consent bar at " + bar + " does not span the page area.");
                 Expect(Math.Abs(bar.Top - (page.Top + 4 * c)) < 0.5, scene + ": the consent bar at " + bar + " is not 4 c under the page row " + page + ".");
                 Expect(bar.Height > 38 * c + 0.5, scene + ": the consent bar is " + bar.Height.ToString("0.#") + " tall, not two lines (the update bar is " + (38 * c) + ").");
                 Expect(live.Top >= bar.Bottom - 0.5, scene + ": the live page at " + live + " starts above the consent bar's bottom " + bar.Bottom.ToString("0.#") + ".");
                 Expect(Math.Abs(live.Bottom - frame.PageBottom) < 0.5 && live.Bottom <= WideAreaHeight + 0.5, scene + ": the live page at " + live + " does not end at the page bottom " + frame.PageBottom.ToString("0.#") + ".");
-                Expect(Math.Abs(live.Left) < 0.5 && Math.Abs(live.Width - WideAreaWidth) < 0.5, scene + ": the live page at " + live + " is not the area's full width.");
+                Expect(Math.Abs(live.Left - frame.PageLeft) < 0.5 && Math.Abs(live.Right - WideAreaWidth) < 0.5, scene + ": the live page at " + live + " does not span the page area.");
                 Expect(s.Live.LayoutScale > 0 && s.Live.LayoutScale <= 1, scene + ": the layout scale is " + s.Live.LayoutScale + ".");
                 var code = s.Live.Code.Parts;
+                // On a Modern shell the parts its state must show are required: one that was never placed is BAD, not skipped.
+                if (suffix == "-m")
+                    foreach (var (name, part) in StateParts(s, state))
+                        Expect(part is not null && Shown(part, s.Live) && part.ActualWidth > 0 && part.ActualHeight > 0, scene + ": " + name + " is not shown.");
                 foreach (var (name, part) in new (string, FrameworkElement)[] { ("source", code.Source), ("votes", code.Votes), ("Düzelt", code.EditButton), ("Kaydet", code.SaveButton), ("Temizle", code.ClearButton) })
                 {
                     if (!Shown(part, s.Live) || part.ActualWidth <= 0 || part.ActualHeight <= 0) continue;
@@ -1177,6 +1550,20 @@ static void BarChecks(string localesFolder)
                 }
             }));
     RunChecks("BAR-CHECK", checks, localesFolder);
+    RunChecks("BAR-CHECK", modernChecks, localesFolder, AppTheme.Modern, "-m");
+
+    // The parts a wide-consent state's Modern page must show.
+    static (string Name, FrameworkElement? Part)[] StateParts(ShellView s, string state)
+    {
+        var code = s.Live.Code.Parts;
+        if (state.StartsWith("trial-known-", StringComparison.Ordinal))
+            return new (string, FrameworkElement?)[] { ("the saved code", code.Display as FrameworkElement), ("Düzelt", code.EditButton), ("the source line", code.Source) };
+        if (state.StartsWith("trial-entry-", StringComparison.Ordinal))
+            return new (string, FrameworkElement?)[] { ("the input", code.Input as FrameworkElement), ("Kaydet", code.SaveButton) };
+        if (state == "trial-nocode") return new (string, FrameworkElement?)[] { ("the no-code panel", code.NoCode) };
+        var layout = Descendants(s.Live).OfType<ModernLayout>().Single();
+        return new (string, FrameworkElement?)[] { ("the last trial's strip", ((Border)layout.FindName("StripHost")).Child as FrameworkElement) };
+    }
 }
 
 // The Veriler list's keys (task K): each check prints one DATA-KEYS ok|BAD line, and any BAD fails the run. The keys go
@@ -1308,8 +1695,7 @@ static void DataKeysChecks(string localesFolder)
     {
         Art.LocalesFolder = localesFolder;
         UiLanguage.Use(Locales.Turkish);
-        var shell = new ShellView();
-        Art.Apply(shell.Resources);
+        var shell = Shells.New();
         try
         {
             check(shell);
@@ -1334,48 +1720,58 @@ static IEnumerable<DependencyObject> VisualDescendants(DependencyObject node)
     }
 }
 
-// Design 6's info column under the German consent bar (two lines) in the normal window, every trial state: the page's
-// first three columns of pixels, from just under the bar to the bottom, are the column's dark art (every channel at most
-// 13; the page art there is 18 or lighter) for at least 95 % of them, no strip of page art left of it (review KS 1). One
-// EDGE-CHECK ok|BAD line each.
-static void EdgeChecks(string localesFolder)
+// Design 6's info column under the German consent bar (two lines) in the normal window, every trial state: the live page's
+// first three columns of pixels (from its left edge, the rail's right edge), from just under the bar to the bottom, are the
+// column's dark art (every channel at most 13; the page art there is 18 or lighter) for at least 95 % of them, no strip of
+// page art left of it (review KS 1). One EDGE-CHECK ok|BAD line each; returns the number of BAD lines.
+static int EdgeChecks(string localesFolder)
 {
-    foreach (var (name, index) in new[] { ("murder", 2), ("broadcast", 4), ("freetext-entry", 1), ("nocode", 11), ("decoder", 14) })
+    var bad = 0;
+    foreach (var (name, index) in new[] { ("murder", 2), ("broadcast", 4), ("murder-entry", 3), ("nocode", 11), ("decoder", 14) })
     {
         Art.LocalesFolder = localesFolder;
         UiLanguage.Use("de-DE");
-        var shell = new ShellView();
-        Art.Apply(shell.Resources);
+        var shell = Shells.New();
         shell.Live.SetDesign(DesignId.Design6);
         ShowTrial(shell, PreviewData.Cycle(Clock.Started)[index]);
         shell.Consent.ShowBar();
         LayOut(shell);
         shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
         var size = ShellSize(shell);
-        var top = (int)Math.Ceiling(shell.Live.TransformToAncestor(shell).Transform(new Point(0, 0)).Y) + 1;
+        var origin = shell.Live.TransformToAncestor(shell).Transform(new Point(0, 0));
+        var left = (int)Math.Ceiling(origin.X);
+        var top = (int)Math.Ceiling(origin.Y) + 1;
         var height = (int)size.Height - 1 - top;
         var bmp = new RenderTargetBitmap((int)Math.Round(size.Width), (int)size.Height, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(shell);
         var pixels = new byte[3 * 4 * height];
-        bmp.CopyPixels(new Int32Rect(0, top, 3, height), pixels, 3 * 4, 0);
+        bmp.CopyPixels(new Int32Rect(left, top, 3, height), pixels, 3 * 4, 0);
         int dark = 0, count = pixels.Length / 4;
         for (var i = 0; i < pixels.Length; i += 4)
             if (pixels[i] <= 13 && pixels[i + 1] <= 13 && pixels[i + 2] <= 13) dark++;
         var ok = shell.Live.LayoutScale < 1 && count > 0 && dark >= count * 0.95;
-        Console.WriteLine($"EDGE-CHECK {(ok ? "ok" : "BAD")} d6-{name} (dark {dark} of {count}, scale {shell.Live.LayoutScale:0.###})");
+        if (!ok) bad++;
+        Console.WriteLine($"EDGE-CHECK {(ok ? "ok" : "BAD")} d6-{name} (x {left}, dark {dark} of {count}, scale {shell.Live.LayoutScale:0.###})");
     }
+    return bad;
 }
 
-// <part> is shown and lies fully inside the window (the shell).
-static void ExpectInWindow(ShellView shell, FrameworkElement part, string scene)
+// <part> is shown and lies fully inside the page area: right of the rail (PageAreaLeft) and inside the window (the shell) on the
+// other three sides.
+static void ExpectInPageArea(ShellView shell, FrameworkElement part, string scene)
 {
     if (part.Visibility != Visibility.Visible || part.ActualWidth <= 0 || part.ActualHeight <= 0)
         throw new InvalidOperationException(scene + ": " + part.GetType().Name + " is not shown.");
     var box = part.TransformToAncestor(shell).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight));
-    if (box.Left < -0.5 || box.Top < -0.5 || box.Right > shell.ActualWidth + 0.5 || box.Bottom > shell.ActualHeight + 0.5)
-        throw new InvalidOperationException(scene + ": " + part.GetType().Name + " at " + box + " leaves the window ("
-            + shell.ActualWidth + " x " + shell.ActualHeight + ").");
+    var left = PageAreaLeft(shell);
+    if (box.Left < left - 0.5 || box.Top < -0.5 || box.Right > shell.ActualWidth + 0.5 || box.Bottom > shell.ActualHeight + 0.5)
+        throw new InvalidOperationException(scene + ": " + part.GetType().Name + " at " + box + " leaves the page area (x " + left
+            + " to " + shell.ActualWidth + ", " + shell.ActualHeight + " high).");
 }
+
+// The page area's left edge in <shell>'s own units (the rail's right edge): the pages' host (Pages), measured in the laid-out shell as
+// EDGE-CHECK measures the live page, so a page part right of x 0 but over the rail is seen leaving it.
+static double PageAreaLeft(ShellView shell) => BoxIn((FrameworkElement)shell.FindName("Pages"), shell).Left;
 
 // What a language pick does in the app: the table first, then every view re-texts.
 static void Switch(ShellView shell, string language)
@@ -1384,12 +1780,12 @@ static void Switch(ShellView shell, string language)
     shell.ApplyLanguage();
 }
 
-// The known free-text code opened with Düzelt, a different text typed, and a save that failed.
+// The known murder code (266) opened with Düzelt, a different code typed, and a save that failed.
 static void EditWithError(ShellView shell)
 {
-    ShowTrial(shell, PreviewData.Cycle(Clock.Started)[0], PreviewData.CreateStore(_ => "disk dolu"));
+    ShowTrial(shell, PreviewData.Cycle(Clock.Started)[2], PreviewData.CreateStore(_ => "disk dolu"));
     shell.Live.Code.Parts.EditButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-    shell.Live.Code.Input!.Load("Taç 2, Ku");
+    shell.Live.Code.Input!.Load("267");
     shell.Live.Code.TrySave();
     if (shell.Live.Code.Parts.ErrorLine.Visibility != Visibility.Visible)
         throw new InvalidOperationException("EditWithError: the failed save shows no error line.");
@@ -1399,8 +1795,8 @@ static IEnumerable<(string Name, Action<ShellView> Build)> LiveScenes()
 {
     yield return ("scene-lobby", s => s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive)));
     yield return ("scene-closed", s => s.Live.Render(LiveScreen.For(false, true, GameScene.Closed, TrialState.Inactive)));
-    yield return ("trial-known-freetext", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[0]));
-    yield return ("trial-entry-freetext", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[1]));
+    // A stored code that does not parse in its trial's format (Decoder) shows raw.
+    yield return ("trial-known-raw", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[12], RawStore()));
     yield return ("trial-entry-error", EntryWithError);
     yield return ("trial-known-murder", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[2]));
     yield return ("trial-entry-murder", s =>
@@ -1416,6 +1812,7 @@ static IEnumerable<(string Name, Action<ShellView> Build)> LiveScenes()
     yield return ("trial-entry-broadcast", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[5]));
     yield return ("trial-known-beguile", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[6]));
     yield return ("trial-entry-beguile", BeguileMidEntry);
+    foreach (var scene in PrisonScenes()) yield return scene;
     yield return ("trial-known-decoder-mhs", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[12]));
     yield return ("trial-entry-decoder-mhs", s => DecoderMidEntry(s, 13));
     yield return ("trial-known-decoder-chj2", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[14]));
@@ -1436,23 +1833,24 @@ static IEnumerable<string> DecoderSceneNames()
 {
     foreach (var kind in new[] { "known", "entry" })
         foreach (var trial in new[] { "mhs", "chj2", "mh" })
-            foreach (var suffix in new[] { "", "-d6", "-d7" })
+            foreach (var suffix in new[] { "", "-d6", "-d7", "-m" })
                 yield return "trial-" + kind + "-decoder-" + trial + suffix;
 }
 
-// CODE-CHECK: the 18 Decoder scenes (and the 3 seedless saved vault Decoder ones) in every language, each on a fresh shell. Prints one line per scene and language and
-// returns the number of BAD lines (the caller throws after the whole run). Writes no PNG.
+// CODE-CHECK: the 24 Decoder scenes (and the 4 seedless saved vault Decoder ones; -m is the Modern shell's) in every language, each
+// on a fresh shell in the scene's theme. Prints one line per scene and language and returns the number of BAD lines (the caller
+// throws after the whole run). Writes no PNG.
 static int CodeChecks(string localesFolder)
 {
     var scenes = Scenes().ToDictionary(scene => scene.Name, scene => scene.Build, StringComparer.Ordinal);
     var bad = 0;
-    foreach (var name in DecoderSceneNames().Concat(new[] { "trial-seedless-saved-decoder-mhs", "trial-seedless-saved-decoder-mhs-d6", "trial-seedless-saved-decoder-mhs-d7" }))
+    var names = DecoderSceneNames().Concat(new[] { "trial-seedless-saved-decoder-mhs", "trial-seedless-saved-decoder-mhs-d6", "trial-seedless-saved-decoder-mhs-d7", "trial-seedless-saved-decoder-mhs-m" }).ToList();
+    foreach (var name in names)
         foreach (var language in Locales.All)
         {
             Art.LocalesFolder = localesFolder;
             UiLanguage.Use(language);
-            var shell = new ShellView();
-            Art.Apply(shell.Resources);
+            var shell = Shells.New(ThemeOf(name));
             string? reason;
             try
             {
@@ -1471,6 +1869,7 @@ static int CodeChecks(string localesFolder)
                 bad++;
                 Console.WriteLine("CODE-CHECK BAD " + name + " " + language + " " + reason);
             }
+            Shells.LetGo();
         }
     return bad;
 }
@@ -1524,7 +1923,19 @@ static string? CodeProblem(ShellView shell, string scene)
         if ((role == CodeRole.Key || role == CodeRole.Slot) && (box.Width < 24 - 0.01 || box.Height < 24 - 0.01))
             return role + " " + AutomationProperties.GetName(part) + " is drawn " + box.Width.ToString("0.#") + " x " + box.Height.ToString("0.#") + ", under 24 x 24";
     var stamp = all.FirstOrDefault(a => ReferenceEquals(a.Part, parts.Stamp));
-    if (stamp.Part is not null)
+    if (stamp.Part is CodeStamp { Look: CodeLook.Glass } glass)
+    {
+        // The Glass stamp is a pill, read by its own box: inside the live page and clear of every ink box.
+        var pill = glass.Pill.TransformToAncestor(live).TransformBounds(new Rect(0, 0, glass.Pill.ActualWidth, glass.Pill.ActualHeight));
+        if (pill.Left < -0.5 || pill.Top < -0.5 || pill.Right > whole.Right + 0.5 || pill.Bottom > whole.Bottom + 0.5)
+            return "the stamp's pill " + pill + " lies outside the live page " + whole;
+        foreach (var (part, box, role) in all.Where(a => a.Role == CodeRole.Ink))
+        {
+            var cut = Rect.Intersect(pill, box);
+            if (!cut.IsEmpty && cut.Width * cut.Height > 0.5) return "the stamp's pill " + pill + " covers ink " + part.GetType().Name + " at " + box;
+        }
+    }
+    else if (stamp.Part is not null)
     {
         var map = stamp.Part.TransformToAncestor(live);
         var side = (map.Transform(new Point(stamp.Part.ActualWidth, 0)) - map.Transform(new Point(0, 0))).Length;
@@ -1539,6 +1950,650 @@ static string? CodeProblem(ShellView shell, string scene)
         }
     }
     return null;
+}
+
+// EFFECT-BUDGET over the live page's -m scenes and the candidates card's (ModernPageChecks.Effects). Returns the number of BAD lines.
+static int EffectChecks(string localesFolder) =>
+    ModernPageChecks.Effects(localesFolder, Scenes().Concat(CandidateDesignScenes()).Where(scene => ThemeOf(scene.Name) == AppTheme.Modern));
+
+// LOOK-CHECK: the Glass code look on a Modern shell. One line per -m scene of Scenes(): the shown code parts, strip and back bar hold
+// no banned texture and no effect (Motion's hover glow on a button apart), their texts are Glass inks, the stamp is its pill alone and the code section's buttons are the
+// Modern ones; then "glass-covers-every-part" (every App part that takes a code look is read by those lines and was drawn in one),
+// "control" (a Dark part must be reported), "art" (a Modern live view asks for none of those textures) and the
+// geometry lines of the code area (within 0.5 px). Returns the
+// number of BAD lines (the caller throws after the whole run). Writes no PNG.
+static int LookChecks(string localesFolder)
+{
+    // The code formats and the candidates card: each is read where it shows, with everything under it.
+    var glassFormats = new HashSet<Type>
+    {
+        typeof(RawCodeDisplay), typeof(MurderInput), typeof(MurderDisplay), typeof(BroadcastInput), typeof(BroadcastDisplay),
+        typeof(BeguileInput), typeof(BeguileDisplay), typeof(DecoderInput), typeof(DecoderDisplay), typeof(TruthInput),
+        typeof(TruthDisplay), typeof(CandidateCard),
+    };
+    // The parts every format shares, read by name in SceneProblem.
+    var sharedParts = new HashSet<Type> { typeof(CodeHeader), typeof(CodeStamp), typeof(VoteRow), typeof(NoCodePanel) };
+    // The looked parts the scene lines met: a format, or a part inside one.
+    var drawnParts = new HashSet<Type>();
+    // The textures of the Dark and Paper looks: none of them is drawn in the Glass look.
+    var textures = new[]
+    {
+        ArtNames.BlackveilMedium, ArtNames.ListBackgroundDouble, ArtNames.PhotoFrame, ArtNames.Clip, ArtNames.TagBase, ArtNames.StateDigitBase,
+        ArtNames.BaseButton, ArtNames.LevekupStamp, ArtNames.BaseMenuSlide, ArtNames.ProgramSticker, ArtNames.NewspaperPaper,
+        ArtNames.ScratchesTape, ArtNames.Grain, ArtNames.PageBackground,
+    };
+    // The textures the app asks for smaller than they are (ArtWidths), at that width: an image of its own beside the native one.
+    var smaller = new[] { (ArtNames.ListBackgroundDouble, 990), (ArtNames.LevekupStamp, 174), (ArtNames.Grain, 720) };
+    static Color Hex(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+    // The Glass text inks, and white on the accent (Ruling).
+    var inks = new[] { "#ECECEF", "#B8FFFFFF", "#8CFFFFFF", "#E5484D", "#F5A524", "#5FBF6A", "#FFFFFF" }.Select(Hex).ToHashSet();
+    // A Glass part dims by its brush's alpha, which two texts alone may do: the idle "?" of an empty screen (faint at 0.82) and the label
+    // of a dimmed broadcast key (ink, white and amber at 0.4).
+    // The "?" of a blank Win the Truth screen is fainter (faint at 0.55).
+    var idleHints = new[] { "#73FFFFFF", "#4DFFFFFF" }.Select(Hex).ToHashSet();
+    var dimmedInks = new[] { "#66ECECEF", "#66FFFFFF", "#66F5A524" }.Select(Hex).ToHashSet();
+    // A dimmed broadcast key's face is filled with the key face or the accent at 0.4 of its alpha.
+    static bool OnDimmedKey(TextBlock label)
+    {
+        if (label.Parent is not Border { Background: SolidColorBrush { Color.A: 0x0A or 0x66 } }) return false;
+        for (DependencyObject? node = label; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is BroadcastPanel) return true;
+        return false;
+    }
+    var bad = 0;
+    void Line(string name, Func<string?> check)
+    {
+        Art.LocalesFolder = localesFolder;
+        UiLanguage.Use(Locales.Turkish);
+        string? reason;
+        try
+        {
+            reason = check();
+        }
+        catch (Exception e)
+        {
+            reason = "threw " + e.GetType().Name + ": " + e.Message;
+        }
+        if (reason is null) Console.WriteLine("LOOK-CHECK ok " + name);
+        else
+        {
+            bad++;
+            Console.WriteLine("LOOK-CHECK BAD " + name + " " + reason);
+        }
+        Shells.LetGo();
+    }
+    static ShellView Laid(Action<ShellView> build)
+    {
+        var shell = Shells.New(AppTheme.Modern);
+        build(shell);
+        LayOut(shell);
+        shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+        LayOut(shell);
+        return shell;
+    }
+    static ModernLayout Layout(ShellView shell) => Descendants(shell.Live).OfType<ModernLayout>().Single();
+
+    // The first thing under <root> that the Glass look does not draw, or null. Hidden subtrees are not read, nor the player's badge
+    // (<skip>, drawn by no look).
+    string? Problem(FrameworkElement root, UIElement? skip)
+    {
+        var art = new Dictionary<ImageSource, string>();
+        foreach (var name in textures)
+            if (Art.Image(name) is { } image) art[image] = name;
+        foreach (var (name, width) in smaller)
+            if (Art.Image(name, width) is { } image) art[image] = name;
+        string? Texture(object? value) =>
+            (value is ImageBrush brush ? brush.ImageSource : value as ImageSource) is { } source && art.TryGetValue(source, out var name) ? name : null;
+        string? Ink(Brush? brush, TextBlock of) =>
+            brush is SolidColorBrush solid && (solid.Color.A == 0 || inks.Contains(solid.Color)
+                // The "?" itself, and the same block with nothing in it (the cell under the caret draws no letter).
+                || (idleHints.Contains(solid.Color) && (of.Text == WindowText.MurderUnknown || of.Text.Length == 0))
+                || (dimmedInks.Contains(solid.Color) && OnDimmedKey(of)))
+                ? null : brush is SolidColorBrush other ? other.Color.ToString() : brush?.GetType().Name ?? "none";
+        static IEnumerable<System.Windows.Documents.Run> Runs(System.Windows.Documents.InlineCollection inlines)
+        {
+            foreach (var inline in inlines)
+                if (inline is System.Windows.Documents.Run run) yield return run;
+                else if (inline is System.Windows.Documents.Span span)
+                    foreach (var inner in Runs(span.Inlines)) yield return inner;
+        }
+        var open = new Stack<DependencyObject>();
+        open.Push(root);
+        while (open.Count > 0)
+        {
+            var node = open.Pop();
+            if (node is UIElement element)
+            {
+                if (element.Visibility != Visibility.Visible || ReferenceEquals(element, skip)) continue;
+                var at = element.GetType().Name;
+                // Motion's hover glow (a shadow with no depth on a button's Feedback part) stays in every look.
+                var glow = element is Border { Name: "Feedback", TemplatedParent: Button button } && Motion.GetFeedback(button) != Feedback.None
+                    && element.Effect is System.Windows.Media.Effects.DropShadowEffect { ShadowDepth: 0, BlurRadius: 12 };
+                if (element.Effect is { } effect && !glow) return at + " has a " + effect.GetType().Name;
+                // A code format draws in software: no opacity mask and no element with children at an opacity between 0 and 1.
+                if (glassFormats.Contains(root.GetType()) && element.OpacityMask is not null) return at + " has an opacity mask";
+                if (glassFormats.Contains(root.GetType()) && element.Opacity is > 0 and < 1 && VisualTreeHelper.GetChildrenCount(element) > 0)
+                    return at + " is a group at opacity " + element.Opacity.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var drawn = new[]
+                {
+                    (element as Image)?.Source,
+                    (object?)element.OpacityMask,
+                    (element as Panel)?.Background, (element as Border)?.Background, (element as Control)?.Background,
+                    (element as TextBlock)?.Background, (element as System.Windows.Shapes.Shape)?.Fill,
+                };
+                foreach (var value in drawn)
+                    if (Texture(value) is { } texture) return at + " draws " + texture;
+                if (element is TextBlock text)
+                {
+                    if (Ink(text.Foreground, text) is { } colour) return "'" + text.Text + "' is inked " + colour;
+                    foreach (var run in Runs(text.Inlines))
+                        if (Ink(run.Foreground, text) is { } runColour) return "the run '" + run.Text + "' is inked " + runColour;
+                }
+                if (element is CodeStamp stamp && stamp.Children.Cast<UIElement>().Where(c => c.Visibility == Visibility.Visible).ToList() is var shown
+                    && (shown.Count != 1 || !ReferenceEquals(shown[0], stamp.Pill)))
+                    return "the stamp shows " + shown.Count + " children, not its pill alone";
+            }
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) open.Push(VisualTreeHelper.GetChild(node, i));
+        }
+        return null;
+    }
+
+    string? SceneProblem(ShellView shell)
+    {
+        var live = shell.Live;
+        var parts = live.Code.Parts;
+        var layout = Layout(shell);
+        var read = new List<(string What, FrameworkElement? Part)>
+        {
+            ("the header", parts.Header), ("the stamp", parts.Stamp), ("the vote row", parts.Votes), ("the no-code panel", parts.NoCode),
+            ("Kaydet", parts.SaveButton), ("Temizle", parts.ClearButton), ("Düzelt", parts.EditButton), ("the source line", parts.OwnLine),
+            ("the error line", parts.ErrorLine), ("the REF entry", live.Ref.View),
+            ("the strip", ((Border)layout.FindName("StripHost")).Child as FrameworkElement),
+            ("the back bar", ((Border)layout.FindName("BackHost")).Child as FrameworkElement),
+        };
+        foreach (var (what, part) in new (string, UIElement?)[] { ("the saved code", parts.Display), ("the input", parts.Input), ("the candidates card", parts.Candidates) })
+            if (part is FrameworkElement format && glassFormats.Contains(format.GetType())) read.Add((what, format));
+        foreach (var (what, part) in read)
+            if (part is not null && Shown(part, live) && Problem(part, parts.Badge) is { } problem) return what + ": " + problem;
+        // Every shown part that takes a code look is one of those read above, or lies inside one.
+        foreach (var part in Descendants(live).OfType<FrameworkElement>().Where(e => e is ILookable && Shown(e, live)))
+        {
+            var held = false;
+            for (DependencyObject? node = part; node is not null && !held; node = VisualTreeHelper.GetParent(node))
+                held = read.Any(r => ReferenceEquals(r.Part, node));
+            if (!held) return part.GetType().Name + " is shown and not read";
+            drawnParts.Add(part.GetType());
+        }
+        var area = (FrameworkElement)layout.Code;
+        foreach (var (what, button, key) in new (string, Button, string)[]
+            { ("Kaydet", parts.SaveButton, "GlassPrimary"), ("Temizle", parts.ClearButton, "GlassSecondary"), ("Düzelt", parts.EditButton, "GlassSecondary") })
+            if (Shown(button, live) && !ReferenceEquals(button.Style, area.Resources[key])) return what + "'s style is not " + key;
+        return null;
+    }
+
+    var scenes = Scenes().ToDictionary(scene => scene.Name, scene => scene.Build, StringComparer.Ordinal);
+    // The candidates card's scenes are not among Scenes().
+    foreach (var (name, build) in scenes.Select(scene => (scene.Key, scene.Value)).Concat(CandidateDesignScenes())
+        .Where(scene => ThemeOf(scene.Item1) == AppTheme.Modern))
+        Line(name, () => SceneProblem(Laid(build)));
+    Line("glass-covers-every-part", () =>
+    {
+        var parts = typeof(ILookable).Assembly.GetTypes().Where(t => t is { IsClass: true, IsAbstract: false } && typeof(ILookable).IsAssignableFrom(t)).ToHashSet();
+        if (parts.Count <= glassFormats.Count) return "only " + parts.Count + " parts take a code look";
+        var unknown = glassFormats.Concat(sharedParts).Where(t => !parts.Contains(t)).Select(t => t.Name).ToList();
+        if (unknown.Count > 0) return "no part that takes a code look: " + string.Join(", ", unknown);
+        var unread = parts.Where(t => !drawnParts.Contains(t)).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        return unread.Count == 0 ? null : "in no scene: " + string.Join(", ", unread);
+    });
+    Line("control", () =>
+    {
+        _ = Shells.New(AppTheme.Modern);
+        var dark = new RawCodeDisplay("8008");
+        dark.SetLook(CodeLook.Dark);
+        if (Problem(dark, null) is null) return "a RawCodeDisplay in the Dark look is not reported";
+        // A dim ink on a text that is neither the idle "?" nor a dimmed key's label is reported.
+        var glass = new RawCodeDisplay("8008");
+        glass.SetLook(CodeLook.Glass);
+        if (Problem(glass, null) is { } clean) return "a Glass RawCodeDisplay: " + clean;
+        foreach (var dim in dimmedInks.Concat(idleHints))
+        {
+            var text = Descendants(glass).OfType<TextBlock>().First();
+            text.Foreground = new SolidColorBrush(dim);
+            foreach (var run in text.Inlines.OfType<System.Windows.Documents.Run>()) run.Foreground = text.Foreground;
+            if (Problem(glass, null) is null) return "a code inked " + dim + " is not reported";
+        }
+        return null;
+    });
+
+    // Under Modern the live view asks for none of these (the Outlast looks draw them), so it holds none in memory. Read per state: the
+    // constructors of a live view's parts (a second one, built after the shell, whose other pages are not counted), then what the
+    // shell's own live view asks for while the state is shown.
+    Line("art", () =>
+    {
+        static void Read(ShellView shell)
+        {
+            LayOut(shell);
+            shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+            LayOut(shell);
+        }
+        static (ShellView Shell, List<string> Asked) Asked(AppTheme theme, Action<ShellView> build)
+        {
+            var shell = Shells.New(theme);
+            Art.ClearImages();
+            _ = new LiveView();
+            build(shell);
+            Read(shell);
+            return (shell, Art.AskedImages.ToList());
+        }
+        static void LastView(ShellView shell, LastTrial last, AnswerStore? store = null)
+        {
+            Lobby(shell, last, store);
+            Read(shell);
+            Click(shell, WindowText.ShowLastTrial);
+            Read(shell);
+        }
+        var raw = scenes["trial-known-raw-m"];
+        if (!Asked(AppTheme.Outlast, raw).Asked.Contains(ArtNames.ListBackgroundDouble))
+            return "control: an Outlast shell does not ask for " + ArtNames.ListBackgroundDouble;
+        Shells.LetGo();
+        var states = new List<(string Name, Action<ShellView> Build)>
+        {
+            ("the lobby", s => Lobby(s, PreviewData.Last("978978"))),
+            ("the last trial view, a raw code", s => LastView(s, CodeFormats.Last("MHS_MT01", "282282", "Normal"), RawStore())),
+            ("the last trial view, closed", s =>
+            {
+                LastView(s, CodeFormats.Last("MHS_MT01", "282282", "Normal"), RawStore());
+                Click(s, WindowText.Back);
+            }),
+            ("the last trial view, a murder code", s => LastView(s, PreviewData.Last("978978"))),
+        };
+        foreach (var name in new[]
+        {
+            "trial-nocode", "trial-known-raw", "trial-known-murder", "trial-entry-murder", "trial-known-broadcast", "trial-entry-broadcast",
+            "trial-known-beguile", "trial-entry-beguile", "trial-known-truth", "trial-entry-truth", "trial-known-decoder-mhs",
+            "trial-entry-decoder-mhs",
+        })
+            states.Add((name + "-m", scenes[name + "-m"]));
+        states.AddRange(CandidateScenes().Where(scene => scene.Name is "trial-candidates-murder" or "trial-candidates-broadcast-two"));
+        var found = new List<string>();
+        foreach (var (name, build) in states)
+        {
+            var (shell, asked) = Asked(AppTheme.Modern, build);
+            var loaded = asked.Intersect(textures).OrderBy(art => art, StringComparer.Ordinal).ToList();
+            if (loaded.Count > 0) found.Add(name + " asks for " + string.Join(", ", loaded));
+            Shells.LetGo();
+        }
+        return found.Count == 0 ? null : string.Join("; ", found);
+    });
+
+    static Rect Box(FrameworkElement part, Visual root) => part.TransformToAncestor(root).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight));
+    static bool Near(double a, double b) => Math.Abs(a - b) <= 0.5;
+    static string At(Rect box) => FormattableString.Invariant($"({box.Left:0.##}, {box.Top:0.##}, {box.Width:0.##} x {box.Height:0.##})");
+
+    // Kaydet disabled, then enabled by the last digit: its Feedback border's colours, its label's ink and its opacity.
+    Line("save-disabled", () =>
+    {
+        var shell = Laid(s =>
+        {
+            ShowTrial(s, PreviewData.Cycle(Clock.Started)[3]);
+            s.Live.Code.Input!.HandleKey(Key.D4);
+            s.Live.Code.Input!.HandleKey(Key.D1);
+        });
+        var save = shell.Live.Code.Parts.SaveButton;
+        string? Drawn(bool enabled, string back, string edge, string ink)
+        {
+            if (save.IsEnabled != enabled) return "Kaydet is " + (save.IsEnabled ? "enabled" : "disabled");
+            if (save.Template.FindName("Feedback", save) is not Border part) return "Kaydet has no Feedback border";
+            // The label is the button's Content, so it inherits from the button and not from the border: it is read itself.
+            if (save.Content is not TextBlock label) return "Kaydet's content is not a label";
+            var (fill, line, text) = ((part.Background as SolidColorBrush)?.Color, (part.BorderBrush as SolidColorBrush)?.Color,
+                (label.Foreground as SolidColorBrush)?.Color);
+            if (fill != Hex(back) || line != Hex(edge) || text != Hex(ink)) return "Kaydet is drawn " + fill + " / " + line + " / " + text + ", not " + back + " / " + edge + " / " + ink;
+            for (DependencyObject? node = part; node is UIElement ui; node = VisualTreeHelper.GetParent(node))
+            {
+                if (ui.Opacity != 1) return "Kaydet is drawn at opacity " + ui.Opacity + " (" + ui.GetType().Name + ")";
+                if (ReferenceEquals(node, save)) break;
+            }
+            return null;
+        }
+        if (Drawn(false, "#14FFFFFF", "#31FFFFFF", "#8CFFFFFF") is { } disabled) return "two digits: " + disabled;
+        shell.Live.Code.Input!.HandleKey(Key.D2);
+        LayOut(shell);
+        return Drawn(true, "#E5484D", "#E5484D", "#FFFFFF") is { } full ? "three digits: " + full : null;
+    });
+
+    // A Modern murder pad key: the hit area 50 x 42 at a 52 pitch, its face 46 x 42 in the middle; a click in the hit area beside the
+    // face still types the digit.
+    Line("murder-pad-gap", () =>
+    {
+        var shell = Laid(scenes["trial-entry-murder-m"]);
+        var input = (MurderInput)shell.Live.Code.Input!;
+        var keys = ((Panel)input.FindName("PadPanel")).Children.OfType<Border>().ToList();
+        if (keys.Count != 10) return keys.Count + " keys";
+        for (var i = 0; i < keys.Count; i++)
+        {
+            var box = Box(keys[i], input);
+            if (!Near(box.Width, 50) || !Near(box.Height, 42)) return "key " + i + "'s hit area is " + At(box);
+            if (i > 0 && !Near(box.Left - Box(keys[i - 1], input).Left, 52)) return "key " + i + " is not 52 right of the one before it";
+            if (keys[i].Child is not Border face) return "key " + i + " has no face of its own";
+            var inner = Box(face, input);
+            if (!Near(inner.Width, 46) || !Near(inner.Height, 42) || !Near(inner.Left - box.Left, 2) || !Near(inner.Top, box.Top))
+                return "key " + i + "'s face " + At(inner) + " is not 46 x 42 in the middle of " + At(box);
+            if (face.Background is null || face.BorderThickness.Left != 1) return "key " + i + "'s face draws no fill or edge";
+            if (keys[i].BorderThickness.Left != 0 || keys[i].Background is not SolidColorBrush { Color.A: 0 }) return "key " + i + "'s hit area draws something";
+        }
+        input.Clear();
+        var seventh = Box(keys[7], input);
+        var hit = VisualTreeHelper.HitTest(input, new Point(seventh.Left + 1, seventh.Top + seventh.Height / 2))?.VisualHit;
+        if (!ReferenceEquals(hit, keys[7])) return "1 px inside key 7's hit area lies " + (hit?.GetType().Name ?? "nothing");
+        keys[7].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseDownEvent });
+        return input.Draft?.StartsWith('7') == true ? null : "the click typed '" + input.Draft + "', not 7";
+    });
+
+    // A Modern decoder entry: each station is 184 (186 without a sign) wide and 196 (156) high, and its TV and its counter strip
+    // are one frame each, the only drawn edge around their content (#33FFFFFF over the inset's #40000000, radius 8).
+    Line("decoder-one-frame", () =>
+    {
+        foreach (var name in new[] { "trial-entry-decoder-mhs-m", "trial-entry-decoder-chj2-m", "trial-entry-decoder-mh-m" })
+        {
+            var shell = Laid(scenes[name]);
+            var stations = VisualDescendants(shell.Live.Code.Parts.Input!).OfType<DecoderStation>().ToList();
+            if (stations.Count == 0) return name + ": no station";
+            foreach (var station in stations)
+            {
+                var high = station.Width == 184 ? 196 : 156;
+                if (!Near(station.ActualHeight, high)) return name + ": a station is " + station.ActualHeight + " high, not " + high;
+                foreach (var (what, height) in new[] { ("TV", 68), ("counter", 56) })
+                {
+                    var frames = VisualDescendants(station).OfType<Border>().Where(b => b.Width == 148 && b.Height == height).ToList();
+                    if (frames.Count != 1) return name + ": " + frames.Count + " " + what + " frames in a station";
+                    var edged = VisualDescendants(frames[0]).OfType<Border>().Prepend(frames[0])
+                        .Where(b => b.ActualWidth >= 100 && b.BorderThickness.Left > 0 && b.BorderBrush is SolidColorBrush { Color.A: > 0 }).ToList();
+                    if (edged.Count != 1 || !ReferenceEquals(edged[0], frames[0])) return name + ": the " + what + " draws " + edged.Count + " edges around its content";
+                    var colour = ((SolidColorBrush)frames[0].BorderBrush).Color;
+                    if (colour != Hex(VisualReading.Over("#40000000", "#33FFFFFF")) || frames[0].CornerRadius.TopLeft != 8)
+                        return name + ": the " + what + "'s edge is " + colour + " at radius " + frames[0].CornerRadius.TopLeft;
+                }
+            }
+            Shells.LetGo();
+        }
+        return null;
+    });
+
+    // The Glass parts' sizes (the value sheet) at 100 and 150 %, at most one device pixel off.
+    Line("glass-sizes", () =>
+    {
+        _ = Shells.New(AppTheme.Modern);
+        using var perMonitor = DpiScope.PerMonitor();
+        var off = new List<string>();
+        foreach (var scale in new[] { 1.0, 1.5 })
+        {
+            var drawn = new List<string>();
+            static T Glass<T>(T part, double scale) where T : FrameworkElement, ILookable
+            {
+                part.SetLook(CodeLook.Glass);
+                var host = new Grid { UseLayoutRounding = true };
+                VisualTreeHelper.SetRootDpi(host, new DpiScale(scale, scale));
+                host.Children.Add(part);
+                host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                host.Arrange(new Rect(host.DesiredSize));
+                host.UpdateLayout();
+                if (DpiScope.Stray(host, scale) is { } stray) throw new InvalidOperationException(stray.GetType().Name + " is not at " + scale);
+                return part;
+            }
+            void Size(string what, FrameworkElement part, double? width, double height)
+            {
+                drawn.Add(FormattableString.Invariant($"{what} {part.ActualWidth:0.##} x {part.ActualHeight:0.##}"));
+                if ((width is { } w && Math.Abs(part.ActualWidth - w) * scale > 1.001) || Math.Abs(part.ActualHeight - height) * scale > 1.001)
+                    off.Add(FormattableString.Invariant($"at {scale * 100} % the {what} is {part.ActualWidth:0.##} x {part.ActualHeight:0.##}"));
+            }
+            static FrameworkElement Named(DependencyObject root, string type) => VisualDescendants(root).OfType<FrameworkElement>().First(e => e.GetType().Name == type);
+            Size("machine", Named(Glass(new MurderInput(), scale), "MurderMachine"), 150, 156);
+            Size("monitor", Named(Glass(new BeguileInput(), scale), "BeguileMonitor"), 150, 156);
+            var broadcast = Glass(new BroadcastInput(), scale);
+            var panel = (BroadcastPanel)Named(broadcast, "BroadcastPanel");
+            Size("broadcast panel", panel, 660, 230);
+            Size("key face", VisualDescendants(panel).OfType<Border>().First(b => b.Child is TextBlock), 40, 58);
+            Size("slot", (FrameworkElement)((Panel)broadcast.FindName("SlotsPanel")).Children[0], null, 38);
+            Console.WriteLine(FormattableString.Invariant($"LOOK-CHECK sizes at {scale * 100} %: ") + string.Join(", ", drawn));
+        }
+        return off.Count == 0 ? null : string.Join("; ", off);
+    });
+
+    // An edge of a Glass part lies over its own fill, as in the approved pictures (LookTokens). Each part alone on a flat ground, drawn at
+    // 200 %: the pixel in the middle of its left edge against the sum of the value sheet's colours, within 2 levels.
+    Line("glass-edges", () =>
+    {
+        _ = Shells.New(AppTheme.Modern);
+        var ground = Hex("#7C827C");
+        var off = new List<string>();
+        static (double R, double G, double B) Over((double R, double G, double B) under, Color top)
+        {
+            var a = top.A / 255.0;
+            return (top.R * a + under.R * (1 - a), top.G * a + under.G * (1 - a), top.B * a + under.B * (1 - a));
+        }
+        static T Glass<T>(T part) where T : ILookable
+        {
+            part.SetLook(CodeLook.Glass);
+            return part;
+        }
+        // <part> lies in <whole>; <layers> are the colours under its edge, from the ground up, the edge itself last.
+        void Edge(string what, FrameworkElement whole, Func<FrameworkElement> part, params string[] layers)
+        {
+            var host = new Grid { Background = new SolidColorBrush(ground), UseLayoutRounding = true };
+            whole.HorizontalAlignment = HorizontalAlignment.Left;
+            whole.VerticalAlignment = VerticalAlignment.Top;
+            host.Children.Add(whole);
+            host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            host.Arrange(new Rect(host.DesiredSize));
+            host.UpdateLayout();
+            host.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+            host.UpdateLayout();
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(host.ActualWidth * 2), (int)Math.Ceiling(host.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+            bitmap.Render(host);
+            var box = Box(part(), host);
+            var pixel = new byte[4];
+            bitmap.CopyPixels(new Int32Rect((int)Math.Round(box.Left * 2) + 1, (int)Math.Round((box.Top + box.Height / 2) * 2), 1, 1), pixel, 4, 0);
+            var sum = layers.Aggregate(((double)ground.R, (double)ground.G, (double)ground.B), (under, top) => Over(under, Hex(top)));
+            if (Math.Abs(pixel[2] - sum.Item1) > 2 || Math.Abs(pixel[1] - sum.Item2) > 2 || Math.Abs(pixel[0] - sum.Item3) > 2)
+                off.Add(FormattableString.Invariant($"{what} is ({pixel[2]}, {pixel[1]}, {pixel[0]}), not ({sum.Item1:0}, {sum.Item2:0}, {sum.Item3:0})"));
+        }
+        static FrameworkElement Machine(DependencyObject root) => VisualDescendants(root).OfType<FrameworkElement>().First(e => e.GetType().Name == "MurderMachine");
+        var pad = Glass(new MurderInput());
+        Edge("a key", pad, () => (FrameworkElement)((Border)((Panel)pad.FindName("PadPanel")).Children[0]).Child, "#1AFFFFFF", "#24FFFFFF");
+        var plate = Glass(new MurderDisplay());
+        Edge("a plate", plate, () => Machine(plate), "#610A0A0C", "#17FFFFFF");
+        var inset = Glass(new MurderDisplay());
+        Edge("an inset", inset, () => VisualDescendants(Machine(inset)).OfType<Border>().First(b => b.Width == 114), "#610A0A0C", "#40000000", "#33FFFFFF");
+        var button = new Button { Width = 120, Height = 40 };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "SecondaryButton");
+        Edge("a secondary button", button, () => button, "#14FFFFFF", "#1FFFFFFF");
+        var card = new Border { Width = 120, Height = 60, Style = (Style)new ModernLayout().Resources["GlassCard"] };
+        Edge("an info card", card, () => card, "#610A0A0C", "#17FFFFFF");
+        // The broadcast panel's edge is laid over a frame that fills under it: the same sum by another road.
+        var broadcast = new BroadcastPanel(null);
+        broadcast.SetLook(CodeLook.Glass);
+        Edge("the broadcast panel", broadcast, () => broadcast, "#610A0A0C", "#17FFFFFF");
+        // A decoder station's and its keypad's edge likewise; the station's TV and a truth card's screen are insets in a plate.
+        static DecoderStation Station()
+        {
+            var station = Glass(new DecoderStation(null, false));
+            station.Show(null, new int?[] { null, null, null }, false, null, false);
+            return station;
+        }
+        var plain = Station();
+        Edge("a decoder station", plain, () => plain, "#610A0A0C", "#17FFFFFF");
+        var tv = Station();
+        Edge("a decoder's TV", tv, () => VisualDescendants(tv).OfType<Border>().First(b => b.Width == 148 && b.Height == 68),
+            "#610A0A0C", "#40000000", "#33FFFFFF");
+        var keypad = Glass(new PuzzleKeypad(KeypadFace.AmberTag, KeypadLayout.Vault));
+        Edge("the decoder's keypad", keypad, () => keypad, "#610A0A0C", "#17FFFFFF");
+        // The entry's first card is the active one, its screen the inset; the second is blank, its screen fainter.
+        foreach (var (what, index, fill, line) in new[] { ("a truth screen", 0, "#40000000", "#33FFFFFF"), ("a blank truth screen", 1, "#23000000", "#1CFFFFFF") })
+        {
+            var truth = Glass(new TruthInput(4));
+            Edge(what, truth, () => VisualDescendants(VisualDescendants(truth).Where(e => e.GetType().Name == "TruthCard").ElementAt(index))
+                .OfType<Border>().First(b => b.Width == 50 && b.Height == 46), "#610A0A0C", fill, line);
+        }
+        return off.Count == 0 ? null : string.Join("; ", off);
+    });
+
+    Line("stamp-beside-header", () =>
+    {
+        foreach (var name in new[] { "trial-known-murder-m", "trial-known-decoder-mhs-m", "trial-known-beguile-m", "trial-known-truth-m", "trial-known-raw-m", "trial-entry-murder-m" })
+        {
+            var shell = Laid(scenes[name]);
+            var parts = shell.Live.Code.Parts;
+            var area = (FrameworkElement)Layout(shell).Code;
+            var letters = VisualDescendants(parts.Header).OfType<TextBlock>().Where(t => Shown(t, shell.Live)).Select(t => Box(t, area))
+                .Aggregate(Rect.Empty, (all, box) => Rect.Union(all, box));
+            if (letters.IsEmpty) return name + ": the header shows no text";
+            var row = Box(parts.Header, area);
+            if (!Near(row.Height, 56) || !Near(letters.Top + letters.Height / 2, row.Top + 28)) return name + ": the label " + At(letters) + " is not centred on the 56 row " + At(row);
+            if (name.Contains("-entry-", StringComparison.Ordinal))
+            {
+                if (Shown(parts.Stamp, shell.Live)) return name + ": the stamp shows in an entry";
+                if (!Near(letters.Left + letters.Width / 2, 546)) return name + ": the label " + At(letters) + " is not centred on the area";
+            }
+            else
+            {
+                var pill = ((CodeStamp)parts.Stamp).Pill;
+                if (!Shown(pill, shell.Live)) return name + ": no pill";
+                var box = Box(pill, area);
+                if (!Near(box.Height, 28) || pill.CornerRadius.TopLeft != 14) return name + ": the pill is " + At(box) + " with radius " + pill.CornerRadius.TopLeft;
+                if (!Near(box.Left, letters.Right + 12)) return name + ": the pill " + At(box) + " is not 12 right of the label " + At(letters);
+                if (!Near(box.Top + box.Height / 2, row.Top + 28)) return name + ": the pill " + At(box) + " is not centred on the 56 row " + At(row);
+                if (!Near((letters.Left + box.Right) / 2, 546)) return name + ": the label and the pill are not centred on the area: " + At(letters) + " " + At(box);
+            }
+            Shells.LetGo();
+        }
+        return null;
+    });
+
+    Line("broadcast-side-column", () =>
+    {
+        // The player's own record (two lines in the 212 column) and the archive's (one line, with a vote row).
+        foreach (var (meta, wrapped) in new (CodeMeta?, bool)[] { (null, true), (Sources.ArchiveDown, false) })
+        {
+            var shell = Laid(s => ShowSource(s, PreviewData.Cycle(Clock.Started)[4], meta));
+            var what = wrapped ? "two lines: " : "one line: ";
+            var parts = shell.Live.Code.Parts;
+            var area = (FrameworkElement)Layout(shell).Code;
+            var display = BroadcastPanelShown(shell, "broadcast-side-column");
+            if (parts.OwnLine.ActualHeight > 24 != wrapped) return what + "the source line is " + parts.OwnLine.ActualHeight + " high";
+            var panel = Box(FindLogical<BroadcastPanel>(display)!, area);
+            var stamp = (CodeStamp)parts.Stamp;
+            if (VisualTreeHelper.GetParent(stamp) is not FrameworkElement slot || !Near(slot.ActualHeight, 114)) return what + "the stamp is not in a 114 high slot";
+            var (inSlot, pill) = (Box(slot, area), Box(stamp.Pill, area));
+            if (!Near(pill.Left + pill.Width / 2, inSlot.Left + inSlot.Width / 2) || !Near(pill.Top + pill.Height / 2, inSlot.Top + 57))
+                return what + "the pill " + At(pill) + " is not centred in its slot " + At(inSlot);
+            if (!Near(inSlot.Top, panel.Top - 4)) return what + "the slot " + At(inSlot) + " does not start 4 above the panel " + At(panel);
+            var edit = Box(parts.EditButton, area);
+            if (!Near(edit.Bottom, panel.Bottom) || !Near(edit.Width, 212) || !Near(edit.Height, 42))
+                return what + "Düzelt " + At(edit) + " does not end at the panel's bottom " + At(panel) + " at 212 x 42";
+            Shells.LetGo();
+        }
+        return null;
+    });
+
+    Line("no-code-centred", () =>
+    {
+        var shell = Laid(scenes["trial-nocode-m"]);
+        var parts = shell.Live.Code.Parts;
+        if (!Shown(parts.NoCode, shell.Live)) return "no panel";
+        var box = Box(parts.NoCode, (FrameworkElement)Layout(shell).Code);
+        return Near(box.Left, 246) && Near(box.Top, 108) && Near(box.Width, 600) && Near(box.Height, 132) ? null : "the panel is at " + At(box) + ", not (246, 108, 600 x 132)";
+    });
+    TruthLookChecks(Line, Laid, scenes);
+    return bad;
+}
+
+// LOOK-CHECK's lines of Win the Truth and the candidates card in the Glass look: the switcher's neutral indicator, every room name
+// whole in every language (the chips, the entry's cards, the saved cards), and the card's column with Kaydet inside the code area.
+static void TruthLookChecks(Action<string, Func<string?>> line, Func<Action<ShellView>, ShellView> laid, Dictionary<string, Action<ShellView>> scenes)
+{
+    static string Hex(Brush? brush) => brush is SolidColorBrush solid ? solid.Color.ToString() : brush?.GetType().Name ?? "none";
+    static void Again(ShellView shell)
+    {
+        LayOut(shell);
+        shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+        LayOut(shell);
+    }
+
+    line("truth-switcher-neutral", () =>
+    {
+        var shell = laid(scenes["trial-entry-truth-m"]);
+        var input = TruthEntry(shell, "truth-switcher-neutral");
+        input.Clear();
+        input.SelectSlot(0);
+        input.PickSign("water");
+        input.SelectSlot(1);
+        Again(shell);
+        var indicator = (Border)input.FindName("SegIndicator");
+        if (Hex(indicator.Background) != "#29FFFFFF" || Hex(indicator.BorderBrush) != VisualReading.Over("#29FFFFFF", "#33FFFFFF") || indicator.BorderThickness.Left != 1
+            || indicator.CornerRadius.TopLeft != 6 || indicator.Effect is not null)
+            return "the indicator is " + Hex(indicator.Background) + " with a " + indicator.BorderThickness.Left + " px " + Hex(indicator.BorderBrush) + " edge";
+        var label = VisualDescendants(input).OfType<TextBlock>().Single(t => t.Text == WindowText.TruthRound(1).ToUpper(Strings.Current.Culture));
+        if (Hex(label.Foreground) != "#FFECECEF") return "the shown round's label is " + Hex(label.Foreground);
+        return Hex(input.RoundCountInk(0)) == "#FFE5484D" ? null : "the partial round's count is " + Hex(input.RoundCountInk(0));
+    });
+
+    foreach (var language in Locales.All)
+        line("truth-names-whole-" + language, () =>
+        {
+            UiLanguage.Use(language);
+            var shell = laid(scenes["trial-entry-truth-m"]);
+            var input = TruthEntry(shell, "truth-names-whole");
+            // A chip's name is measured free and compared with the room inside its 1 px edge.
+            var chips = 0;
+            foreach (var text in VisualDescendants(input).OfType<TextBlock>().Where(t => TruthCode.Rooms.Any(room => room.Name == t.Text)))
+            {
+                if (VisualTreeHelper.GetParent(text) is not Border face) continue;
+                var copy = new TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight };
+                copy.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                if (copy.DesiredSize.Width > face.ActualWidth - 2)
+                    return "the chip '" + text.Text + "' needs " + copy.DesiredSize.Width.ToString("0.#") + " of " + (face.ActualWidth - 2);
+                chips++;
+            }
+            if (chips != TruthCode.Rooms.Count) return chips + " room chips read, not " + TruthCode.Rooms.Count;
+            var rooms = TruthCode.Rooms.Select(room => room.Key).ToList();
+            for (var i = 0; i < rooms.Count; i++)
+            {
+                input.SelectSlot(i % 4);
+                input.PickRoom(rooms[i]);
+                Again(shell);
+                if (input.CutRooms.Count > 0) return "the entry's card cuts " + string.Join(", ", input.CutRooms);
+            }
+            Shells.LetGo();
+            // Two saved codes of twelve entries each hold every room.
+            foreach (var first in new[] { 0, rooms.Count - 12 })
+            {
+                var saved = "4|" + string.Join("|", Enumerable.Range(0, 3).Select(r =>
+                    string.Join(" ", Enumerable.Range(0, 4).Select(d => rooms[first + 4 * r + d] + ".sleep." + (d + 1)))));
+                var known = laid(s => ShowTrial(s, PreviewData.Trial("FPI_MT02", "Easy", "812812", Clock.Started), new AnswerStore(
+                    AnswerTable.Empty.Put(new AnswerEntry("FPI_MT02", "812812", saved, "Easy", new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero))), _ => null)));
+                if (known.Live.Code.Parts.Display is not TruthDisplay display) return "the saved code is not drawn as rounds";
+                if (display.CutRooms.Count > 0) return "the saved cards cut " + string.Join(", ", display.CutRooms);
+                Shells.LetGo();
+            }
+            return null;
+        });
+
+    line("candidates-column", () =>
+    {
+        // The murder notepad with its three digits typed: the card, Kaydet and Temizle in one column.
+        var shell = laid(CandidateScenes().Single(scene => scene.Name == "trial-candidates-murder").Build);
+        foreach (var key in new[] { Key.D1, Key.D1 }) shell.Live.Code.Input!.HandleKey(key);
+        Again(shell);
+        var parts = shell.Live.Code.Parts;
+        if (!Shown(parts.Candidates, shell.Live) || !Shown(parts.SaveButton, shell.Live)) return "no card or no Kaydet";
+        var area = (FrameworkElement)Descendants(shell.Live).OfType<ModernLayout>().Single().Code;
+        Rect Box(FrameworkElement part) => part.TransformToAncestor(area).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight));
+        if (Math.Abs(parts.SaveButton.ActualHeight - 36) > 0.5 || Math.Abs(parts.ClearButton.ActualHeight - 36) > 0.5)
+            return "Kaydet and Temizle are " + parts.SaveButton.ActualHeight + " and " + parts.ClearButton.ActualHeight + " high, not 36";
+        return Box(parts.ClearButton).Bottom <= area.ActualHeight + 0.5 ? null
+            : "Temizle ends at " + Box(parts.ClearButton).Bottom.ToString("0.#") + ", under the area's " + area.ActualHeight;
+    });
 }
 
 // Shown on screen: Visible along the whole visual chain up to <root> (IsVisible is false for a shell with no window).
@@ -1586,6 +2641,31 @@ static void BeguileMidEntry(ShellView shell)
     ShowTrial(shell, PreviewData.Cycle(Clock.Started)[7]);
     var input = shell.Live.Code.Input as BeguileInput ?? throw new InvalidOperationException("BeguileMidEntry: the entry is not the Beguile input.");
     input.PickSymbol("moon");
+}
+
+// The owner, 2026-12-24: Exfiltrate the Prison takes the Beguile code. A saved one and an entry half done, both with a symbol in two
+// places. --soon draws these too.
+static IEnumerable<(string Name, Action<ShellView> Build)> PrisonScenes()
+{
+    yield return ("trial-known-prison", PrisonKnown);
+    yield return ("trial-entry-prison", PrisonMidEntry);
+}
+
+static void PrisonKnown(ShellView shell)
+{
+    var store = new AnswerStore(PreviewData.CreateStore().Table.Put(
+        new AnswerEntry("PFC_MT01", "396396", "crown crown moon club", "Hard", new DateTimeOffset(2026, 12, 24, 21, 0, 0, TimeSpan.Zero))), _ => null);
+    ShowTrial(shell, PreviewData.Trial("PFC_MT01", "Hard", "396396", Clock.Started), store);
+    if (shell.Live.Code.Parts.Display is not BeguileDisplay) throw new InvalidOperationException("trial-known-prison: the code is not on the Beguile monitors.");
+}
+
+// The crown on monitors 1 and 2, monitor 3 active.
+static void PrisonMidEntry(ShellView shell)
+{
+    ShowTrial(shell, PreviewData.Trial("PFC_MT01", "Hard", "396396", Clock.Started));
+    var input = shell.Live.Code.Input as BeguileInput ?? throw new InvalidOperationException("trial-entry-prison: the entry is not the Beguile input.");
+    input.PickSymbol("crown");
+    input.PickSymbol("crown");
 }
 
 // The Decoder entries of the Cycle (13, 15, 17) half done, through the code section's key path. Throws when the draft or the
@@ -1659,7 +2739,7 @@ static void DecoderChecks(string localesFolder)
         {
             var table = AnswerTable.Empty.Put(new AnswerEntry("MHS_MT01", "282282", "Triangle 43 · Skull 345 · Sun 574", "Normal", at));
             ShowTrial(s, cycle[12], new AnswerStore(table, _ => null));
-            if (s.Live.Code.Parts.Display is not FreeTextDisplay)
+            if (s.Live.Code.Parts.Display is not RawCodeDisplay)
                 throw new InvalidOperationException("unparsed-shows-raw-edit-empty: Known is " + s.Live.Code.Parts.Display?.GetType().Name + ", not the raw text.");
             s.Live.Code.Parts.EditButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             var input = s.Live.Code.Input as DecoderInput ?? throw new InvalidOperationException("unparsed-shows-raw-edit-empty: Duzelt opened no Decoder entry.");
@@ -1728,6 +2808,7 @@ static void DecoderChecks(string localesFolder)
         }),
     };
     RunChecks("DECODER-CHECK", checks, localesFolder);
+    RunChecks("DECODER-CHECK", checks, localesFolder, AppTheme.Modern, "-m");
 }
 
 // A trial without a puzzle code: the no-code panel in each design (the Cycle state ORS_MT01).
@@ -1744,6 +2825,34 @@ static IEnumerable<(string Name, Action<ShellView> Build)> NoCodeScenes()
     yield return ("trial-longest-title", s => ShowTrial(s, LongestTitle()));
     yield return ("trial-longest-title-d6", s => { s.Live.SetDesign(DesignId.Design6); ShowTrial(s, LongestTitle()); });
     yield return ("trial-longest-title-d7", s => { s.Live.SetDesign(DesignId.Design7); ShowTrial(s, LongestTitle()); });
+    // Spec 2026-12-22-season8-trials: a former free-text trial and an id the catalog does not know (the preview's NEW_MT01, on the seed
+    // without a stored code) show the soon panel; the three Season 8 trials show their name, map and photo (Exfiltrate the Prison over its Beguile entry, the others over the panel).
+    yield return ("trial-soon-ch", s => ShowTrial(s, PreviewData.Trial("CH_Trial", "Normal", "396396", Clock.Started)));
+    yield return ("trial-soon-unknown", s => ShowTrial(s, PreviewData.Cycle(Clock.Started)[1]));
+    foreach (var scene in SoonKnownScenes()) yield return scene;
+    yield return ("trial-season8-bl", s => ShowTrial(s, PreviewData.Trial("BL_Trial", "Hard", "396396", Clock.Started)));
+    yield return ("trial-season8-pfc", s => ShowTrial(s, PreviewData.Trial("PFC_MT01", "Hard", "396396", Clock.Started)));
+    yield return ("trial-season8-res", s => ShowTrial(s, PreviewData.Trial("RES_MT03", "Hard", "396396", Clock.Started)));
+}
+
+// Final fix wave, ruling 1(b): PF_Trial on seed 8008 with the community code 4601 added by Rook (no own code), in each design: the code
+// shows read-only (the raw text, the stamp, the adder's line and the vote row, no Düzelt). --soon draws these too.
+static IEnumerable<(string Name, Action<ShellView> Build)> SoonKnownScenes()
+{
+    yield return ("trial-soon-known-pf", SoonKnown);
+    yield return ("trial-soon-known-pf-d6", s => { s.Live.SetDesign(DesignId.Design6); SoonKnown(s); });
+    yield return ("trial-soon-known-pf-d7", s => { s.Live.SetDesign(DesignId.Design7); SoonKnown(s); });
+}
+
+static void SoonKnown(ShellView shell)
+{
+    var store = PreviewData.CreateStore();
+    store.SetCommunity(CommunityCodes.Create("render", new (AnswerEntry, CodeMeta?)[]
+    {
+        (new AnswerEntry("PF_Trial", "8008", "4601", null, new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero)), Sources.ByNone),
+    }, PreviewData.Contributors()));
+    shell.Live.UseVotes(() => true, (trial, seed, _, pressed) => store.ApplyVote(trial, seed, pressed));
+    ShowTrial(shell, PreviewData.Trial("PF_Trial", "Normal", "8008", Clock.Started), store);
 }
 
 // The Cycle state for SR_Trial (coming soon), found by id so a later state before it does not move it.
@@ -1752,6 +2861,480 @@ static TrialState SoonState() => PreviewData.Cycle(Clock.Started).Last(t => t.Tr
 static TrialState LongestTitle() => PreviewData.Trial(
     TrialCatalog.Ids.OrderByDescending(id => TrialCatalog.TrialName(id).Length).ThenBy(id => id, StringComparer.Ordinal).First(),
     "Hard", "512512", Clock.Started);
+
+// The preview store with a Vault (MHS_MT01) code that does not parse at 282282, the Cycle's [12]: Known shows it raw (RawCodeDisplay).
+static AnswerStore RawStore() => new(PreviewData.CreateStore().Table.Put(
+    new AnswerEntry("MHS_MT01", "282282", RawCode, "Normal", new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero))), _ => null);
+
+// SOON-CHECK ok|BAD <name> (spec 2026-12-22-season8-trials). A trial without a built code design, the eleven Soon catalog ids and an id the
+// catalog does not know (ZZ_MT01), shows the soon panel and nothing to type in every design, seeded and seedless: no input, display or
+// button, no ICodeInput in the live view, no snapshot, no quick-entry key, no code on the island (soon-every-pending-trial: seeds with no
+// code). A former free-text trial's code stored for the run's real seed (own or community) shows read-only, with no Düzelt, entry, quick
+// entry or REF; its seedless code and every draft stay stored and hidden; no key, tick or hidden button changes them (soon-stored-code-read-only).
+// A designed trial's stored code that does not parse shows raw (raw-display-unparsable). The soon texts fit the panel in every language
+// and design at 100 % and 150 % (soon-texts-fit, with its control). The Season 8 trials show their name, map and photo on the live card and
+// the island (season8-named). Exfiltrate the Prison has the Beguile entry in every design, takes a symbol in two places and shows a stored
+// code that is not four symbols raw (prison-takes-beguile). Returns the number of BAD lines.
+static int SoonChecks(string localesFolder)
+{
+    var bad = 0;
+    void Line(string name, Func<string?> check)
+    {
+        string? reason;
+        try { reason = check(); }
+        catch (Exception e) { reason = "threw " + e.GetType().Name + ": " + e.Message; }
+        if (reason is null) Console.WriteLine("SOON-CHECK ok " + name);
+        else
+        {
+            bad++;
+            Console.WriteLine("SOON-CHECK BAD " + name + " " + reason);
+        }
+        Shells.LetGo();
+    }
+    ShellView Shell(string language, DesignId design, AppTheme theme = AppTheme.Outlast)
+    {
+        Art.LocalesFolder = localesFolder;
+        UiLanguage.Use(language);
+        var shell = Shells.New(theme);
+        shell.Live.SetDesign(design);
+        return shell;
+    }
+    // m is a Modern shell, which draws one layout whatever the design.
+    var designs = new[]
+    {
+        ("d5", DesignId.Design5, AppTheme.Outlast), ("d6", DesignId.Design6, AppTheme.Outlast), ("d7", DesignId.Design7, AppTheme.Outlast),
+        ("m", DesignId.Design5, AppTheme.Modern),
+    };
+    var at = new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
+    static TrialState Seeded(string id, string difficulty = "Normal") => PreviewData.Trial(id, difficulty, "396396", Clock.Started);
+    static TrialState NoSeed(string id, string difficulty = "Normal") => PreviewData.Trial(id, difficulty, null, Clock.Started) with { RunStart = Clock.Started };
+
+    // The eleven are the catalog's own Soon ids (the list cannot drift from it); ZZ_MT01 is an id the catalog does not know.
+    var soonIds = new[] { "SR_Trial", "SRR_MT01", "SRR_MT03", "CH_Trial", "CHJ_MT01", "PSA_MT01", "SRR_MT02", "DTS_MT01", "PF_Trial", "RES_MT03", "BL_Trial" };
+    Line("soon-ids-are-the-catalogs", () =>
+    {
+        var catalog = TrialCatalog.Ids.Where(id => PuzzleCatalog.For(id) == PuzzleFormat.Soon).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        return catalog.SequenceEqual(soonIds.OrderBy(id => id, StringComparer.Ordinal)) ? null : "the catalog's Soon ids are " + string.Join(",", catalog);
+    });
+    foreach (var id in soonIds.Append("ZZ_MT01"))
+        foreach (var (suffix, design, theme) in designs)
+            Line("soon-every-pending-trial " + id + " " + suffix, () =>
+            {
+                var shell = Shell(Locales.Turkish, design, theme);
+                var store = PreviewData.CreateStore();
+                if (IslandKeys.ModeKeys(QuickKind.Code, id).Count > 0) return "quick entry has mode keys for it";
+                foreach (var run in new[] { Seeded(id), NoSeed(id) })
+                {
+                    var which = run.Seed is null ? "seedless: " : "seeded: ";
+                    ShowTrial(shell, run, store);
+                    LayOut(shell);
+                    if (SoonPanelProblem(shell) is { } problem) return which + problem;
+                    var fake = new FakeHotkeys();
+                    var quick = new QuickEntry(fake, shell.Live);
+                    quick.Update(true, run, null, Clock.Now);
+                    if (quick.OpenKeyHeld || fake.Held.Count > 0) return which + "quick entry holds " + string.Join(",", fake.Held.Keys);
+                    if (quick.Press(IslandKeys.OpenId, Clock.Now, true) || quick.View is not null) return which + "F1 opened a mode";
+                    foreach (var showsStart in new[] { false, true })
+                    {
+                        var model = IslandModels.Build(shell.Live, store, new IslandTimers(), quick, run with { StartedAt = showsStart ? null : run.StartedAt },
+                            PreviewData.Network, null, Clock.Now, showsStart);
+                        if (model is null) return which + "the island has no model";
+                        if (model.Kind != (showsStart ? IslandKind.Start : IslandKind.Compact) || model.Tiles is not null || model.CodeText is not null
+                            || model.Symbols is not null || model.Chip is not null || model.OpenKey is not null)
+                            return which + "the island shows " + model.Kind + " with a code '" + model.CodeText + "', a chip '" + model.Chip + "' or the key '" + model.OpenKey + "'";
+                    }
+                    quick.ReleaseAll();
+                }
+                return null;
+            });
+
+    // Final fix wave, ruling 1(b): PF_Trial (free text until Season 8) with an own seeded code, a community seeded code (added by Rook), an
+    // own seedless code and a draft for each run. Each seeded code shows read-only (its raw text, the stamp, the source line and, for the
+    // community code, its vote row; no Düzelt, no entry, a Known snapshot); the seedless run shows the soon panel. No key, Tab, F1, REF or
+    // hidden Düzelt/Kaydet/Temizle changes anything; the island draws the code as a known raw code; the store and the drafts are kept, and
+    // the Son imtihan strip and the lobby chip show the seeded codes as known.
+    Line("soon-stored-code-read-only", () =>
+    {
+        var ownRun = Seeded("PF_Trial");
+        var sharedRun = PreviewData.Trial("PF_Trial", "Normal", "8008", Clock.Started);
+        var seedless = NoSeed("PF_Trial");
+        var stored = new AnswerEntry("PF_Trial", "396396", "Taç 1, Kupa 5", "Normal", at);
+        var own = new AnswerEntry("PF_Trial", "", "Taç 2, Kupa 6", null, at);
+        var shared = new AnswerEntry("PF_Trial", "8008", "4601", null, at);
+        var store = new AnswerStore(AnswerTable.Empty.Put(stored).Put(own), _ => null);
+        store.SetCommunity(CommunityCodes.Create("render", new (AnswerEntry, CodeMeta?)[] { (shared, Sources.ByNone) }, PreviewData.Contributors()));
+        var changes = 0;
+        store.Saved += _ => changes++;
+        store.Removed += _ => changes++;
+        store.Cleared += () => changes++;
+        var drafts = PreviewData.CreateDrafts(DraftTable.Empty.Put(ownRun.RunKey, "Taç 3", at).Put(sharedRun.RunKey, "46", at).Put(seedless.RunKey, "AB", at));
+        foreach (var (suffix, design, theme) in designs)
+            foreach (var (run, shown) in new (TrialState Run, AnswerEntry? Shown)[] { (ownRun, stored), (sharedRun, shared), (seedless, null) })
+            {
+                var where = suffix + " " + (run.Seed ?? "seedless") + ": ";
+                var shell = Shell(Locales.Turkish, design, theme);
+                shell.Live.UseVotes(() => true, (t, s, _, pressed) => store.ApplyVote(t, s, pressed));
+                shell.Live.Bind(store, drafts);
+                shell.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, run), run, PreviewData.Network, Clock.Now);
+                LayOut(shell);
+                string? Problem() => shown is null ? SoonPanelProblem(shell) : ReadOnlyProblem(shell, shown, ReferenceEquals(shown, shared) ? Sources.ByNone : null);
+                if (Problem() is { } problem) return where + problem;
+                // Nothing a key, Tab, F1, a tick, a REF or a hidden button could reach does anything.
+                var code = shell.Live.Code;
+                code.Sync();
+                foreach (var key in new[] { Key.D1, Key.D4, Key.A, Key.Back, Key.Delete, Key.Enter, Key.Escape })
+                    if (code.HandleKey(key, ModifierKeys.None) || code.HandleQuickKey(key)) return where + key + " was taken";
+                if (code.HandleQuickKey(Key.Tab)) return where + "Tab was taken";
+                code.TrySave();
+                code.UseRef(12);
+                foreach (var button in new[] { code.Parts.EditButton, code.Parts.SaveButton, code.Parts.ClearButton })
+                    button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var fake = new FakeHotkeys();
+                var quick = new QuickEntry(fake, shell.Live);
+                foreach (var state in new[] { run, run with { EndedAt = Clock.Now } })
+                {
+                    quick.Update(true, state, null, Clock.Now);
+                    if (quick.OpenKeyHeld || fake.Held.Count > 0) return where + "quick entry holds " + string.Join(",", fake.Held.Keys);
+                    if (quick.Press(IslandKeys.OpenId, Clock.Now, true) || quick.View is not null) return where + "F1 opened a mode";
+                }
+                if (shell.Live.OpenRef()) return where + "a REF field opened";
+                code.Sync();
+                LayOut(shell);
+                if (Problem() is { } after) return where + "after the keys, Tab, F1, the REF and the hidden buttons: " + after;
+                // The island: the panel's run shows no code; a read-only code is a found raw code (folded onto the Compact pill later).
+                var model = IslandModels.Build(shell.Live, store, new IslandTimers(), quick, run, PreviewData.Network, null, Clock.Now, false);
+                if (shown is null)
+                {
+                    if (model is null || model.Kind != IslandKind.Compact || model.Tiles is not null || model.CodeText is not null || model.Symbols is not null || model.OpenKey is not null)
+                        return where + "the island shows " + model?.Kind + " with '" + model?.CodeText + "'";
+                }
+                else
+                {
+                    var folded = IslandView.For(new IslandInput(run, PreviewData.Network, null, Clock.Now, shell.Live.Snapshot, store.Table) { Folded = true });
+                    foreach (var (seen, kind) in new[] { (model, IslandKind.Found), (folded, IslandKind.Compact) })
+                        if (seen is null || seen.Kind != kind || seen.CodeText != shown.Code || seen.Tiles is not null || seen.OpenKey is not null)
+                            return where + "the island shows " + seen?.Kind + " with '" + seen?.CodeText + "', tiles " + (seen?.Tiles is not null) + " or the key '" + seen?.OpenKey + "'";
+                }
+                quick.ReleaseAll();
+            }
+        if (!Equals(store.Own.Find(stored), stored) || !Equals(store.Own.Find(own), own) || store.Own.Count != 2 || changes != 0)
+            return "the own codes changed: " + string.Join(", ", store.Own.Entries.Select(e => e.Seed + "/" + e.Code)) + " (" + changes + " saves, removals or clears)";
+        if (store.Table.Find("PF_Trial", "8008")?.Code != "4601") return "the community code is gone";
+        if (drafts.Find(ownRun.RunKey) != "Taç 3" || drafts.Find(sharedRun.RunKey) != "46" || drafts.Find(seedless.RunKey) != "AB")
+            return "the drafts are '" + drafts.Find(ownRun.RunKey) + "', '" + drafts.Find(sharedRun.RunKey) + "' and '" + drafts.Find(seedless.RunKey) + "'";
+        // The lobby after each run: the strip and the island's chip show the seeded codes as known, the seedless run nothing.
+        foreach (var (run, shown) in new (TrialState Run, AnswerEntry? Shown)[] { (ownRun, stored), (sharedRun, shared), (seedless, null) })
+        {
+            var last = new LastTrial(run with { EndedAt = Clock.Now }, PreviewData.Network);
+            var line = LastTrialLine.For(last, store.Table, Clock.Now, run.Seed is null ? own : null);
+            var lobby = IslandView.For(new IslandInput(TrialState.Inactive, PreviewData.Network, last, Clock.Now, null, store.Table) { LastRunEntry = run.Seed is null ? own : null });
+            var chip = shown is null ? null : WindowText.IslandSavedChip;
+            var codeLine = shown is null ? null : "Şifre: " + shown.Code;
+            if (line.CodeLine != codeLine || lobby is not { Kind: IslandKind.Lobby } || lobby.SavedChip != chip)
+                return (run.Seed ?? "seedless") + " in the lobby: the strip reads '" + line.CodeLine + "', the island is " + lobby?.Kind + " with the chip '" + lobby?.SavedChip + "'";
+        }
+        return null;
+    });
+
+    // The read-only scenes drawn by --soon show what they are meant to.
+    foreach (var (name, build) in SoonKnownScenes().Append(("trial-soon-known-pf-m", SoonKnown)))
+        Line(name, () =>
+        {
+            var shell = Shell(Locales.Turkish, DesignId.Design5, ThemeOf(name));
+            build(shell);
+            LayOut(shell);
+            return ReadOnlyProblem(shell, new AnswerEntry("PF_Trial", "8008", "4601", null, at), Sources.ByNone);
+        });
+
+    // Review Focus 4: a Vault code that does not parse still shows, as its raw text.
+    foreach (var (suffix, design, theme) in designs)
+        Line("raw-display-unparsable " + suffix, () =>
+        {
+            var shell = Shell(Locales.Turkish, design, theme);
+            ShowTrial(shell, PreviewData.Cycle(Clock.Started)[12], RawStore());
+            LayOut(shell);
+            if (shell.Live.Code.Parts.Display is not RawCodeDisplay display) return "Known is " + shell.Live.Code.Parts.Display?.GetType().Name + ", not the raw text";
+            var text = Descendants(display).OfType<TextBlock>().SingleOrDefault()?.Text;
+            if (text != RawCode) return "the raw display reads '" + text + "'";
+            if (!Shown(display, shell) || display.ActualWidth <= 0) return "the raw display is not shown";
+            return shell.Live.Code.Input is null ? null : "an input is open over the stored code";
+        });
+
+    // Review Focus 5: the soon texts fit the panel (no ellipsis, no glyph outside the plate, the plate inside the live page).
+    foreach (var language in Locales.All)
+        foreach (var (suffix, design, theme) in designs)
+            foreach (var scale in new[] { 1.0, 1.5 })
+                Line("soon-texts-fit " + language[..2] + " " + suffix + " " + (scale == 1 ? "100" : "150"), () =>
+                {
+                    var shell = Shell(language, design, theme);
+                    ShowTrial(shell, Seeded("CH_Trial"));
+                    LayOutAtDpi(shell, scale);
+                    return SoonPanelProblem(shell) ?? SoonTextProblem(shell);
+                });
+    // The control: the same panel squeezed to 300 x 40 DIP must overflow, so the reading can see an overflow.
+    Line("soon-texts-fit-control", () =>
+    {
+        var shell = Shell(Locales.Turkish, DesignId.Design5);
+        ShowTrial(shell, Seeded("CH_Trial"));
+        shell.Live.Code.Parts.NoCode.Width = 300;
+        shell.Live.Code.Parts.NoCode.Height = 40;
+        LayOutAtDpi(shell, 1.0);
+        return SoonTextProblem(shell) is null ? "a panel of 300 x 40 DIP reads as fitting" : null;
+    });
+
+    // The owner, 2026-12-24: Exfiltrate the Prison takes the Beguile code. A seeded run with no stored code gets the entry FPI_MT01 gets
+    // (four monitors, ten symbol keys, no quick-entry key); a symbol put in two places is saved and both show; a stored "4601" (the
+    // trial was read-only until then) shows as its raw text with no entry over it.
+    foreach (var (suffix, design, theme) in designs)
+        Line("prison-takes-beguile " + suffix, () =>
+        {
+            var beguile = Shell(Locales.Turkish, design, theme);
+            ShowTrial(beguile, Seeded("FPI_MT01", "Hard"));
+            var theirs = beguile.Live.Code.Input?.GetType();
+            if (theirs != typeof(BeguileInput)) return "the control: FPI_MT01's entry is " + theirs?.Name;
+            var shell = Shell(Locales.Turkish, design, theme);
+            var store = PreviewData.CreateStore();
+            if (store.Table.Find("PFC_MT01", "396396") is not null) return "the preview store already holds a code for the run";
+            var run = Seeded("PFC_MT01", "Hard");
+            ShowTrial(shell, run, store);
+            LayOut(shell);
+            var code = shell.Live.Code;
+            if (code.Input is not BeguileInput entry) return "the entry is " + (code.Input?.GetType().Name ?? "missing");
+            if (!Shown(entry, shell) || entry.ActualWidth <= 0) return "the entry is not shown";
+            if (Shown(code.Parts.NoCode, shell)) return "the no-code panel is shown";
+            FrameworkElement[] Monitors(FrameworkElement root) =>
+                VisualDescendants(root).Concat(Descendants(root)).OfType<FrameworkElement>().Where(e => e.GetType().Name == "BeguileMonitor").Distinct().ToArray();
+            var monitors = Monitors(entry).Length;
+            if (monitors != 4) return monitors + " monitors";
+            var keys = VisualDescendants(entry).Concat(Descendants(entry)).OfType<Button>().Distinct().Select(AutomationProperties.GetName).OrderBy(n => n, StringComparer.Ordinal);
+            var symbols = BeguileCode.Symbols.Select(WindowText.BeguileSymbol).OrderBy(n => n, StringComparer.Ordinal);
+            if (!keys.SequenceEqual(symbols)) return "the keys are " + string.Join(",", keys);
+            var fake = new FakeHotkeys();
+            var quick = new QuickEntry(fake, shell.Live);
+            quick.Update(true, run, null, Clock.Now);
+            if (quick.OpenKeyHeld || fake.Held.Count > 0) return "quick entry holds " + string.Join(",", fake.Held.Keys);
+            quick.ReleaseAll();
+            foreach (var symbol in new[] { "crown", "crown", "moon", "club" }) entry.PickSymbol(symbol);
+            code.TrySave();
+            LayOut(shell);
+            var saved = store.Own.Find("PFC_MT01", "396396")?.Code;
+            if (saved != "crown crown moon club") return "the stored code is '" + saved + "'";
+            if (code.Input is not null || code.Parts.Display is not BeguileDisplay display)
+                return "after Kaydet: the display is " + code.Parts.Display?.GetType().Name + " and the input " + code.Input?.GetType().Name;
+            var shown = Monitors(display).Select(AutomationProperties.GetName).ToArray();
+            var expected = new[] { "crown", "crown", "moon", "club" }.Select((k, i) => (i + 1) + ": " + WindowText.BeguileSymbol(k)).ToArray();
+            if (!shown.SequenceEqual(expected)) return "the saved view shows " + string.Join(", ", shown);
+
+            var old = Shell(Locales.Turkish, design, theme);
+            var archive = new AnswerStore(AnswerTable.Empty.Put(new AnswerEntry("PFC_MT01", "8008", "4601", null, at)), _ => null);
+            ShowTrial(old, PreviewData.Trial("PFC_MT01", "Hard", "8008", Clock.Started), archive);
+            LayOut(old);
+            if (old.Live.Code.Parts.Display is not RawCodeDisplay raw) return "4601 shows as " + (old.Live.Code.Parts.Display?.GetType().Name ?? "nothing");
+            var text = Descendants(raw).OfType<TextBlock>().SingleOrDefault()?.Text;
+            if (text != "4601" || !Shown(raw, old)) return "the raw display reads '" + text + "'";
+            return old.Live.Code.Input is null ? null : "an entry is open over the stored 4601";
+        });
+
+    // Review Focus 2 and the owner's ask: the Season 8 trials by name, map and photo, in Turkish and English, in every design and on the island.
+    foreach (var (id, turkish, english) in new[]
+    {
+        ("PFC_MT01", "Hapishaneden Kaç", "Exfiltrate the Prison"),
+        ("RES_MT03", "Sevilenlerden Kaç", "Escape the Beloved"),
+        ("BL_Trial", "Kan Torbasını Kirlet", "Defile the Blood Bag"),
+    })
+        foreach (var (language, name) in new[] { (Locales.Turkish, turkish), (Locales.English, english) })
+            Line("season8-named " + id + " " + language[..2], () =>
+            {
+                string? map = null;
+                foreach (var (suffix, design, theme) in designs)
+                {
+                    var shell = Shell(language, design, theme);
+                    map = MapNames.For(id);
+                    if (map is null) return "the catalog gives no map";
+                    if (id == "BL_Trial" && map != (language == Locales.Turkish ? "SIĞINAK LABORATUVARI" : "BUNKER LABORATORY")) return "the map is " + map;
+                    if (TrialCatalog.TrialName(id) != name) return "the catalog names it '" + TrialCatalog.TrialName(id) + "'";
+                    ShowTrial(shell, Seeded(id, "Hard"));
+                    LayOut(shell);
+                    var title = ShownNamed<TextBlock>(shell.Live, "TrialTitle")?.Text;
+                    if (title != name) return suffix + ": the title reads '" + title + "'";
+                    var line = ShownNamed<StackPanel>(shell.Live, design == DesignId.Design6 ? "StickerText" : "MapName");
+                    var mapText = line is null ? null : string.Concat(line.Children.OfType<TextBlock>().Select(t => t.Text));
+                    if (mapText != map.ToUpperInvariant()) return suffix + ": the map line reads '" + mapText + "'";
+                    // ModernLayout draws the photo as its hero's brush.
+                    var photoSource = theme == AppTheme.Modern
+                        ? (ShownNamed<Border>(shell.Live, "Hero")?.Background as ImageBrush)?.ImageSource
+                        : ShownNamed<Image>(shell.Live, "PhotoImage")?.Source;
+                    if (photoSource is not BitmapSource { PixelWidth: > 0 }) return suffix + ": no photo";
+                    // Exfiltrate the Prison has its Beguile entry since 2026-12-24; the other two have no built design.
+                    if (id == "PFC_MT01")
+                    {
+                        if (shell.Live.Code.Input is not BeguileInput entry) return suffix + ": no Beguile entry";
+                        if (!Shown(entry, shell) || entry.ActualWidth <= 0) return suffix + ": the Beguile entry is not shown";
+                        if (Shown(shell.Live.Code.Parts.NoCode, shell)) return suffix + ": the no-code panel is shown";
+                    }
+                    else if (SoonPanelProblem(shell) is { } problem) return suffix + ": " + problem;
+                }
+                var island = Shell(language, DesignId.Design5);
+                var run = NoSeed(id, "Hard");
+                ShowTrial(island, run);
+                var store = PreviewData.CreateStore();
+                var start = IslandModels.Build(island.Live, store, new IslandTimers(), null, run with { StartedAt = null }, PreviewData.Network, null, Clock.Now, true);
+                if (start is not { Kind: IslandKind.Start } || start.Title != name || start.MapName != map || start.Photo is not { } photo || photo != "photo_" + id || Art.Image(photo) is null)
+                    return "the island's start card is " + start?.Kind + " '" + start?.Title + "' on '" + start?.MapName + "' with the photo " + start?.Photo;
+                var running = IslandModels.Build(island.Live, store, new IslandTimers(), null, run, PreviewData.Network, null, Clock.Now, false);
+                return running?.Title == name ? null : "the running island is titled '" + running?.Title + "'";
+            });
+
+    // The owner, 2026-12-24: a run the log names by the level release2_havana_hard is titled Malikane (English Mansion), on the
+    // Malikane map, with the soon panel (no code data), in every design and on the island (the name sat on release2_congo by mistake
+    // from 2026-12-23).
+    foreach (var (language, name, map) in new[] { (Locales.Turkish, "Malikâne", "MALİKÂNE"), (Locales.English, "Mansion", "MANSION") })
+        Line("havana-titled " + language[..2], () =>
+        {
+            const string id = "release2_havana_hard";
+            foreach (var (suffix, design, theme) in designs)
+            {
+                var shell = Shell(language, design, theme);
+                if (TrialCatalog.TrialName(id) != name) return "the catalog names it '" + TrialCatalog.TrialName(id) + "'";
+                if (MapNames.For(id) != map) return "the map is '" + MapNames.For(id) + "'";
+                ShowTrial(shell, Seeded(id, "Hard"));
+                LayOut(shell);
+                var title = ShownNamed<TextBlock>(shell.Live, "TrialTitle")?.Text;
+                if (title != name) return suffix + ": the title reads '" + title + "'";
+                var line = ShownNamed<StackPanel>(shell.Live, design == DesignId.Design6 ? "StickerText" : "MapName");
+                var mapText = line is null ? null : string.Concat(line.Children.OfType<TextBlock>().Select(t => t.Text));
+                if (mapText != map) return suffix + ": the map line reads '" + mapText + "'";
+                if (SoonPanelProblem(shell) is { } problem) return suffix + ": " + problem;
+            }
+            var island = Shell(language, DesignId.Design5);
+            var run = NoSeed(id, "Hard");
+            ShowTrial(island, run);
+            var store = PreviewData.CreateStore();
+            var start = IslandModels.Build(island.Live, store, new IslandTimers(), null, run with { StartedAt = null }, PreviewData.Network, null, Clock.Now, true);
+            if (start is not { Kind: IslandKind.Start } || start.Title != name || start.MapName != map)
+                return "the island's start card is " + start?.Kind + " '" + start?.Title + "' on '" + start?.MapName + "'";
+            var running = IslandModels.Build(island.Live, store, new IslandTimers(), null, run, PreviewData.Network, null, Clock.Now, false);
+            return running?.Title == name ? null : "the running island is titled '" + running?.Title + "'";
+        });
+    return bad;
+}
+
+// What is wrong with the soon panel the live page shows, or null. It must be the only code part: the two soon texts, no input, display,
+// button or stamp, no ICodeInput anywhere in the live view, no snapshot for the island.
+static string? SoonPanelProblem(ShellView shell)
+{
+    var code = shell.Live.Code;
+    var parts = code.Parts;
+    if (!Shown(parts.NoCode, shell) || parts.NoCode.ActualWidth <= 0) return "the soon panel is not shown";
+    var texts = Descendants(parts.NoCode).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    if (!texts.SequenceEqual(new[] { WindowText.SoonTitle, WindowText.SoonLine })) return "the panel says '" + string.Join(" | ", texts) + "'";
+    if (code.Input is not null || parts.Input is not null) return "an input is open (" + parts.Input?.GetType().Name + ")";
+    if (parts.Display is not null) return "a code is shown (" + parts.Display.GetType().Name + ")";
+    foreach (var (part, what) in new (FrameworkElement, string)[]
+    {
+        (parts.SaveButton, "Kaydet"), (parts.ClearButton, "Temizle"), (parts.EditButton, "Düzelt"), (parts.Stamp, "the stamp"),
+        (parts.Source, "the source line"), (parts.Votes, "the vote row"), (parts.Candidates, "the candidates card"), (parts.ErrorLine, "the error line"),
+    })
+        if (Shown(part, shell)) return what + " is shown";
+    if (VisualDescendants(shell.Live).Concat(Descendants(shell.Live)).OfType<ICodeInput>().FirstOrDefault() is { } input)
+        return input.GetType().Name + " is in the live view";
+    return code.Snapshot is null && shell.Live.Snapshot is null ? null : "the section hands the island a snapshot";
+}
+
+// What is wrong with a stored code that a trial without an entry shows read-only (final fix wave, ruling 1(b)), or null: its raw text in
+// the code font, the stamp and the source line (the own record; or the adder's line, badge and vote row as <community> says), and no
+// Düzelt, Kaydet, Temizle, panel, error line or candidates card, no input and no ICodeInput in the live view, a Known snapshot of the code.
+static string? ReadOnlyProblem(ShellView shell, AnswerEntry entry, CodeMeta? community)
+{
+    var code = shell.Live.Code;
+    var parts = code.Parts;
+    if (parts.Display is not RawCodeDisplay display) return "the code shows as " + (parts.Display?.GetType().Name ?? "nothing") + ", not its raw text";
+    var text = Descendants(display).OfType<TextBlock>().SingleOrDefault()?.Text;
+    if (text != entry.Code) return "the raw display reads '" + text + "'";
+    if (!Shown(display, shell) || display.ActualWidth <= 0) return "the raw display is not shown";
+    if (!Shown(parts.Stamp, shell)) return "the stamp is not shown";
+    if (!Shown(parts.Source, shell)) return "the source line is not shown";
+    var line = parts.OwnLine.Text;
+    if (community?.By is not { } by)
+    {
+        if (!line.StartsWith("Senin kaydın", StringComparison.Ordinal) || parts.Badge.Visibility == Visibility.Visible || Shown(parts.Votes, shell))
+            return "the own record reads '" + line + "' with the badge " + parts.Badge.Visibility + " and the vote row " + parts.Votes.Visibility;
+    }
+    else
+    {
+        if (line != "Ekleyen: " + by.Name || parts.Badge.Visibility != Visibility.Visible) return "the adder's line reads '" + line + "' with the badge " + parts.Badge.Visibility;
+        if (!Shown(parts.Votes, shell) || parts.Votes.Shown != community) return "the vote row shows " + parts.Votes.Shown + " (" + parts.Votes.Visibility + ")";
+    }
+    foreach (var (part, what) in new (FrameworkElement, string)[]
+    {
+        (parts.EditButton, "Düzelt"), (parts.SaveButton, "Kaydet"), (parts.ClearButton, "Temizle"), (parts.NoCode, "the soon panel"),
+        (parts.ErrorLine, "the error line"), (parts.Candidates, "the candidates card"),
+    })
+        if (Shown(part, shell)) return what + " is shown";
+    if (code.Input is not null || parts.Input is not null) return "an input is open (" + parts.Input?.GetType().Name + ")";
+    if (VisualDescendants(shell.Live).Concat(Descendants(shell.Live)).OfType<ICodeInput>().FirstOrDefault() is { } input)
+        return input.GetType().Name + " is in the live view";
+    return shell.Live.Snapshot is { Entry: false, Draft: null } snap && snap.KnownCode == entry.Code
+        ? null : "the island's snapshot is " + shell.Live.Snapshot;
+}
+
+// A soon text the panel draws trimmed (an ellipsis among its glyphs, IslandTrimmed) or outside its plate (a glyph run beyond the panel's
+// box: a word too wide for the column, or more lines than the plate holds), or a plate outside the live page; else null.
+static string? SoonTextProblem(ShellView shell)
+{
+    var panel = shell.Live.Code.Parts.NoCode;
+    var live = BoxIn(shell.Live, shell);
+    var plate = BoxIn(panel, shell);
+    if (plate.Left < live.Left - 0.5 || plate.Top < live.Top - 0.5 || plate.Right > live.Right + 0.5 || plate.Bottom > live.Bottom + 0.5)
+        return "the panel at " + plate + " leaves the live page " + live;
+    foreach (var block in Descendants(panel).OfType<TextBlock>())
+    {
+        if (IslandTrimmed(block)) return "'" + block.Text + "' is trimmed";
+        var toPanel = block.TransformToAncestor(panel);
+        foreach (var glyphs in GlyphBoxes(VisualTreeHelper.GetDrawing(block), Matrix.Identity))
+        {
+            var box = toPanel.TransformBounds(glyphs);
+            if (box.Left < -0.5 || box.Top < -0.5 || box.Right > panel.ActualWidth + 0.5 || box.Bottom > panel.ActualHeight + 0.5)
+                return "'" + block.Text + "' draws at " + box + ", outside the panel's " + panel.ActualWidth + " x " + panel.ActualHeight;
+        }
+    }
+    return null;
+}
+
+// The ink box of every glyph run in a drawing, in the drawing's own coordinates (each group's transform applied).
+static IEnumerable<Rect> GlyphBoxes(System.Windows.Media.Drawing? drawing, Matrix outer)
+{
+    switch (drawing)
+    {
+        case System.Windows.Media.GlyphRunDrawing run:
+            yield return Rect.Transform(run.Bounds, outer);
+            break;
+        case System.Windows.Media.DrawingGroup group:
+            var inner = group.Transform?.Value ?? Matrix.Identity;
+            var combined = Matrix.Multiply(inner, outer);
+            foreach (var child in group.Children)
+                foreach (var box in GlyphBoxes(child, combined)) yield return box;
+            break;
+    }
+}
+
+// The shell laid out at <scale> (a host whose root DPI is the screen's, as the window draws at 150 %), its design size.
+static void LayOutAtDpi(ShellView shell, double scale)
+{
+    using var perMonitor = DpiScope.PerMonitor();
+    var size = ShellSize(shell);
+    var host = new Grid { Width = size.Width, Height = size.Height };
+    VisualTreeHelper.SetRootDpi(host, new DpiScale(scale, scale));
+    host.Children.Add(shell);
+    host.Measure(size);
+    host.Arrange(new Rect(size));
+    host.UpdateLayout();
+    host.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+}
+
+// The element named <name> of type T that is shown in <root>'s trees (the active layout's), or null.
+static T? ShownNamed<T>(DependencyObject root, string name) where T : FrameworkElement =>
+    VisualDescendants(root).Concat(Descendants(root)).OfType<T>().FirstOrDefault(e => e.Name == name && Shown(e, root));
 
 static IEnumerable<(string Name, Action<ShellView> Build)> TruthScenes()
 {
@@ -1814,13 +3397,13 @@ static IEnumerable<(string Name, Action<ShellView> Build)> TruthScenes()
     yield return ("switch-mid-truth-entry-d7", s =>
     {
         TruthMidEntry(s);
-        var code = TruthEntry(s, "switch-mid-truth-entry-d7").Code;
+        var code = TruthEntry(s, "switch-mid-truth-entry-d7").Draft;
         foreach (var design in new[] { DesignId.Design7, DesignId.Design5, DesignId.Design7 })
         {
             s.Live.SetDesign(design);
             var input = TruthEntry(s, "switch-mid-truth-entry-d7");
-            if (input.Code != code || input.Round != 0 || input.Slot != 2)
-                throw new InvalidOperationException("switch-mid-truth-entry-d7: after " + design + " the entry is " + input.Code
+            if (input.Draft != code || input.Round != 0 || input.Slot != 2)
+                throw new InvalidOperationException("switch-mid-truth-entry-d7: after " + design + " the entry is " + input.Draft
                     + ", round " + (input.Round + 1) + ", device " + (input.Slot + 1) + ".");
             CompactHeader(s, design == DesignId.Design7, "switch-mid-truth-entry-d7");
         }
@@ -1900,6 +3483,8 @@ static void TruthChecks(string localesFolder)
             s.Live.SetDesign(DesignId.Design7);
             TruthMidEntry(s);
             CompactHeader(s, true, "compact-header-returns (entry)");
+            // The third device (Rabbit Bedroom only) completed: a partly filled device holds Kaydet back (2026-12-24).
+            TruthEntry(s, "compact-header-returns").PickSign("book"); TruthEntry(s, "compact-header-returns").PickDigit(2);
             s.Live.Code.TrySave();
             if (s.Live.Code.Input is not null) throw new InvalidOperationException("compact-header-returns: Kaydet did not show the saved code.");
             CompactHeader(s, false, "compact-header-returns (saved)");
@@ -1913,8 +3498,7 @@ static void TruthChecks(string localesFolder)
     {
         Art.LocalesFolder = localesFolder;
         UiLanguage.Use(Locales.Turkish);
-        var shell = new ShellView();
-        Art.Apply(shell.Resources);
+        var shell = Shells.New();
         check(shell);
         Console.WriteLine("TRUTH-CHECK ok " + name);
     }
@@ -2012,6 +3596,51 @@ static void SeedlessChecks(string localesFolder)
             var (text, label) = SeedRow(s);
             SeedlessExpect(text == "???" && label == WindowText.NoSeed, "enter-saves-seedless: the seed row reads '" + text + "' / '" + label + "'.");
         }),
+        // A held Enter (the window's auto-repeat) saves nothing and a fresh press saves: an Enter held on the rail's Canlı durum
+        // item reaches the code section as repeats once the item hands the keyboard to the window. Held digits and Backspace
+        // still type.
+        ("held-enter-needs-a-fresh-press", s =>
+        {
+            const string step = "held-enter-needs-a-fresh-press";
+            var store = SeedlessStore();
+            var saved = new List<AnswerEntry>();
+            store.Saved += saved.Add;
+            ShowTrial(s, PreviewData.Cycle(Clock.Started)[10], store);
+            foreach (var key in new[] { Key.D2, Key.D6, Key.D6 }) TypeKey(s, key, step, repeat: true);
+            SeedlessExpect(s.Live.Code.Input?.Code == "266", step + ": held 2, 6 and 6 did not type 266.");
+            TypeKey(s, Key.Back, step, repeat: true);
+            SeedlessExpect(s.Live.Code.Input is { Code: null }, step + ": a held Backspace did not take the last digit back.");
+            TypeKey(s, Key.D6, step);
+            SeedlessExpect(!TypeHeldOnce(s, Key.Enter), step + ": the window's key path took a held Enter.");
+            SeedlessExpect(saved.Count == 0 && s.Live.Code.Input?.Code == "266", step + ": a held Enter saved (Saved raised " + saved.Count + " time(s)).");
+            TypeKey(s, Key.Enter, step);
+            SeedlessExpect(saved.Count == 1 && saved[0].Code == "266", step + ": a fresh Enter did not save 266 (Saved raised " + saved.Count + " time(s)).");
+        }),
+        // A held Enter never clicks a button inside the live page either (final fix wave M5): a button there that the mouse focused keeps the
+        // keyboard (only the chrome's buttons hand it back), so each auto-repeat would click it again. The window's key path takes the repeat
+        // and does nothing; Enter on a rail item is still left to the item, and with no trial shown the path takes no key at all.
+        ("held-enter-never-clicks-a-focused-button", s =>
+        {
+            const string step = "held-enter-never-clicks-a-focused-button";
+            var store = SeedlessStore();
+            var saved = new List<AnswerEntry>();
+            store.Saved += saved.Add;
+            ShowTrial(s, PreviewData.Cycle(Clock.Started)[10], store);
+            foreach (var key in new[] { Key.D2, Key.D6, Key.D6 }) TypeKey(s, key, step);
+            LayOut(s);
+            var inner = s.Live.Code.Parts.ClearButton;
+            var rail = (ButtonBase)s.FindName("TabStats");
+            SeedlessExpect(s.Live.IsAncestorOf(inner) && !s.Live.IsAncestorOf(rail), step + ": Temizle is not inside the live page or the rail item is.");
+            WaitForNoModifier(s, DateTime.Now.AddSeconds(60));
+            SeedlessExpect(s.Live.TakesWindowKey(Key.Enter, true, inner), step + ": a held Enter is left to Temizle, which the mouse focused: each repeat would click it.");
+            SeedlessExpect(saved.Count == 0 && s.Live.Code.Input?.Code == "266", step + ": the held Enter saved or changed the entry (Saved raised " + saved.Count + " time(s)).");
+            SeedlessExpect(!s.Live.TakesWindowKey(Key.Enter, true, rail) && !s.Live.TakesWindowKey(Key.Enter, false, rail), step + ": Enter on a rail item is not left to the item.");
+            Lobby(s, PreviewData.Last(null), store);
+            LayOut(s);
+            var lobbyButton = VisualReading.Descendants(s.Live).OfType<ButtonBase>().FirstOrDefault(b => VisualReading.Shown(b, s.Live))
+                ?? throw new InvalidOperationException(step + ": the lobby shows no button in the live page.");
+            SeedlessExpect(!s.Live.TakesWindowKey(Key.Enter, true, lobbyButton), step + ": with no trial shown the path took a held Enter from " + lobbyButton + ".");
+        }),
         // The last trial view and the live run of one seedless run find the saved code again (same store).
         ("seedless-reopen-shows-known", s =>
         {
@@ -2053,30 +3682,31 @@ static void SeedlessChecks(string localesFolder)
             SeedlessKnown(s, "duzelt-replaces-seedless (after the edit)");
         }),
         // A Düzelt that spells the stored code differently keeps the stored spelling and the run still replaces it later:
-        // abc, then ABC (same key, kept as abc), then xyz: Own holds xyz alone and Removed got abc.
+        // B03 H12 N21, then H12 B03 N21 (same key, the pairs reordered: kept as B03 H12 N21), then E05 J15 O21: Own holds
+        // E05 J15 O21 alone and Removed got B03 H12 N21.
         ("duzelt-respelled-then-replaced", s =>
         {
             var store = SeedlessStore();
             var removed = new List<AnswerEntry>();
             store.Removed += removed.Add;
-            ShowTrial(s, Seedless(1), store);
+            ShowTrial(s, Seedless(19), store);
             var code = s.Live.Code;
             void Enter(string text, string step)
             {
-                Descendants((DependencyObject)code.Input!).OfType<TextBox>().First().Text = text;
+                code.Input!.Load(text);
                 TypeKey(s, Key.Enter, "duzelt-respelled-then-replaced " + step);
                 SeedlessExpect(code.Input is null, "duzelt-respelled-then-replaced: " + step + " did not save.");
             }
-            Enter("abc", "abc");
+            Enter("B03 H12 N21", "B03 H12 N21");
             Click(s, WindowText.Edit);
-            Enter("ABC", "ABC");
-            SeedlessExpect(store.Own.Entries.Count(e => e.Trial == "NEW_MT01" && e.IsSeedless) == 1 && code.Runs.SavedFor(code.RunKey)?.Code == "abc",
+            Enter("H12 B03 N21", "H12 B03 N21");
+            SeedlessExpect(store.Own.Entries.Count(e => e.Trial == "TSR_MT01" && e.IsSeedless) == 1 && code.Runs.SavedFor(code.RunKey)?.Code == "B03 H12 N21",
                 "duzelt-respelled-then-replaced: the run holds " + code.Runs.SavedFor(code.RunKey)?.Code + " of " + string.Join(", ", store.Own.Entries.Select(e => e.Trial + "/" + e.Seed + "/" + e.Code)) + ".");
             Click(s, WindowText.Edit);
-            Enter("xyz", "xyz");
-            var own = store.Own.Entries.Where(e => e.Trial == "NEW_MT01" && e.IsSeedless).ToList();
-            SeedlessExpect(own.Count == 1 && own[0].Code == "xyz" && own[0].IsSeedless, "duzelt-respelled-then-replaced: Own holds " + string.Join(", ", own.Select(e => e.Code)) + ".");
-            SeedlessExpect(removed.Count == 1 && removed[0].Code == "abc", "duzelt-respelled-then-replaced: Removed got " + string.Join(", ", removed.Select(e => e.Code)) + ".");
+            Enter("E05 J15 O21", "E05 J15 O21");
+            var own = store.Own.Entries.Where(e => e.Trial == "TSR_MT01" && e.IsSeedless).ToList();
+            SeedlessExpect(own.Count == 1 && own[0].Code == "E05 J15 O21" && own[0].IsSeedless, "duzelt-respelled-then-replaced: Own holds " + string.Join(", ", own.Select(e => e.Code)) + ".");
+            SeedlessExpect(removed.Count == 1 && removed[0].Code == "B03 H12 N21", "duzelt-respelled-then-replaced: Removed got " + string.Join(", ", removed.Select(e => e.Code)) + ".");
         }),
         // Review Focus 5: the run's code deleted in Veriler under an open Known view: the notepad is back, saving works again.
         ("veriler-delete-returns-notepad", s =>
@@ -2092,19 +3722,23 @@ static void SeedlessChecks(string localesFolder)
             foreach (var key in new[] { Key.D2, Key.D6, Key.D6, Key.Enter }) TypeKey(s, key, "veriler-delete-returns-notepad");
             SeedlessKnown(s, "veriler-delete-returns-notepad (saved again)");
         }),
-        // Review Focus 1: a seedless free-text run: the first character completes the code; the box keeps its text and instance.
-        ("freetext-kaydet-keeps-input", s =>
+        // Review Focus 1: a seedless Murder run: the last digit completes the code and brings Kaydet; the notepad keeps its
+        // digits and its instance.
+        ("kaydet-keeps-input", s =>
         {
             var store = SeedlessStore();
-            ShowTrial(s, Seedless(1), store);
+            ShowTrial(s, Seedless(10), store);
             var code = s.Live.Code;
-            var input = code.Input as FreeTextInput ?? throw new InvalidOperationException("freetext-kaydet-keeps-input: no free-text notepad.");
-            SeedlessExpect(code.Parts.SaveButton.Visibility == Visibility.Collapsed, "freetext-kaydet-keeps-input: Kaydet shows for an empty box.");
-            Descendants(input).OfType<TextBox>().First().Text = "A";
-            SeedlessExpect(ReferenceEquals(code.Input, input) && input.Code == "A", "freetext-kaydet-keeps-input: the input or its text changed.");
-            SeedlessExpect(code.Parts.SaveButton.Visibility == Visibility.Visible, "freetext-kaydet-keeps-input: Kaydet is not shown for 'A'.");
-            TypeKey(s, Key.Enter, "freetext-kaydet-keeps-input");
-            SeedlessExpect(store.Own.Find(new AnswerEntry("NEW_MT01", "", "A", null, Clock.Now)) is not null, "freetext-kaydet-keeps-input: Enter saved no seedless 'A'.");
+            var input = code.Input ?? throw new InvalidOperationException("kaydet-keeps-input: no notepad.");
+            SeedlessExpect(code.Parts.SaveButton.Visibility == Visibility.Collapsed, "kaydet-keeps-input: Kaydet shows for an empty notepad.");
+            foreach (var key in new[] { Key.D2, Key.D6 }) TypeKey(s, key, "kaydet-keeps-input");
+            SeedlessExpect(ReferenceEquals(code.Input, input) && input.Code is null && code.Parts.SaveButton.Visibility == Visibility.Collapsed,
+                "kaydet-keeps-input: two digits changed the input or brought Kaydet.");
+            TypeKey(s, Key.D6, "kaydet-keeps-input");
+            SeedlessExpect(ReferenceEquals(code.Input, input) && input.Code == "266", "kaydet-keeps-input: the input or its digits changed.");
+            SeedlessExpect(code.Parts.SaveButton.Visibility == Visibility.Visible, "kaydet-keeps-input: Kaydet is not shown for 266.");
+            TypeKey(s, Key.Enter, "kaydet-keeps-input");
+            SeedlessExpect(store.Own.Find(new AnswerEntry("RES_MT01", "", "266", null, Clock.Now)) is not null, "kaydet-keeps-input: Enter saved no seedless 266.");
         }),
         // Veriler: the seedless 266 row deleted by the Delete key: the others stay, the withdrawal names the seedless code.
         ("veriler-deletes-seedless-row", s =>
@@ -2166,7 +3800,8 @@ static void SeedlessKnown(ShellView shell, string step)
     SeedlessExpect(parts.Subtitle.Text == WindowText.PosterNotes, step + ": the subtitle is '" + parts.Subtitle.Text + "'.");
 }
 
-// SEEDLESS-LAYOUT: the saved and the complete seedless Murder scenes in every design and language, each on a fresh shell. One
+// SEEDLESS-LAYOUT: the saved and the complete seedless Murder scenes and the REF scenes in every design (-m on a Modern shell) and
+// language, each on a fresh shell. One
 // line per scene and language; returns the number of BAD lines (the caller throws after the whole run). Writes no PNG.
 static int SeedlessLayoutChecks(string localesFolder)
 {
@@ -2179,8 +3814,7 @@ static int SeedlessLayoutChecks(string localesFolder)
         {
             Art.LocalesFolder = localesFolder;
             UiLanguage.Use(language);
-            var shell = new ShellView();
-            Art.Apply(shell.Resources);
+            var shell = Shells.New(ThemeOf(name));
             string? reason;
             try
             {
@@ -2199,6 +3833,7 @@ static int SeedlessLayoutChecks(string localesFolder)
                 bad++;
                 Console.WriteLine("SEEDLESS-LAYOUT BAD " + name + " " + language + " " + reason);
             }
+            Shells.LetGo();
         }
     return bad;
 }
@@ -2240,7 +3875,9 @@ static string? SeedlessProblem(ShellView shell)
     {
         var box = Box(part);
         // The stamp is tilted 14 degrees: its bounding box may overhang a little, its ink circle (CodeProblem's 0.46 side) must not.
-        if (role == "stamp")
+        // The Glass stamp is a pill, read by its own box.
+        if (part is CodeStamp { Look: CodeLook.Glass } glass) box = Box(glass.Pill);
+        else if (role == "stamp")
         {
             var radius = 0.46 * box.Width / (Math.Cos(14 * Math.PI / 180) + Math.Sin(14 * Math.PI / 180));
             box = new Rect(box.Left + box.Width / 2 - radius, box.Top + box.Height / 2 - radius, 2 * radius, 2 * radius);
@@ -2442,7 +4079,7 @@ static AnswerStore SeedlessMixedStore() => SeedlessStore(("625", "371371"), ("62
 // in brackets, taken off here).
 static (string? Text, string? Short) SeedRow(ShellView shell)
 {
-    var page = Descendants(shell.Live).OfType<FrameworkElement>().FirstOrDefault(e => e is Design5Layout or Design6Layout or Design7Layout)
+    var page = Descendants(shell.Live).OfType<FrameworkElement>().FirstOrDefault(e => e is Design5Layout or Design6Layout or Design7Layout or ModernLayout)
         ?? throw new InvalidOperationException("SeedRow: no live layout.");
     static string? TextOf(object? part) => part switch { TextBlock block => block.Text, System.Windows.Documents.Run run => run.Text, _ => null };
     var count = TextOf(page.FindName("SeedShort"))?.Trim();
@@ -2587,14 +4224,19 @@ static AnswerStore ManyCodesStore(string trial, Func<int, string> code)
     return new AnswerStore(table, _ => null);
 }
 
-// The candidate scenes in every design (-d6, -d7).
+// The candidate scenes in every design (-d6, -d7) and on a Modern shell (-m, WithModern).
 static IEnumerable<(string Name, Action<ShellView> Build)> CandidateDesignScenes()
 {
-    foreach (var (name, build) in CandidateScenes())
+    return WithModern(InDesigns());
+
+    static IEnumerable<(string Name, Action<ShellView> Build)> InDesigns()
     {
-        yield return (name, build);
-        yield return (name + "-d6", s => { s.Live.SetDesign(DesignId.Design6); build(s); });
-        yield return (name + "-d7", s => { s.Live.SetDesign(DesignId.Design7); build(s); });
+        foreach (var (name, build) in CandidateScenes())
+        {
+            yield return (name, build);
+            yield return (name + "-d6", s => { s.Live.SetDesign(DesignId.Design6); build(s); });
+            yield return (name + "-d7", s => { s.Live.SetDesign(DesignId.Design7); build(s); });
+        }
     }
 }
 
@@ -2659,8 +4301,7 @@ static int CandidateChecks(string localesFolder)
         {
             Art.LocalesFolder = localesFolder;
             UiLanguage.Use(language);
-            var shell = new ShellView();
-            Art.Apply(shell.Resources);
+            var shell = Shells.New(ThemeOf(name));
             string? reason;
             try
             {
@@ -2679,6 +4320,7 @@ static int CandidateChecks(string localesFolder)
                 bad++;
                 Console.WriteLine("CANDIDATE-CHECK BAD " + name + " " + language + " " + reason);
             }
+            Shells.LetGo();
         }
     return bad;
 }
@@ -2825,7 +4467,7 @@ static string? LabelProblem(FrameworkElement live, Button button)
     return null;
 }
 
-// The seed row of a laid-out live page (design 7's header and seed row, design 5's info row), or null: the header never shows
+// The seed row of a laid-out live page (design 7's header and seed row, design 5's info row, ModernLayout's seed tile text column), or null: the header never shows
 // seed labels while candidates are shown (???), the row's value inside its row and clear of its label, the count or "seed yok"
 // inside the trial card, and every text of the row inside it from top to bottom.
 static string? SeedRowProblem(ShellView shell)
@@ -2833,7 +4475,7 @@ static string? SeedRowProblem(ShellView shell)
     var live = shell.Live;
     Rect Box(FrameworkElement element) => element.TransformToAncestor(live).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
     bool Drawn(FrameworkElement element) => Shown(element, live) && element.ActualWidth > 0 && element.ActualHeight > 0;
-    var page = VisualDescendants(live).OfType<UserControl>().FirstOrDefault(c => c is Design5Layout or Design6Layout or Design7Layout);
+    var page = VisualDescendants(live).OfType<UserControl>().FirstOrDefault(c => c is Design5Layout or Design6Layout or Design7Layout or ModernLayout);
     if (page is Design7Layout && page.FindName("SeedNo") is TextBlock header && live.Code.Candidates?.Candidates.Count > 0
         && header.Text.Contains('/') | header.Text.Contains('#') | header.Text.Contains('+'))
         return "the file header '" + header.Text + "' shows seed labels instead of ???";
@@ -2888,17 +4530,682 @@ static string? SeedRowProblem(ShellView shell)
     return null;
 }
 
-// Each check on a fresh Turkish shell; prints "<label> ok <name>".
-static void RunChecks(string label, IEnumerable<(string Name, Action<ShellView> Check)> checks, string localesFolder)
+// MODERN-CHECK ok|BAD <name>: the Modern Canlı durum (ModernLayout, spec 2026-12-23 section 7), each line on fresh Modern shells laid out
+// at the design size (LayOut); the known murder is the Cycle's RES_MT01 978978 with its saved code. Returns the number of BAD lines.
+//   geometry: the one ModernLayout, 1120 x 684 at the live page's (0, 0); Hero (8, 4, 1092, 220); the Zorluk, Bölge, Süre and Seed tiles at
+//   (8 + 276 i, 236, 264, 68); CodeArea (8, 316, 1092, 348); the hero and its shade radius 14; each tile radius 14 on the theme's Glass with a
+//   1 px GlassBorder and, inside it, the GlassTopLine (0, 1, 0, 0 at radius 13); the hero's text block left at 28 and bottom at 206 (0.5);
+//   the same edge with no fill (HeroEdge, ruling P17) over the hero's whole box, drawn after its photo and its shade and not hit-testable,
+//   on the photo hero and on the plain one (AET_MT02 has no photo: the theme's Glass).
+//   photo-crop: the hero is an ImageBrush of the trial's photo, Viewbox (0.08, 0, 0.84, 1) relative, uniform to fill, centred; its shade a
+//   gradient from (0, 1) to (0, 0), #BF000000 at 0 to clear at 0.6.
+//   live-pill: the live run shows the pill (Canlı: UiFont SemiBold 11, the dot filled and the arcs stroked 2.4 round in the theme's Text,
+//   #73000000 fill, 1 px #2EFFFFFF border), wider than it is high with every corner radius half its height (0.75: a larger one draws an oval),
+//   in each of the five fonts (in Turkish) and in each of the ten languages; the last trial view shows none.
+//   tiles-values: the known murder at Normal and 56 ms: variator_standard, the badge's title, 2 of 4 segments in #FFB300 (#29FFFFFF unlit),
+//   the card's region with 56 ms, 4 bars in #EBFFFFFF, the card's time, the seed tile as Step 5 draws it.
+//   difficulty-<Easy|Normal|Hard|Insane|none>: RES_MT01 at that difficulty (none: Undefined): LiveTiles.Level segments in the badge's
+//   colour, variator_psychosurgery for Insane else variator_standard, the badge's title or WindowText.Unknown.
+//   signal-<ms|none>: the known murder at that ping: LiveTiles.Bars lit, the ping text shown exactly with a ping.
+//   scene-card: the lobby with its last trial: SceneCard (8, 4, 1092, 220) in the tiles' glass look, the scene text in SceneLabel (TitleFont
+//   Bold 26), StripHost from y 236 holding Son imtihanı gör, no tile and no code area shown.
+//   last-trial-view: Son imtihanı gör shows the trial without the pill and the back bar in BackHost 16, 14 from the hero's corner; Geri
+//   shows the scene again.
+//   live-takes-over: a live trial starts while the last trial view is open (design 5's last-trial-takeover): the trial with the pill, no
+//   back bar.
+//   ref-in-seed-tile: the seedless run's REF button inside the seed tile; the field opened, 0 and Enter: SeedLabel collapsed and every
+//   REF part (the field, the red line) inside the tile.
+//   seed-tile-seeded | -seedless | -candidates: the seed tile as Step 5 draws the card: a real short label is the value (17 Bold, tabular)
+//   and SeedText is collapsed; otherwise SeedText (or the REF button in its place) is the value and the short label follows at 11 Dim.
+//   title-whole-<lang>: the longest trial name whole in the hero (no ellipsis drawn, inside Hero).
+//   tiles-fit-<lang>: the known murder, two Broadcast candidates and the known murder at Insane in the region whose name is the widest of
+//   the region table in that language, at 999 ms: every shown text inside its tile and whole (no ellipsis) but the region's, and a trimmed
+//   region has its whole text as its tooltip. Pictures modern-tiles-fit-<lang>.png (the known murder).
+//   design-ignored: under Modern SetDesign(Design7) keeps the id and the same ModernLayout; an Outlast shell built before a Modern one
+//   still draws Design5Layout and its Tasarım miniatures (built after the Modern shell) designs 5, 6 and 7.
+//   under-bar-scales: under the update bar the layout is scaled down and nothing stands in for its page (FullPageHost empty).
+//   glyphs: every LiveGlyphs figure is frozen, not empty and, stroked at 2.4 with round caps (the dot filled), inside its grid (Check 16,
+//   the others 24).
+static int ModernChecks(string outDir, string localesFolder)
 {
-    foreach (var (name, check) in checks)
+    var bad = 0;
+    var cycle = PreviewData.Cycle(Clock.Started);
+    var knownMurder = cycle[2];
+    string[] tiles = { "DifficultyTile", "RegionTile", "TimeTile", "SeedTile" };
+
+    void Line(string name, Action check)
+    {
+        string? problem = null;
+        try { check(); }
+        catch (Exception e) { problem = e is InvalidOperationException ? e.Message : "threw " + e.GetType().Name + ": " + e.Message; }
+        if (problem is not null) bad++;
+        Console.WriteLine("MODERN-CHECK " + (problem is null ? "ok " : "BAD ") + name + (problem is null ? "" : " " + problem));
+        Shells.LetGo();
+    }
+
+    // A fresh Modern shell in <language> after <build>, laid out, and its one ModernLayout.
+    (ShellView Shell, ModernLayout Layout) Scene(Action<ShellView> build, string language = Locales.Turkish)
     {
         Art.LocalesFolder = localesFolder;
+        UiLanguage.Use(language);
+        var shell = Shells.New(AppTheme.Modern);
+        build(shell);
+        return (shell, Laid(shell));
+    }
+
+    static ModernLayout Laid(ShellView shell)
+    {
+        LayOut(shell);
+        shell.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+        var layouts = VisualDescendants(shell.Live).OfType<ModernLayout>().ToList();
+        Need(layouts.Count == 1, layouts.Count + " ModernLayout(s) in the live page");
+        return layouts[0];
+    }
+
+    static void Need(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+
+    static bool Near(double a, double b) => Math.Abs(a - b) <= 0.5;
+
+    static bool Inside(Rect inner, Rect outer) =>
+        inner.Left >= outer.Left - 0.5 && inner.Top >= outer.Top - 0.5 && inner.Right <= outer.Right + 0.5 && inner.Bottom <= outer.Bottom + 0.5;
+
+    static string Describe(Rect box) => FormattableString.Invariant($"({box.Left:0.##}, {box.Top:0.##}, {box.Width:0.##} x {box.Height:0.##})");
+
+    static T Part<T>(FrameworkElement layout, string name) where T : class =>
+        layout.FindName(name) as T ?? throw new InvalidOperationException("ModernLayout has no " + typeof(T).Name + " " + name);
+
+    static void At(FrameworkElement part, Visual root, double left, double top, double width, double height, string what)
+    {
+        var box = BoxIn(part, root);
+        Need(Near(box.Left, left) && Near(box.Top, top) && Near(box.Width, width) && Near(box.Height, height),
+            what + " is at " + Describe(box) + ", not " + Describe(new Rect(left, top, width, height)));
+    }
+
+    // The id of the region table (Region.<id>) whose name in the active language is the widest at the tiles' value style.
+    static string WidestRegion(ShellView shell)
+    {
+        double Width(string id)
+        {
+            var text = new TextBlock { Text = RegionNames.Display(id), FontFamily = (FontFamily)shell.FindResource("UiFont"), FontSize = 17, FontWeight = FontWeights.Bold };
+            text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return text.DesiredSize.Width;
+        }
+        const string prefix = "Region.";
+        return EnglishText.All.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).Select(key => key[prefix.Length..]).MaxBy(Width)!;
+    }
+
+    static Color Hex(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
+    static Color? ColourOf(object? brush) => (brush as SolidColorBrush)?.Color;
+
+    static Color? Resource(ShellView shell, string key) => ColourOf(shell.FindResource(key));
+
+    // A glass card: radius 14 on the theme's Glass, a 1 px GlassBorder and, inside it, the GlassTopLine along the top at radius 13.
+    static void Glassy(ShellView shell, Border card, string what)
+    {
+        Need(ColourOf(card.Background) == Resource(shell, "Glass"), what + " is not on the theme's Glass (" + ColourOf(card.Background) + ")");
+        Edged(shell, card, what, Resource(shell, "GlassBorder"));
+    }
+
+    // The glass cards' edge alone, whatever it lies on: the theme's GlassBorder (the edge summed over the glass) or, over a photo, the edge's
+    // own colour.
+    static void Edged(ShellView shell, Border card, string what, Color? edge)
+    {
+        Need(card.CornerRadius == new CornerRadius(14), what + "'s radius is " + card.CornerRadius);
+        Need(ColourOf(card.BorderBrush) == edge && card.BorderThickness == new Thickness(1),
+            what + "'s border is " + ColourOf(card.BorderBrush) + " at " + card.BorderThickness + ", not " + edge + " at 1");
+        Need(card.Child is Border line && ColourOf(line.BorderBrush) == Resource(shell, "GlassTopLine") && line.BorderThickness == new Thickness(0, 1, 0, 0)
+            && line.CornerRadius == new CornerRadius(13), what + " has no GlassTopLine inside its top edge");
+    }
+
+    // The hero's edge (ruling P17): the glass cards' edge with no fill over the hero's whole box, drawn after the photo and the shade (the
+    // hero's grid draws its children in order) and not hit-testable.
+    static void HeroEdge(ShellView shell, ModernLayout layout, string what)
+    {
+        var edge = Part<Border>(layout, "HeroEdge");
+        At(edge, layout, 8, 4, 1092, 220, what + "'s edge");
+        Edged(shell, edge, what + "'s edge", Hex("#17FFFFFF"));
+        Need(edge.Background is null && Shown(edge, layout) && !edge.IsHitTestVisible, what + "'s edge is filled, hidden or hit-testable");
+        var drawn = ((Panel)edge.Parent).Children;
+        Need(drawn.IndexOf(edge) > drawn.IndexOf(Part<Border>(layout, "Hero")) && drawn.IndexOf(edge) > drawn.IndexOf(Part<Border>(layout, "HeroShade")),
+            what + "'s edge is drawn under the photo or the shade");
+    }
+
+    // A pill: wider than it is high and every corner radius half its height (within 0.75; WPF scales a larger one per axis: an oval).
+    static void Pill(Border pill, string what)
+    {
+        var radius = pill.CornerRadius;
+        var half = pill.ActualHeight / 2;
+        Need(pill.ActualWidth > pill.ActualHeight && half > 0, what + " is " + Describe(new Rect(pill.RenderSize)) + ", not wider than it is high");
+        Need(new[] { radius.TopLeft, radius.TopRight, radius.BottomRight, radius.BottomLeft }.All(r => Math.Abs(r - half) <= 0.75),
+            FormattableString.Invariant($"{what}'s radius {radius.TopLeft:0.##} is not half its height {pill.ActualHeight:0.##}"));
+    }
+
+    // The difficulty meter: four 16 x 4 segments of radius 2, the first <lit> in <colour>, the rest #29FFFFFF.
+    static void Meter(ModernLayout layout, int lit, Color colour)
+    {
+        Need(layout.LitSegments == lit, "LitSegments is " + layout.LitSegments + ", not " + lit);
+        var segments = Part<Panel>(layout, "DifficultyMeter").Children.OfType<Border>().ToList();
+        Need(segments.Count == LiveTiles.Segments, "the meter has " + segments.Count + " segments");
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var expected = i < lit ? colour : Hex("#29FFFFFF");
+            var segment = segments[i];
+            Need(ColourOf(segment.Background) == expected && segment.Width == 16 && segment.Height == 4 && segment.CornerRadius == new CornerRadius(2),
+                "segment " + (i + 1) + " is " + ColourOf(segment.Background) + " " + segment.Width + " x " + segment.Height + ", not " + expected + " 16 x 4");
+        }
+    }
+
+    // The signal bars: bar i at (3 + 5 i, 16 - 4 i), 3.4 x (5 + 4 i), radius 1, the first <lit> #EBFFFFFF, the rest #2EFFFFFF.
+    static void Bars(ModernLayout layout, int lit)
+    {
+        Need(layout.LitBars == lit, "LitBars is " + layout.LitBars + ", not " + lit);
+        var bars = Part<Panel>(layout, "RegionIcon").Children.OfType<System.Windows.Shapes.Rectangle>().ToList();
+        Need(bars.Count == LiveTiles.Segments, "the signal has " + bars.Count + " bars");
+        for (var i = 0; i < bars.Count; i++)
+        {
+            var bar = bars[i];
+            var expected = i < lit ? Hex("#EBFFFFFF") : Hex("#2EFFFFFF");
+            Need(ColourOf(bar.Fill) == expected, "bar " + (i + 1) + " is " + ColourOf(bar.Fill) + ", not " + expected);
+            Need(Canvas.GetLeft(bar) == 3 + 5 * i && Canvas.GetTop(bar) == 16 - 4 * i && bar.Width == 3.4 && bar.Height == 5 + 4 * i
+                && bar.RadiusX == 1 && bar.RadiusY == 1, "bar " + (i + 1) + " is not at the 24 grid's place");
+        }
+    }
+
+    // A tile's value: 17 Bold in the theme's Text with tabular numerals.
+    static bool Value(ShellView shell, TextBlock text) =>
+        text.FontSize == 17 && text.FontWeight == FontWeights.Bold
+        && System.Windows.Documents.Typography.GetNumeralAlignment(text) == FontNumeralAlignment.Tabular
+        && ColourOf(text.Foreground) == Resource(shell, "Text");
+
+    // The seed tile as Step 5 draws <card> (<refShown>: the REF entry stands in SeedText's place): a real short label is the value and
+    // SeedText (holding the seed) is collapsed; otherwise SeedText, or the REF button in its place, is the value and the short label follows
+    // at 11 Dim, 6 px after it and 2 above the bottom.
+    static void SeedTile(ShellView shell, ModernLayout layout, TrialCard card, bool refShown)
+    {
+        var seed = Part<TextBlock>(layout, "SeedText");
+        var label = Part<TextBlock>(layout, "SeedShort");
+        var refHost = Part<Border>(layout, "RefHost");
+        Need(seed.Text == (card.Seed ?? WindowText.Unknown), "SeedText holds '" + seed.Text + "', not '" + (card.Seed ?? WindowText.Unknown) + "'");
+        Need(refHost.Visibility == (refShown ? Visibility.Visible : Visibility.Collapsed) && refShown == refHost.Child is not null,
+            "the REF host is " + refHost.Visibility + (refShown ? ", expected the REF entry" : ", expected none"));
+        if (card.SeedShort is { } shortLabel && !card.SeedShortIsText && !refShown)
+        {
+            Need(seed.Visibility == Visibility.Collapsed, "SeedText shows beside the short label");
+            Need(label.Visibility == Visibility.Visible && label.Text == shortLabel && Value(shell, label), "the short label '" + label.Text + "' is not the value");
+            return;
+        }
+        if (refShown) Need(seed.Visibility == Visibility.Collapsed, "SeedText shows beside the REF entry");
+        else Need(seed.Visibility == Visibility.Visible && Value(shell, seed), "SeedText '" + seed.Text + "' is not the value");
+        if (card.SeedShort is null) Need(label.Visibility == Visibility.Collapsed, "a short label shows with none");
+        else Need(label.Visibility == Visibility.Visible && label.Text == card.SeedShort && label.FontSize == 11
+            && ColourOf(label.Foreground) == Resource(shell, "Dim") && label.Margin == new Thickness(6, 0, 0, 2) && label.VerticalAlignment == VerticalAlignment.Bottom,
+            "the short label '" + label.Text + "' does not follow at 11 Dim (" + label.FontSize + ", " + label.Margin + ")");
+    }
+
+    try
+    {
+        Line("geometry", () =>
+        {
+            var (shell, layout) = Scene(s => ShowTrial(s, knownMurder));
+            At(layout, shell.Live, 0, 0, 1120, 684, "the ModernLayout");
+            var hero = Part<Border>(layout, "Hero");
+            At(hero, layout, 8, 4, 1092, 220, "Hero");
+            for (var i = 0; i < tiles.Length; i++) At(Part<Border>(layout, tiles[i]), layout, 8 + 276 * i, 236, 264, 68, tiles[i]);
+            At(Part<FrameworkElement>(layout, "CodeArea"), layout, 8, 316, 1092, 348, "CodeArea");
+            foreach (var round in new[] { hero, Part<Border>(layout, "HeroShade") })
+                Need(round.CornerRadius == new CornerRadius(14), round.Name + "'s radius is " + round.CornerRadius);
+            foreach (var name in tiles) Glassy(shell, Part<Border>(layout, name), name);
+            var block = BoxIn((FrameworkElement)VisualTreeHelper.GetParent(Part<Border>(layout, "LivePill")), layout);
+            Need(Near(block.Left, 28) && Near(block.Bottom, 206), "the hero's text block is at " + Describe(block) + ", not left 28 and bottom 206");
+            HeroEdge(shell, layout, "the photo hero");
+            var (plainShell, plain) = Scene(s => ShowTrial(s, PreviewData.Trial("AET_MT02", "Easy", "123123", Clock.Started)));
+            Need(ColourOf(Part<Border>(plain, "Hero").Background) == Resource(plainShell, "Glass"), "AET_MT02's hero is not the plain one on the theme's Glass");
+            HeroEdge(plainShell, plain, "the plain hero");
+        });
+        Line("photo-crop", () =>
+        {
+            var (_, layout) = Scene(s => ShowTrial(s, knownMurder));
+            var photo = ArtNames.Photo(knownMurder.TrialId!) is { } name ? Art.Image(name) : null;
+            Need(photo is not null, "the known murder's photo does not decode");
+            var brush = Part<Border>(layout, "Hero").Background as ImageBrush ?? throw new InvalidOperationException("the hero is not an ImageBrush");
+            Need(ReferenceEquals(brush.ImageSource, photo), "the hero shows another picture than the trial's photo");
+            var box = brush.Viewbox;
+            Need(brush.ViewboxUnits == BrushMappingMode.RelativeToBoundingBox && Math.Abs(box.X - 0.08) < 1e-9 && box.Y == 0 && Math.Abs(box.Width - 0.84) < 1e-9
+                && box.Height == 1, "the photo's viewbox is " + box + " (" + brush.ViewboxUnits + "), not (0.08, 0, 0.84, 1) relative");
+            Need(brush.Stretch == Stretch.UniformToFill && brush.AlignmentX == AlignmentX.Center && brush.AlignmentY == AlignmentY.Center,
+                "the photo is " + brush.Stretch + " at " + brush.AlignmentX + ", " + brush.AlignmentY + ", not uniform to fill and centred");
+            var shade = Part<Border>(layout, "HeroShade").Background as LinearGradientBrush ?? throw new InvalidOperationException("the hero's shade is not a linear gradient");
+            Need(shade.StartPoint == new Point(0, 1) && shade.EndPoint == new Point(0, 0) && shade.GradientStops.Count == 2
+                && shade.GradientStops[0].Color == Hex("#BF000000") && shade.GradientStops[0].Offset == 0
+                && shade.GradientStops[1].Color == Hex("#00000000") && Math.Abs(shade.GradientStops[1].Offset - 0.6) < 1e-9,
+                "the hero's shade is not #BF000000 at the bottom to clear at 60 %");
+        });
+        Line("live-pill", () =>
+        {
+            var (shell, layout) = Scene(s => ShowTrial(s, knownMurder));
+            var pill = Part<Border>(layout, "LivePill");
+            Need(layout.LiveShown && Shown(pill, layout), "the run played now shows no live pill");
+            var text = VisualDescendants(pill).OfType<TextBlock>().SingleOrDefault() ?? throw new InvalidOperationException("the pill holds no one text");
+            Need(text.Text == WindowText.LivePill, "the pill says '" + text.Text + "'");
+            Need(Equals(text.FontFamily, shell.FindResource("UiFont")) && text.FontWeight == FontWeights.SemiBold && text.FontSize == 11,
+                "the pill's text is " + text.FontFamily + " " + text.FontWeight + " " + text.FontSize + ", not UiFont SemiBold 11");
+            var paths = VisualDescendants(pill).OfType<System.Windows.Shapes.Path>().ToList();
+            Need(paths.Count == 2 && ReferenceEquals(paths[0].Data, LiveGlyphs.BroadcastDot) && ColourOf(paths[0].Fill) == Resource(shell, "Text")
+                && ReferenceEquals(paths[1].Data, LiveGlyphs.BroadcastArcs) && ColourOf(paths[1].Stroke) == Resource(shell, "Text") && paths[1].StrokeThickness == 2.4
+                && paths[1].StrokeStartLineCap == PenLineCap.Round && paths[1].StrokeEndLineCap == PenLineCap.Round,
+                "the pill's icon is not the dot filled and the arcs stroked 2.4 round");
+            // The edge is #2EFFFFFF summed over the pill's own fill.
+            Need(ColourOf(pill.Background) == Hex("#73000000") && ColourOf(pill.BorderBrush) == Hex("#8C545454") && pill.BorderThickness == new Thickness(1),
+                "the pill is " + ColourOf(pill.Background) + " with a " + ColourOf(pill.BorderBrush) + " border at " + pill.BorderThickness);
+            Pill(pill, "the pill");
+            // Its height is the text's line, which differs from font to font and from script to script.
+            foreach (var font in FontChoices.All)
+            {
+                var other = Shells.New(AppTheme.Modern, font);
+                ShowTrial(other, knownMurder);
+                Pill(Part<Border>(Laid(other), "LivePill"), "the pill in " + font);
+            }
+            foreach (var language in Locales.All)
+                Pill(Part<Border>(Scene(s => ShowTrial(s, knownMurder), language).Layout, "LivePill"), "the pill in " + language);
+            var (_, last) = Scene(s =>
+            {
+                Lobby(s, PreviewData.Last("978978"));
+                Click(s, WindowText.ShowLastTrial);
+            });
+            Need(last.ShowsTrial && !last.LiveShown, "the last trial view shows the live pill");
+        });
+        Line("tiles-values", () =>
+        {
+            // The known murder at Normal (Cycle[2] itself is Easy): 2 of 4 segments lit in Standart's amber.
+            var state = knownMurder with { Difficulty = "Normal" };
+            var (shell, layout) = Scene(s => ShowTrial(s, state));
+            var card = TrialCard.From(state, PreviewData.Network, Clock.Now);
+            Need(ReferenceEquals(Part<Image>(layout, "DifficultyIcon").Source, Art.Image(ArtNames.VariatorStandard)), "the difficulty icon is not variator_standard");
+            Need(Part<TextBlock>(layout, "DifficultyText").Text == DifficultyBadge.For("Normal")!.Title, "the difficulty reads '" + Part<TextBlock>(layout, "DifficultyText").Text + "'");
+            Meter(layout, 2, Hex("#FFB300"));
+            Need(Part<TextBlock>(layout, "RegionText").Text == card.Region, "the region reads '" + Part<TextBlock>(layout, "RegionText").Text + "', not '" + card.Region + "'");
+            var ping = Part<TextBlock>(layout, "PingText");
+            Need(ping.Visibility == Visibility.Visible && ping.Text == "56 ms", "the ping reads '" + ping.Text + "' (" + ping.Visibility + ")");
+            Bars(layout, 4);
+            Need(Part<TextBlock>(layout, "TimeText").Text == card.TimeText, "the time reads '" + Part<TextBlock>(layout, "TimeText").Text + "', not '" + card.TimeText + "'");
+            SeedTile(shell, layout, card, refShown: false);
+        });
+        foreach (var level in new[] { "Easy", "Normal", "Hard", "Insane", "none" })
+            Line("difficulty-" + level, () =>
+            {
+                var log = level == "none" ? "Undefined" : level;
+                var (_, layout) = Scene(s => ShowTrial(s, PreviewData.Trial("RES_MT01", log, "978978", Clock.Started)));
+                var badge = DifficultyBadge.For(log);
+                Meter(layout, LiveTiles.Level(log), badge is null ? Colors.Transparent : Hex(badge.Color));
+                var icon = log == "Insane" ? ArtNames.VariatorPsychosurgery : ArtNames.VariatorStandard;
+                Need(ReferenceEquals(Part<Image>(layout, "DifficultyIcon").Source, Art.Image(icon)), "the difficulty icon is not " + icon);
+                var value = Part<TextBlock>(layout, "DifficultyText").Text;
+                Need(value == (badge?.Title ?? WindowText.Unknown), "the difficulty reads '" + value + "', not '" + (badge?.Title ?? WindowText.Unknown) + "'");
+            });
+        foreach (var ping in new int?[] { 30, 59, 60, 99, 100, 149, 150, 400, null })
+            Line("signal-" + (ping is { } named ? named.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none"), () =>
+            {
+                var network = new NetworkInfo("eu-central-1", ping);
+                var (_, layout) = Scene(s =>
+                {
+                    s.Live.Bind(PreviewData.CreateStore());
+                    s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, knownMurder), knownMurder, network, Clock.Now);
+                });
+                Bars(layout, LiveTiles.Bars(ping));
+                var text = Part<TextBlock>(layout, "PingText");
+                if (ping is { } ms)
+                    Need(text.Visibility == Visibility.Visible && text.Text == ms.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms",
+                        "the ping reads '" + text.Text + "' (" + text.Visibility + ")");
+                else Need(text.Visibility == Visibility.Collapsed, "a ping text shows without a ping");
+            });
+        Line("scene-card", () =>
+        {
+            var (shell, layout) = Scene(s => Lobby(s, PreviewData.Last("978978")));
+            Need(layout.ShowsScene && !layout.ShowsTrial, "the lobby does not show the scene");
+            var card = Part<Border>(layout, "SceneCard");
+            At(card, layout, 8, 4, 1092, 220, "SceneCard");
+            Glassy(shell, card, "SceneCard");
+            var label = Part<TextBlock>(layout, "SceneLabel");
+            var scene = LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive).Text;
+            Need(Shown(label, layout) && label.Text == scene, "SceneLabel reads '" + label.Text + "', not '" + scene + "'");
+            Need(Equals(label.FontFamily, shell.FindResource("TitleFont")) && label.FontWeight == FontWeights.Bold && label.FontSize == 26,
+                "SceneLabel is " + label.FontFamily + " " + label.FontWeight + " " + label.FontSize + ", not TitleFont Bold 26");
+            var strip = Part<Border>(layout, "StripHost");
+            Need(Shown(strip, layout) && Near(BoxIn(strip, layout).Top, 236), "StripHost is at " + Describe(BoxIn(strip, layout)) + ", not from y 236");
+            Need(FindButton(strip, WindowText.ShowLastTrial) is { } open && Shown(open, layout), "the strip holds no Son imtihanı gör");
+            foreach (var name in tiles.Append("CodeArea"))
+                Need(!Shown(Part<FrameworkElement>(layout, name), layout), name + " shows in the lobby");
+        });
+        Line("last-trial-view", () =>
+        {
+            var (shell, layout) = Scene(s =>
+            {
+                Lobby(s, PreviewData.Last("978978"));
+                Click(s, WindowText.ShowLastTrial);
+            });
+            Need(layout.ShowsTrial && !layout.LiveShown, "Son imtihanı gör does not show the trial without the pill");
+            var hero = BoxIn(Part<Border>(layout, "Hero"), layout);
+            var back = Part<Border>(layout, "BackHost");
+            var at = BoxIn(back, layout);
+            Need(Shown(back, layout) && Near(at.Left - hero.Left, 16) && Near(at.Top - hero.Top, 14),
+                "BackHost is at " + Describe(at) + ", not 16, 14 from the hero's corner " + Describe(hero));
+            Need(FindButton(back, WindowText.Back) is { } geri && Shown(geri, layout), "BackHost holds no Geri");
+            Click(shell, WindowText.Back);
+            var after = Laid(shell);
+            Need(after.ShowsScene && !after.ShowsTrial, "Geri does not show the scene again");
+        });
+        Line("live-takes-over", () =>
+        {
+            var last = PreviewData.Last("296296");
+            var (shell, layout) = Scene(s =>
+            {
+                Lobby(s, last);
+                Click(s, WindowText.ShowLastTrial);
+            });
+            var back = Part<Border>(layout, "BackHost");
+            Need(layout.ShowsTrial && !layout.LiveShown && FindButton(back, WindowText.Back) is { } geri && Shown(geri, layout), "the last trial view is not open");
+            var live = cycle[3];
+            shell.Live.Render(LiveScreen.For(true, true, GameScene.TrialLoading, live), live, PreviewData.Network, Clock.Now, last);
+            layout = Laid(shell);
+            back = Part<Border>(layout, "BackHost");
+            Need(layout.ShowsTrial && layout.LiveShown, "the live trial shows without the pill");
+            Need(FindButton(back, WindowText.Back) is not { } left || !Shown(left, layout), "Geri stays over the live trial");
+            Need(Part<TextBlock>(layout, "DifficultyText").Text == DifficultyBadge.For(live.Difficulty)!.Title, "the hero shows another trial than the live one");
+        });
+        Line("ref-in-seed-tile", () =>
+        {
+            var (shell, layout) = Scene(s => ShowTrial(s, cycle[10]));
+            var tile = Part<Border>(layout, "SeedTile");
+            var prompt = FindButton(tile, WindowText.RefPrompt) ?? throw new InvalidOperationException("the seed tile holds no REF button");
+            Need(Shown(prompt, layout) && Inside(BoxIn(prompt, layout), BoxIn(tile, layout)),
+                "the REF button at " + Describe(BoxIn(prompt, layout)) + " leaves the seed tile " + Describe(BoxIn(tile, layout)));
+            Click(shell, WindowText.RefPrompt);
+            TypeKey(shell, Key.D0, "ref-in-seed-tile");
+            TypeKey(shell, Key.Enter, "ref-in-seed-tile");
+            layout = Laid(shell);
+            Need(shell.Live.Ref.ShowsInvalid, "0 and Enter show no red line");
+            Need(Part<TextBlock>(layout, "SeedLabel").Visibility == Visibility.Collapsed, "SeedLabel shows while the REF field is open");
+            var tileBox = BoxIn(tile, layout);
+            var parts = ((Panel)shell.Live.Ref.View).Children.OfType<FrameworkElement>().Where(part => Shown(part, layout) && part.ActualWidth > 0).ToList();
+            Need(parts.Count == 2, parts.Count + " REF part(s) shown, not the field and the red line");
+            foreach (var part in parts)
+                Need(Inside(BoxIn(part, layout), tileBox), "the REF " + part.GetType().Name + " at " + Describe(BoxIn(part, layout)) + " leaves the seed tile " + Describe(tileBox));
+        });
+        Line("seed-tile-seeded", () =>
+        {
+            var (shell, layout) = Scene(s => ShowTrial(s, knownMurder));
+            var card = TrialCard.From(knownMurder, PreviewData.Network, Clock.Now);
+            Need(card.SeedShort is not null && !card.SeedShortIsText, "the known murder's seed has no short label");
+            SeedTile(shell, layout, card, refShown: false);
+        });
+        Line("seed-tile-seedless", () =>
+        {
+            var (shell, layout) = Scene(s => ShowTrial(s, cycle[10], SeedlessStore()));
+            var card = TrialCard.From(cycle[10], PreviewData.Network, Clock.Now).ForSeedless(cycle[10].TrialId!, null);
+            Need(card.Seed == "???" && card.SeedShort == WindowText.NoSeed, "the seedless card reads " + card.Seed + " / " + card.SeedShort);
+            SeedTile(shell, layout, card, refShown: true);
+            Need(SeedRow(shell) == ("???", WindowText.NoSeed), "the seed row reads " + SeedRow(shell));
+        });
+        Line("seed-tile-candidates", () =>
+        {
+            var (shell, layout) = Scene(s => BroadcastCandidates(s, 2, "02", "M", "23"));
+            var state = cycle[19];
+            var card = TrialCard.From(state, PreviewData.Network, Clock.Now).ForSeedless(state.TrialId!, null) with { SeedShort = WindowText.Candidates(2) };
+            SeedTile(shell, layout, card, refShown: true);
+            Need(SeedRow(shell) == ("???", WindowText.Candidates(2)), "the seed row reads " + SeedRow(shell));
+        });
+        foreach (var language in Locales.All)
+            Line("title-whole-" + language[..2], () =>
+            {
+                var (_, layout) = Scene(s => ShowTrial(s, LongestTitle()), language);
+                var title = Part<TextBlock>(layout, "TrialTitle");
+                Need(Shown(title, layout) && title.Text.Length > 0 && !title.Text.Contains('\u2026'), "the title is '" + title.Text + "'");
+                Need(!VisualReading.Trimmed(title), "'" + title.Text + "' is drawn with an ellipsis");
+                var hero = BoxIn(Part<Border>(layout, "Hero"), layout);
+                Need(Inside(BoxIn(title, layout), hero), "'" + title.Text + "' at " + Describe(BoxIn(title, layout)) + " leaves the hero " + Describe(hero));
+            });
+        foreach (var language in Locales.All)
+            Line("tiles-fit-" + language[..2], () =>
+            {
+                foreach (var (what, build) in new (string, Action<ShellView>)[]
+                {
+                    ("the known murder", s => ShowTrial(s, knownMurder)),
+                    ("two Broadcast candidates", s => BroadcastCandidates(s, 2, "02", "M", "23")),
+                    ("the widest region at Insane", s =>
+                    {
+                        var state = knownMurder with { Difficulty = "Insane" };
+                        s.Live.Bind(PreviewData.CreateStore());
+                        s.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, state), state, new NetworkInfo(WidestRegion(s), 999), Clock.Now);
+                    }),
+                })
+                {
+                    var (shell, layout) = Scene(build, language);
+                    if (what == "the known murder")
+                    {
+                        var picture = "modern-tiles-fit-" + language[..2] + ".png";
+                        Save(shell, Path.Combine(outDir, picture));
+                        Console.WriteLine(picture);
+                    }
+                    foreach (var name in tiles)
+                    {
+                        var tile = BoxIn(Part<Border>(layout, name), layout);
+                        foreach (var text in VisualDescendants(Part<Border>(layout, name)).OfType<TextBlock>().Where(t => t.Text.Length > 0 && t.ActualWidth > 0 && Shown(t, layout)).ToList())
+                        {
+                            Need(Inside(BoxIn(text, layout), tile), what + ": '" + text.Text + "' at " + Describe(BoxIn(text, layout)) + " leaves " + name + " " + Describe(tile));
+                            Need(text.Name == "RegionText" || !VisualReading.Trimmed(text), what + ": '" + text.Text + "' in " + name + " is cut");
+                            if (!(text.Name == "RegionText" && VisualReading.Trimmed(text))
+                                && WidthShortfall(shell, layout, Part<Border>(layout, name), text) is { } shortfall)
+                                Need(false, what + ": '" + text.Text + "' in " + name + " is clipped: " + shortfall);
+                        }
+                    }
+                    var region = Part<TextBlock>(layout, "RegionText");
+                    if (VisualReading.Trimmed(region))
+                        Need(region.ToolTip as string == region.Text, what + ": the trimmed region '" + region.Text + "' has no tooltip with its whole text");
+                }
+            });
+        Line("design-ignored", () =>
+        {
+            var (shell, layout) = Scene(s => ShowTrial(s, knownMurder));
+            shell.Live.SetDesign(DesignId.Design7);
+            Need(shell.Live.Design == DesignId.Design7, "Live.Design is " + shell.Live.Design + " after SetDesign(Design7)");
+            Need(ReferenceEquals(Laid(shell), layout), "SetDesign replaced the ModernLayout");
+            // Only under Modern: an Outlast shell keeps its designs, also where a Modern shell was built after it and before its Tasarım
+            // (whose design miniatures are built the first time it shows).
+            var outlast = Shells.New(AppTheme.Outlast);
+            _ = Shells.New(AppTheme.Modern);
+            Need(Descendants(outlast.Live).OfType<ILiveLayout>().SingleOrDefault() is Design5Layout, "the Outlast shell does not draw Design5Layout");
+            outlast.ShowTab(ShellTab.Settings);
+            // Pictures of three designs: a ModernLayout would draw every one the same.
+            var drawn = outlast.Settings.Design.DesignPictures.Select(ArtChecks.Pixels).ToList();
+            Need(drawn.Count == 3 && drawn.All(pixels => pixels.Length > 0), "the Outlast shell has " + drawn.Count + " design miniatures, or an empty one");
+            Need(!drawn[0].SequenceEqual(drawn[1]) && !drawn[1].SequenceEqual(drawn[2]) && !drawn[0].SequenceEqual(drawn[2]),
+                "two of the Outlast shell's design miniatures are the same picture");
+        });
+        Line("under-bar-scales", () =>
+        {
+            var (shell, _) = Scene(s =>
+            {
+                ShowTrial(s, knownMurder);
+                s.Update.Show("1.4.0");
+            });
+            Need(shell.Live.LayoutScale < 1, "the layout is not scaled under the bar (" + shell.Live.LayoutScale + ")");
+            Need(((Border)shell.Live.FindName("FullPageHost")).Child is null, "a full page stands in for ModernLayout's page under the bar");
+        });
+        // The match summary card (spec 2026-12-25, section 3).
+        static MatchSummaryCard? Card(ModernLayout layout) => Part<Border>(layout, "SummaryHost").Child as MatchSummaryCard;
+        static List<TextBlock> Texts(MatchSummaryCard card) => VisualDescendants(card).OfType<TextBlock>().ToList();
+        foreach (var language in Locales.All)
+            Line("summary-fits-" + language[..2], () =>
+            {
+                foreach (var teams in new[] { false, true })
+                {
+                    var (_, layout) = Scene(s => LobbySummary(s, PreviewData.Summary(teams, i => i + new string('W', 63))), language);
+                    var card = Card(layout) ?? throw new InvalidOperationException("no summary card");
+                    var box = BoxIn(card, layout);
+                    var strip = BoxIn(Part<Border>(layout, "StripHost"), layout);
+                    Need(Near(box.Height, MatchSummaryCard.FullHeight) && Near(box.Width, 1092) && Near(box.Top, strip.Bottom + 12) && box.Bottom <= 664.5,
+                        "the card is at " + Describe(box) + " under the strip " + Describe(strip));
+                    var rows = VisualDescendants(card).OfType<Grid>().Where(g => g.Height == MatchSummaryCard.RowHeight).ToList();
+                    Need(rows.Count == (teams ? 8 : 4), rows.Count + " rows");
+                    foreach (var text in Texts(card))
+                    {
+                        Need(Inside(BoxIn(text, layout), box), "'" + text.Text + "' at " + Describe(BoxIn(text, layout)) + " leaves the card");
+                        // A name ends in an ellipsis; every other text is whole.
+                        if (text.Text.Length >= 60) continue;
+                        var width = text.ActualWidth;
+                        text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        Need(text.DesiredSize.Width - text.Margin.Left - text.Margin.Right <= width + 0.5, "'" + text.Text + "' is cut");
+                    }
+                    foreach (var row in rows)
+                    {
+                        var parts = row.Children.OfType<FrameworkElement>().Where(p => p.ActualWidth > 0).Select(p => BoxIn(p, row)).OrderBy(b => b.Left).ToList();
+                        for (var i = 1; i < parts.Count; i++) Need(parts[i].Left >= parts[i - 1].Right - 0.5, "a row's parts overlap");
+                    }
+                }
+            });
+        // lobby-summary-m.png (a trial: one table) and lobby-summary-teams-m.png (Hunt: two teams).
+        Line("summary-pictures", () =>
+        {
+            foreach (var teams in new[] { false, true })
+                Render(outDir, teams ? "lobby-summary-teams-m" : "lobby-summary-m", s => LobbySummary(s, PreviewData.Summary(teams)), localesFolder);
+        });
+        Line("summary-own-first", () =>
+        {
+            var (_, layout) = Scene(s => LobbySummary(s, PreviewData.Summary()));
+            var card = Card(layout) ?? throw new InvalidOperationException("no summary card");
+            TextBlock Read(string text) => Texts(card).FirstOrDefault(t => t.Text == text) ?? throw new InvalidOperationException("no '" + text + "'");
+            Need(BoxIn(Read(WindowText.OwnTeam), layout).Left < BoxIn(Read(WindowText.RivalTeam), layout).Left, "the owner's team is not left");
+            var own = Read("Player6");
+            Need(own.FontWeight == FontWeights.SemiBold && BoxIn(own, layout).Right < 560, "the owner's row is not SemiBold in the left table");
+            Need(Read("Player1").FontWeight == FontWeights.Normal, "another row is SemiBold");
+            Need(VisualDescendants(card).OfType<Border>().Count(b => b.Width == 3 && ColourOf(b.Background) == Hex("#E5484D")) == 1, "not one accent mark");
+        });
+        Line("summary-under-bar", () =>
+        {
+            var (shell, layout) = Scene(s =>
+            {
+                LobbySummary(s, PreviewData.Summary());
+                s.Update.Show("1.4.0");
+            });
+            Need(shell.Live.LayoutScale < 1, "the layout is not scaled under the bar");
+            Need(Card(layout) is { } card && Shown(card, layout) && BoxIn(card, layout).Bottom <= 664.5, "the card is not in the scaled page");
+        });
+        Line("summary-gone-in-trial", () =>
+        {
+            var (shell, layout) = Scene(s => LobbySummary(s, PreviewData.Summary()));
+            Need(Card(layout) is not null, "no summary card in the lobby");
+            shell.Live.Render(LiveScreen.For(true, true, GameScene.TrialLoading, knownMurder), knownMurder, PreviewData.Network, Clock.Now,
+                PreviewData.Last("978978"));
+            Need(Card(Laid(shell)) is null, "the card stays in a trial");
+        });
+        Line("summary-gone-without-block", () =>
+        {
+            var (shell, layout) = Scene(s => Lobby(s, PreviewData.Last("978978")));
+            Need(Card(layout) is null, "a card shows without a summary");
+            shell.Live.ShowSummary(PreviewData.Summary() with { TrialId = "TSR_MT01" });
+            Need(Card(Laid(shell)) is null, "another trial's summary shows");
+            shell.Live.ShowSummary(PreviewData.Summary());
+            Need(Card(Laid(shell)) is not null, "the last trial's summary does not show");
+            shell.Live.ShowSummary(null);
+            Need(Card(Laid(shell)) is null, "the card stays without a summary");
+        });
+        Line("summary-after-switch", () =>
+        {
+            var (shell, _) = Scene(s => LobbySummary(s, PreviewData.Summary()));
+            var store = PreviewData.CreateStore();
+            var drafts = PreviewData.CreateDrafts();
+            foreach (var theme in new[] { AppTheme.Outlast, AppTheme.Modern })
+                shell = ShellSetup.Rebuild(shell, AppSettings.Default with { Theme = theme }, Locales.Turkish, Shells.NullPicks,
+                    s => Shells.PreviewBind(s, store, drafts));
+            Lobby(shell, PreviewData.Last("978978"), store);
+            shell.ShowTab(ShellTab.Live);
+            Need(Card(Laid(shell)) is not null, "the card is gone after Modern, Outlast, Modern");
+        });
+        Line("summary-names", () =>
+        {
+            var summary = PreviewData.Summary();
+            var (_, layout) = Scene(s => LobbySummary(s, summary));
+            var card = Card(layout) ?? throw new InvalidOperationException("no summary card");
+            var icons = VisualDescendants(card).OfType<Label>().ToList();
+            var names = icons.Select(System.Windows.Automation.AutomationProperties.GetName).ToList();
+            Need(icons.All(i => i.ToolTip as string == System.Windows.Automation.AutomationProperties.GetName(i)), "a tooltip is not the icon's name");
+            var expected = summary.Players.SelectMany(p => p.Rigs.Select(WindowText.Rig).Concat(p.Rounds.Select(r => WindowText.Role(r.Role)))).ToList();
+            Need(names.OrderBy(n => n).SequenceEqual(expected.OrderBy(n => n)), "the icons are named " + string.Join(", ", names));
+        });
+        Line("glyphs", () =>
+        {
+            string[] names =
+            {
+                "BroadcastDot", "BroadcastArcs", "Stopwatch", "Key", "Check",
+                "RigStun", "RigBlind", "RigBarricade", "RigJammer", "RigHeal", "RigXRay", "RoleReagent", "RoleImposter",
+                "RigStim", "RigSteelTrap", "RigMotionSensor", "RigDisguise", "RigLure",
+            };
+            Need(LiveGlyphs.All.Count == names.Length && names.All(LiveGlyphs.All.ContainsKey), "the figures are " + string.Join(", ", LiveGlyphs.All.Keys));
+            var pen = new Pen(Brushes.Black, 2.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+            foreach (var (name, figure) in LiveGlyphs.All)
+            {
+                var grid = name == "Check" ? 16 : 24;
+                Need(figure.IsFrozen && !figure.IsEmpty(), name + " is not frozen or is empty");
+                var bounds = name == "BroadcastDot" ? figure.Bounds : figure.GetRenderBounds(pen);
+                Need(!bounds.IsEmpty && bounds.Width > 0 && bounds.Height > 0, name + " draws nothing");
+                Need(bounds.Left >= -0.05 && bounds.Top >= -0.05 && bounds.Right <= grid + 0.05 && bounds.Bottom <= grid + 0.05,
+                    name + "'s bounds " + bounds + " leave the " + grid + " grid");
+            }
+        });
+    }
+    finally
+    {
+        // What runs next reads Turkish and the Outlast theme in the application's resources.
+        Art.LocalesFolder = localesFolder;
         UiLanguage.Use(Locales.Turkish);
-        var shell = new ShellView();
-        Art.Apply(shell.Resources);
-        check(shell);
-        Console.WriteLine(label + " ok " + name);
+        Shells.New();
+    }
+    return bad;
+}
+
+// Why a tile's text does not get the width it asks for, or null: a clip its own layout slot puts on it, or an end beyond the tile's text
+// column, the third of the columns of the grid directly under the tile (<card> holds its top line, which holds that grid; the seed row
+// inside it has three columns of its own). A text with no ellipsis of its own is cut there unseen.
+static string? WidthShortfall(ShellView shell, FrameworkElement layout, Border card, TextBlock text)
+{
+    if (card.Child is not Border { Child: Grid { ColumnDefinitions.Count: 3 } tile }) return "no text column in its tile";
+    var column = tile.ColumnDefinitions[2];
+    var columnRight = tile.TransformToAncestor(layout).Transform(new Point(column.Offset + column.ActualWidth, 0)).X;
+    var clipped = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(text) is not null;
+    var left = BoxIn(text, layout).Left;
+    text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+    var wanted = text.DesiredSize.Width - text.Margin.Left - text.Margin.Right;
+    text.InvalidateMeasure();
+    LayOut(shell);
+    if (clipped) return "its slot cuts it (it asks for " + wanted.ToString("0.#") + ")";
+    return left + wanted <= columnRight + 0.5 ? null
+        : "it asks for " + wanted.ToString("0.#") + " from x " + left.ToString("0.#") + ", past its column's end " + columnRight.ToString("0.#");
+}
+
+// Each check on a fresh Turkish shell in <theme>; prints "<label> ok <name><suffix>".
+static void RunChecks(string label, IEnumerable<(string Name, Action<ShellView> Check)> checks, string localesFolder,
+    AppTheme theme = AppTheme.Outlast, string suffix = "")
+{
+    try
+    {
+        foreach (var (name, check) in checks)
+        {
+            Art.LocalesFolder = localesFolder;
+            UiLanguage.Use(Locales.Turkish);
+            var shell = Shells.New(theme);
+            check(shell);
+            Console.WriteLine(label + " ok " + name + suffix);
+            Shells.LetGo();
+        }
+    }
+    finally
+    {
+        // What runs next reads the Outlast theme in the application's resources.
+        if (theme != AppTheme.Outlast) Shells.Start();
     }
 }
 
@@ -3011,10 +5318,6 @@ static void DraftChecks(string localesFolder)
             var truth = TruthEntry(s, "formats-come-back");
             if (truth.Round != 0 || truth.Slot != 2) throw new InvalidOperationException("formats-come-back: Win the Truth came back at round " + (truth.Round + 1) + ", device " + (truth.Slot + 1) + ".");
 
-            ShowTrialWith(s, cycle[1], drafts);
-            s.Live.Code.Input!.Load("Taç 2, Ku");
-            Again(cycle[1], "Taç 2, Ku", "free-text");
-
             DecoderMidEntry(s, 13, drafts);
             Again(cycle[13], "Triangle 123 · Skull 34_ · Sun ___", "Decoder (MHS)");
             DecoderMidEntry(s, 15, drafts);
@@ -3029,13 +5332,11 @@ static void DraftChecks(string localesFolder)
             {
                 var state = PreviewData.Cycle(Clock.Started)[index];
                 var drafts = PreviewData.CreateDrafts();
-                var typedShell = new ShellView();
-                Art.Apply(typedShell.Resources);
+                var typedShell = Shells.New();
                 DecoderMidEntry(typedShell, index, drafts);
                 var draft = drafts.Find(state.RunKey) ?? throw new InvalidOperationException("decoder-draft-draws-same: no draft for state " + index + ".");
                 var typed = LiveBytes(typedShell);
-                var restored = new ShellView();
-                Art.Apply(restored.Resources);
+                var restored = Shells.New();
                 ShowTrialWith(restored, state, PreviewData.CreateDrafts(DraftTable.Empty.Put(state.RunKey, draft, at)));
                 if (!typed.AsSpan().SequenceEqual(LiveBytes(restored)))
                     throw new InvalidOperationException("decoder-draft-draws-same: the restored entry " + index + " is drawn differently from the typed one.");
@@ -3168,13 +5469,13 @@ static void BroadcastChecks(string localesFolder)
     RunChecks("BROADCAST-CHECK", checks, localesFolder);
 }
 
-// Release 1.3.0 (spec B, D): the source line and the vote row. Murder, broadcast and free text in each source state;
+// Release 1.3.0 (spec B, D): the source line and the vote row. Murder, broadcast and a raw (unparsable) code in each source state;
 // Beguile and Win the Truth with an adder's badge; the gate closed; the cross pressed; and the last trial view.
 static IEnumerable<(string Name, Action<ShellView> Build)> SourceScenes()
 {
-    foreach (var (format, index) in new[] { ("murder", 2), ("broadcast", 4), ("freetext", 0) })
+    foreach (var (format, index) in new[] { ("murder", 2), ("broadcast", 4), ("raw", 12) })
         foreach (var (state, meta) in Sources.States)
-            yield return ("source-" + format + "-" + state, s => ShowSource(s, PreviewData.Cycle(Clock.Started)[index], meta));
+            yield return ("source-" + format + "-" + state, s => ShowSource(s, PreviewData.Cycle(Clock.Started)[index], meta, store: format == "raw" ? RawStore() : null));
     yield return ("source-beguile-by-up", s => ShowSource(s, PreviewData.Cycle(Clock.Started)[6], Sources.ByUp));
     yield return ("source-truth-by-up", s => ShowSource(s, PreviewData.Cycle(Clock.Started)[8], Sources.ByUp));
     // The gate closed: the badge and the name stay, the vote row goes.
@@ -3205,20 +5506,20 @@ static IEnumerable<(string Name, Action<ShellView> Build)> SourceScenes()
 
 // <state>'s saved code shown from the community with <meta> (null: the player's own record) over the preview store, the
 // vote row connected (the gate open unless told otherwise; a press changes the store only, as in --preview).
-static AnswerStore ShowSource(ShellView shell, TrialState state, CodeMeta? meta, bool gateOpen = true)
+static AnswerStore ShowSource(ShellView shell, TrialState state, CodeMeta? meta, bool gateOpen = true, AnswerStore? store = null)
 {
-    var store = SourceStore(PreviewData.CreateStore(), state.TrialId!, state.Seed!, meta);
+    store = SourceStore(store ?? PreviewData.CreateStore(), state.TrialId!, state.Seed!, meta);
     shell.Live.UseVotes(() => gateOpen, (trial, seed, _, pressed) => store.ApplyVote(trial, seed, pressed));
     ShowTrial(shell, state, store);
     return store;
 }
 
-// The store's own code for (trial, seed) becomes the community code with <meta>, next to the preview contributors and
-// owner (null meta: the store as it is, the code stays the player's own).
+// The store's own code for (trial, seed) becomes the community code with <meta>, next to the preview contributors
+// (null meta: the store as it is, the code stays the player's own).
 static AnswerStore SourceStore(AnswerStore store, string trial, string seed, CodeMeta? meta)
 {
     if (meta is not null && store.Table.Find(trial, seed) is { } shown)
-        store.SetCommunity(CommunityCodes.Create("render", new (AnswerEntry, CodeMeta?)[] { (shown, meta) }, PreviewData.Contributors(), PreviewData.Owner));
+        store.SetCommunity(CommunityCodes.Create("render", new (AnswerEntry, CodeMeta?)[] { (shown, meta) }, PreviewData.Contributors()));
     return store;
 }
 
@@ -3238,29 +5539,16 @@ static void ExpectVotes(ShellView shell, CodeMeta expected, string scene)
         throw new InvalidOperationException(scene + ": the vote row shows " + votes.Shown + " (" + votes.Visibility + "), expected " + expected + ".");
 }
 
-// The İstatistik page over five trials' codes, then a codes sync brings <count> contributors (0: none, no owner); scrolled
+// The İstatistik page over five trials' codes, then a codes sync brings <count> contributors (0: none); scrolled
 // to the end, where the card is.
 static AnswerStore StatsContributors(ShellView shell, int count)
 {
     var store = new AnswerStore(StatsTable(("RES_MT01", 914), ("TSR_MT01", 916), ("CHJ_MT02", 882), ("FPI_MT01", 793), ("MHS_MT01", 11)), _ => null);
     shell.Stats.Bind(store);
     shell.ShowTab(ShellTab.Stats);
-    store.SetCommunity(CommunityCodes.Create("render", Array.Empty<(AnswerEntry, CodeMeta?)>(), PreviewData.Contributors(count),
-        count > 0 ? PreviewData.Owner : null));
+    store.SetCommunity(CommunityCodes.Create("render", Array.Empty<(AnswerEntry, CodeMeta?)>(), PreviewData.Contributors(count)));
     shell.Stats.ScrollToEnd();
     return store;
-}
-
-// Emeği geçenler bound to a store that a codes sync then fills with the preview's 30 contributors and owner (and, with
-// <signOut>, empties again).
-static void CreditsStore(ShellView shell, bool signOut)
-{
-    var store = PreviewData.CreateStore();
-    shell.Credits.Bind(store);
-    store.SetCommunity(PreviewData.Community(30));
-    if (signOut) store.SetCommunity(CommunityCodes.Empty);
-    shell.ShowTab(ShellTab.Credits);
-    LayOut(shell);
 }
 
 // The source line and the vote row's state checks with no picture: each throws on a wrong state and prints one
@@ -3373,12 +5661,13 @@ static void SourceChecks(string localesFolder)
                 ExpectVotes(s, Sources.ByUp, "edit-hides-the-row (" + design + ", after Esc)");
             }
         }),
-        // Every design places the line and the row inside the live view for every format, design switches included.
+        // Every design places the line and the row inside the live view for every format (Murder, Broadcast, Beguile, Win the Truth,
+        // Decoder, and a stored code that does not parse, shown raw), design switches included.
         ("every-design-places-them", s =>
         {
-            foreach (var index in new[] { 0, 2, 4, 6, 8 })
+            foreach (var (index, raw) in new[] { (2, false), (4, false), (6, false), (8, false), (14, false), (12, true) })
             {
-                ShowSource(s, PreviewData.Cycle(Clock.Started)[index], Sources.ByUp);
+                ShowSource(s, PreviewData.Cycle(Clock.Started)[index], Sources.ByUp, store: raw ? RawStore() : null);
                 foreach (var design in new[] { DesignId.Design6, DesignId.Design7, DesignId.Design5, DesignId.Design7, DesignId.Design6, DesignId.Design5 })
                 {
                     s.Live.SetDesign(design);
@@ -3391,21 +5680,19 @@ static void SourceChecks(string localesFolder)
                 }
             }
         }),
-        // The İstatistik card and the credits page follow the store: a vote keeps the list (no rebuild), a sign-out hides
-        // the card.
-        ("stats-and-credits-follow", s =>
+        // The İstatistik card follows the store: a vote keeps the list (no rebuild), a sign-out hides the card.
+        ("stats-follows-the-store", s =>
         {
             var store = ShowSource(s, murder, Sources.ByUp);
             s.Stats.Bind(store);
-            s.Credits.Bind(store);
             var card = FindNamed(s.Stats, "ContributorsBlock");
             var before = FindLogical<PlayerBadge>(FindNamed(s.Stats, "LeftContributors"));
-            Expect(card.Visibility == Visibility.Visible && before is not null, "stats-and-credits-follow: the card does not show the contributors.");
+            Expect(card.Visibility == Visibility.Visible && before is not null, "stats-follows-the-store: the card does not show the contributors.");
             Click(s, WindowText.VoteDown);
             Expect(ReferenceEquals(before, FindLogical<PlayerBadge>(FindNamed(s.Stats, "LeftContributors"))),
-                "stats-and-credits-follow: a vote rebuilt the card.");
+                "stats-follows-the-store: a vote rebuilt the card.");
             store.SetCommunity(CommunityCodes.Empty);
-            Expect(card.Visibility == Visibility.Collapsed, "stats-and-credits-follow: the card stays after a sign-out.");
+            Expect(card.Visibility == Visibility.Collapsed, "stats-follows-the-store: the card stays after a sign-out.");
         }),
     };
     RunChecks("SOURCE-CHECK", checks, localesFolder);
@@ -3534,13 +5821,6 @@ static IEnumerable<(string Name, Action<ShellView> Build)> LastTrialScenes()
     });
 }
 
-// The lobby scene with a last trial under it (the preview store: 978978 has the code 266, 296296 none).
-static void Lobby(ShellView shell, LastTrial last, AnswerStore? store = null)
-{
-    shell.Live.Bind(store ?? PreviewData.CreateStore());
-    shell.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, TrialState.Inactive), null, null, Clock.Now, last);
-}
-
 // Clicks the button the layout placed (found by its accessible name), so the wiring is checked too.
 static void Click(ShellView shell, string name)
 {
@@ -3556,22 +5836,18 @@ static Button? FindButton(DependencyObject node, string name)
     return null;
 }
 
-// A key through the code section's own key path (as from the window). That path ignores Ctrl/Alt combinations and
-// reads the real keyboard: wait for a held modifier to be released, and fail rather than draw a wrong scene.
-static void TypeKey(ShellView shell, Key key, string scene)
+// A key through the code section's own key path (as from the window; <repeat>: the auto-repeat of a held key). That path
+// ignores Ctrl/Alt combinations and reads the real keyboard: wait for a held modifier to be released, and fail rather than
+// draw a wrong scene.
+static void TypeKey(ShellView shell, Key key, string scene, bool repeat = false)
 {
     // A person typing in another window can press a modifier between the wait and the key: a refused key is tried again.
     var deadline = DateTime.Now.AddSeconds(60);
     var taken = false;
     while (!taken && DateTime.Now < deadline)
     {
-        // The thread's key state only moves when it takes messages, so every wait turn lets the dispatcher run.
-        while (Keyboard.Modifiers != ModifierKeys.None && DateTime.Now < deadline)
-        {
-            Thread.Sleep(50);
-            shell.Dispatcher.Invoke(DispatcherPriority.Background, () => { });
-        }
-        taken = shell.Live.HandleKey(key);
+        WaitForNoModifier(shell, deadline);
+        taken = shell.Live.HandleKey(key, repeat);
         if (!taken)
         {
             Thread.Sleep(50);
@@ -3580,6 +5856,23 @@ static void TypeKey(ShellView shell, Key key, string scene)
     }
     if (!taken)
         throw new InvalidOperationException(scene + ": the code section did not take " + key + " (a modifier key is held?).");
+}
+
+// The thread's key state only moves when it takes messages, so every wait turn lets the dispatcher run.
+static void WaitForNoModifier(ShellView shell, DateTime deadline)
+{
+    while (Keyboard.Modifiers != ModifierKeys.None && DateTime.Now < deadline)
+    {
+        Thread.Sleep(50);
+        shell.Dispatcher.Invoke(DispatcherPriority.Background, () => { });
+    }
+}
+
+// The auto-repeat of a held <key> through the window's key path, once, with no modifier held: whether the path took it.
+static bool TypeHeldOnce(ShellView shell, Key key)
+{
+    WaitForNoModifier(shell, DateTime.Now.AddSeconds(60));
+    return shell.Live.HandleKey(key, repeat: true);
 }
 
 // The seedless Murder run (Cycle 10): the REF field opened from the seed row's button, then <keys> typed through the window's key path.
@@ -3740,7 +6033,9 @@ static void RefChecks(string localesFolder)
                 Expect(code.Parts.Subtitle.Text == WindowText.PosterEntry("#12"), step + "the subtitle is '" + code.Parts.Subtitle.Text + "'.");
                 var (text, label) = SeedRow(s);
                 Expect(text == "12012" && label == "#12", step + "the seed row reads '" + text + "' / '" + label + "'.");
-                if (design == DesignId.Design7 && Descendants(s.Live).OfType<FrameworkElement>().First(e => e is Design7Layout).FindName("SeedNo") is TextBlock no)
+                // A Modern shell draws ModernLayout for every design: only there is design 7's SEED No. not on screen.
+                if (design == DesignId.Design7 && !Descendants(s.Live).Any(e => e is ModernLayout)
+                    && Descendants(s.Live).OfType<FrameworkElement>().First(e => e is Design7Layout).FindName("SeedNo") is TextBlock no)
                     Expect(no.Text == WindowText.FileSeedNo("12"), step + "SEED No. reads '" + no.Text + "'.");
             }
         }),
@@ -3964,6 +6259,7 @@ static void RefChecks(string localesFolder)
         }),
     };
     RunChecks("REF-CHECK", checks, localesFolder);
+    RunChecks("REF-CHECK", checks, localesFolder, AppTheme.Modern, "-m");
 }
 
 // A complete murder code, so Kaydet is enabled, then the button in the given state.
@@ -3986,8 +6282,8 @@ static void BeguileKey(ShellView shell, string scene, MotionState state)
 }
 
 // Rows Primary, Secondary, Danger; columns Idle, Hover, Pressed, Focused, Disabled: every one drawn by Motion.Show on
-// a dark panel laid over the whole view.
-static void ButtonsSheet(ShellView shell)
+// a panel in the theme's window colour laid over the whole view, with the theme's own dictionary (Motion reads its colours).
+static void ButtonsSheet(ShellView shell, AppTheme theme)
 {
     string[] titles = { "Normal", "Üzerinde", "Basılı", "Klavye odağı", "Devre dışı" };
     var states = new[] { MotionState.Idle, MotionState.Hover, MotionState.Pressed, MotionState.Focused, MotionState.Disabled };
@@ -3995,9 +6291,12 @@ static void ButtonsSheet(ShellView shell)
     {
         ("Birincil", "PrimaryButton", WindowText.Save), ("İkincil", "SecondaryButton", WindowText.ContactOwner), ("Tehlike", "DangerButton", WindowText.DeleteAll),
     };
-    var grid = new Grid { Background = new SolidColorBrush(Color.FromRgb(0x0D, 0x0E, 0x12)) };
+    var dictionary = AppThemes.Load(theme);
+    var grid = new Grid { Background = (Brush)dictionary["Bg"] };
+    // Over the rail and the page area both (the shell's two columns, both rows).
     Grid.SetRowSpan(grid, 2);
-    grid.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/TrialsOverlay;component/Theme.xaml", UriKind.Relative) });
+    Grid.SetColumnSpan(grid, 2);
+    grid.Resources.MergedDictionaries.Add(dictionary);
     grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
     foreach (var _ in titles) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
     for (var r = 0; r <= rows.Length; r++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(r == 0 ? 90 : 110) });
@@ -4087,16 +6386,10 @@ static void DecoderParts(ShellView shell, CodeLook look)
 static Brush PageBrush(string name) =>
     Art.Image(name) is { } image ? new ImageBrush(image) { Stretch = Stretch.UniformToFill } : Brushes.DimGray;
 
-static void ShowTrial(ShellView shell, TrialState state, AnswerStore? store = null)
-{
-    shell.Live.Bind(store ?? PreviewData.CreateStore());
-    shell.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, state), state, PreviewData.Network, Clock.Now);
-}
-
 static void EntryWithError(ShellView shell)
 {
-    ShowTrial(shell, PreviewData.Cycle(Clock.Started)[1], PreviewData.CreateStore(_ => "disk dolu"));
-    shell.Live.Code.Input!.Load("Taç 2, Kupa 3");
+    ShowTrial(shell, PreviewData.Cycle(Clock.Started)[3], PreviewData.CreateStore(_ => "disk dolu"));
+    shell.Live.Code.Input!.Load("145");
     shell.Live.Code.TrySave();
 }
 
@@ -4113,34 +6406,10 @@ static void SwitchMidEntry(ShellView shell, DesignId design)
     shell.Live.SetDesign(design);
 }
 
-// In-memory store only: the save delegate returns null, nothing touches disk, no dialog is ever opened.
-static void SettingsScene(ShellView shell, AnswerTable table, string? brokenName, bool locked, DesignId design = DesignId.Design5,
-    SettingsPage page = SettingsPage.Design, Func<string, string?>? pickLanguage = null, AnswerTable? community = null, AnswerStore? use = null,
-    bool island = false, Func<bool, string?>? pickIsland = null, IslandDesign islandDesign = IslandDesign.Classic,
-    Func<IslandDesign, string?>? pickIslandDesign = null, Func<DesignId, string?>? pickDesign = null)
-{
-    shell.Settings.BindDesign(design, pickDesign ?? (_ => null));
-    shell.Settings.BindIslandDesign(islandDesign, pickIslandDesign ?? (_ => null));
-    shell.Settings.BindGeneral(Strings.Current.Language, CursorChoice.Game, island, pickLanguage ?? (_ => null), _ => null, pickIsland ?? (_ => null));
-    var store = use ?? new AnswerStore(table, _ => null);
-    shell.Settings.Bind(store, brokenName, locked, new Window());
-    // After the bind, as a sync does: the page follows the store's Changed event.
-    if (community != null) store.SetCommunity(community);
-    shell.Settings.ShowPage(page);
-    shell.ShowTab(ShellTab.Settings);
-}
-
 // About as many community codes as the server starts with, on trials the own samples (Sample, Many) never use, so
 // none of the own rows is dropped as equal to a community code.
 static AnswerTable CommunitySample() =>
     StatsTable(("RES_MT01", 999), ("TSR_MT01", 999), ("FPI_MT02", 999), ("TSR_MT02", 457));
-
-// The Stats tab over an in-memory store.
-static void StatsScene(ShellView shell, AnswerTable table)
-{
-    shell.Stats.Bind(new AnswerStore(table, _ => null));
-    shell.ShowTab(ShellTab.Stats);
-}
 
 // count distinct synthetic seeds (n x 1001, n = 1..count) for each trial.
 static AnswerTable StatsTable(params (string Trial, int Count)[] trials)
@@ -4167,28 +6436,6 @@ static AnswerTable Many(int n)
     return t;
 }
 
-static AnswerTable Sample()
-{
-    var t = AnswerTable.Empty;
-    var now = new DateTimeOffset(2026, 12, 6, 14, 32, 0, TimeSpan.Zero);
-    t = t.Put(new AnswerEntry("DTS_MT01", "978978", "4 7 1 9", "Hard", now));
-    t = t.Put(new AnswerEntry("AET_MT02", "123123", "8 2 6 0", null, now.AddHours(-5)));
-    t = t.Put(new AnswerEntry("DTS_MT02", "5005", "3 3 9 1", "Normal", now.AddDays(-2)));
-    return t;
-}
-
-// Emeği geçenler with <count> fake contributors and the owner's card (0: none and no owner, the offline page), at 1120
-// or <wide>: maximized on the 1920 x 1032 work area, scrolled to the top, the Katkı verenler block ("list") or the end.
-static void CreditsScene(ShellView shell, int count, string scroll = "top", bool wide = false)
-{
-    if (wide) UseFrame(shell, WideAreaWidth, WideAreaHeight);
-    shell.Credits.SetContributors(PreviewData.Contributors(count), count > 0 ? PreviewData.Owner : null);
-    shell.ShowTab(ShellTab.Credits);
-    LayOut(shell);
-    if (scroll == "list") shell.Credits.ScrollToContributors();
-    else if (scroll == "end") shell.Credits.ScrollToEnd();
-}
-
 // The shell as a maximized window on a work area of <areaWidth> x <areaHeight> draws it (UseFrame), then the scene.
 static void Maximized(ShellView shell, Action build, double areaWidth = WideAreaWidth, double areaHeight = WideAreaHeight)
 {
@@ -4196,29 +6443,21 @@ static void Maximized(ShellView shell, Action build, double areaWidth = WideArea
     build();
 }
 
-// What MainWindow.ApplyFrame does for a maximized window on that work area (no inset): the restore glyph, the shell's
-// design size from ShellFrame.Maximized and the chrome drawn at its factor.
-static MaximizedFrame UseFrame(ShellView shell, double areaWidth, double areaHeight)
+// What MainWindow.ApplyFrame does for a maximized window on that work area (no inset) at <scale> (Otomatik unless a check
+// names a percent), through the same ShellFit: the restore glyph, the shell's design size from ShellFrame.Maximized and the
+// chrome (rail, title bar, bars) drawn at its factor.
+static MaximizedFrame UseFrame(ShellView shell, double areaWidth, double areaHeight, UiScale scale = UiScale.Auto)
 {
-    var frame = ShellFrame.Maximized(new Edges(0, 0, 0, 0), areaWidth, areaHeight);
-    shell.ShowMaximized(true);
-    shell.Width = frame.DesignWidth;
-    shell.Height = frame.DesignHeight;
-    shell.UseChrome(frame.ChromeFactor);
+    var frame = ShellFrame.Maximized(new Edges(0, 0, 0, 0), areaWidth, areaHeight, scale);
+    ShellFit.Maximize(shell, frame);
     return frame;
 }
 
-// What MainWindow.ApplyFrame does when the window is restored: the maximize glyph, the 1120 x 720 design size and the
-// chrome at its design size.
-static void Restore(ShellView shell)
-{
-    shell.ShowMaximized(false);
-    shell.Width = ShellFrame.DesignWidth;
-    shell.Height = ShellFrame.DesignHeight;
-    shell.UseChrome(1);
-}
+// What MainWindow.ApplyFrame does when the window is restored (ShellFit): the maximize glyph, the 1184 x 720 design size
+// and the chrome at its design size.
+static void Restore(ShellView shell) => ShellFit.Restore(shell);
 
-// The shell's own design size: 1120 x 720, or the maximized frame's (UseFrame).
+// The shell's own design size: 1184 x 720, or the maximized frame's (UseFrame).
 static Size ShellSize(ShellView shell) => new(
     double.IsNaN(shell.Width) ? ShellFrame.DesignWidth : shell.Width,
     double.IsNaN(shell.Height) ? ShellFrame.DesignHeight : shell.Height);
@@ -4410,6 +6649,12 @@ static (string Name, int Width, int Height, double Scale)[] IslandScreens() => n
     ("1440p150", 2560, 1440, 1.5), ("720p100", 1280, 720, 1.0), ("4k150", 3840, 2160, 1.5),
 };
 
+// The screens a scene is checked on: the three of IslandScreens, and for Klasik's scenes (no design prefix) also 1080p125 (1920 x 1080 px at
+// scale 1.25), where the window's whole device pixels and the half-width cap round differently than at 100 and 150 %. The other designs
+// skip it to keep the run's length (4 screens instead of 3 for every scene would be a third longer).
+static (string Name, int Width, int Height, double Scale)[] IslandScreensFor(string scene) =>
+    IslandDesignOf(scene) == IslandDesign.Classic ? IslandScreens().Append(("1080p125", 1920, 1080, 1.25)).ToArray() : IslandScreens();
+
 static DateTime IslandNow() => new(2026, 12, 19, 20, 0, 0);
 
 static TrialState IslandRun(string trial, string? seed, string difficulty = "Hard") =>
@@ -4451,6 +6696,14 @@ static IslandInput IslandKnown(string trial, string seed, string code)
     return IslandInputOf(s, IslandSnap(s, null, table, code), table);
 }
 
+// A Soon trial's code stored for the run's seed (the community's 4601 for PF_Trial 8008): the section shows it read-only, a Known snapshot.
+static IslandInput IslandSoonKnown()
+{
+    var s = PreviewData.Trial("PF_Trial", "Normal", "8008", IslandNow().AddMinutes(-2));
+    var table = PreviewData.CreateStore().Table.Put(IslandEntry("PF_Trial", "8008", "4601"));
+    return IslandInputOf(s, IslandSnap(s, null, table, "4601"), table);
+}
+
 // A found code (folded onto the Compact pill) on a run with the given modifiers, optionally ended with a result.
 static IslandInput IslandKnownWith(string trial, string seed, string code, System.Collections.Immutable.ImmutableList<string> mods, Func<TrialState, TrialState>? change = null)
 {
@@ -4478,11 +6731,11 @@ static bool IslandLongCodeScene(string name) =>
 static IslandInput IslandDecoderKnown() =>
     IslandKnownWith("CHJ_MT02", "291291", "Skull 058 \u00B7 Spiral 946 \u00B7 Triangle 812 \u00B7 Star 295 \u00B7 Sun 294", IslandMods(IslandManyModifiers()));
 
-// The saved card of a long free-text code, on a run with sixteen modifiers and the info row on.
+// The saved card of a long raw code (it does not parse as a Decoder code), on a run with sixteen modifiers and the info row on.
 static IslandInput IslandSavedLong()
 {
-    var s = IslandRun("NEW_MT01", null) with { Modifiers = IslandMods(IslandManyModifiers()) };
-    return IslandInputOf(s, null, AnswerTable.Empty) with { Saved = IslandEntry("NEW_MT01", "", IslandLongFreeText()), Info = true };
+    var s = IslandRun("MHS_MT01", null) with { Modifiers = IslandMods(IslandManyModifiers()) };
+    return IslandInputOf(s, null, AnswerTable.Empty) with { Saved = IslandEntry("MHS_MT01", "", IslandLongRawCode()), Info = true };
 }
 
 static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
@@ -4515,6 +6768,13 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         var s = PreviewData.Trial("FPC_MT01", "Insane", null, IslandNow().AddSeconds(-1)) with { StartedAt = null };
         return IslandInputOf(s, null, PreviewData.CreateStore().Table) with { ShowsStart = true };
     });
+    // Spec 2026-12-22-season8-trials: a Season 8 trial's start card (Defile the Blood Bag, a soon trial on the new map): its name, map
+    // and photo.
+    yield return ("season8-bl", () =>
+    {
+        var s = PreviewData.Trial("BL_Trial", "Hard", null, IslandNow().AddSeconds(-1)) with { StartedAt = null };
+        return IslandInputOf(s, null, PreviewData.CreateStore().Table) with { ShowsStart = true };
+    });
     yield return ("found", () =>
     {
         var s = IslandRun("RES_MT01", null);
@@ -4530,16 +6790,17 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         var s = IslandRun("RES_MT01", null);
         return IslandInputOf(s, null, IslandMurder()) with { Saved = IslandEntry("RES_MT01", "", "266") };
     });
-    // Wave minor 4: a saved own free-text code of the longest length; past the cap its line ends in an ellipsis.
+    // Wave minor 4: a saved own raw code (one that does not parse in its trial's format) of the longest length; past the cap its
+    // line ends in an ellipsis. The scene keeps its free-text name so --compare still pairs it.
     yield return ("saved-freetext-long", () =>
     {
-        var s = IslandRun("NEW_MT01", null);
-        return IslandInputOf(s, null, AnswerTable.Empty) with { Saved = IslandEntry("NEW_MT01", "", IslandLongFreeText()) };
+        var s = IslandRun("MHS_MT01", null);
+        return IslandInputOf(s, null, AnswerTable.Empty) with { Saved = IslandEntry("MHS_MT01", "", IslandLongRawCode()) };
     });
     yield return ("lobby", () => IslandInputOf(TrialState.Inactive, null, PreviewData.CreateStore().Table, PreviewData.Last("978978")));
     yield return ("found-decoder", () => IslandKnown("MHS_MT01", "282282", "Triangle 438 · Skull 345 · Sun 574"));
     yield return ("found-beguile", () => IslandKnown("FPI_MT01", "77077", "moon spades heart moon"));
-    yield return ("found-freetext", () => IslandKnown("NEW_MT01", "396396", "Taç 1, Kupa 5"));
+    yield return ("found-freetext", () => IslandKnown("MHS_MT01", "396396", RawCode));
     yield return ("found-truth", () => IslandKnown("FPI_MT02", "807807",
         "4|IllusionCube.sharing.4 Library.water.7 RabbitBedroom.book.2 QueenThrone.apple.9|Showroom.brushteeth.3 KitchenStorage.water.6 UpsideChurch.sharing.5 ChildDorm.book.1|WallOfEyes.dumbbells.8 CarrotStorage.sleep.2 SpaceStation.washhands.7 Storm.cleaning.4"));
     yield return ("candidates-murder", () =>
@@ -4551,22 +6812,26 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
     yield return ("folded-found-decoder", () => IslandKnown("CHJ_MT02", "713713", "Skull 781 \u00B7 Spiral 870 \u00B7 Triangle 826 \u00B7 Star 249 \u00B7 Sun 623") with { Folded = true });
     yield return ("folded-found-murder", () => IslandKnown("RES_MT01", "978978", "266") with { Folded = true });
     yield return ("folded-found-broadcast", () => IslandKnown("TSR_MT01", "215215", "C01 I14 L25") with { Folded = true });
-    yield return ("folded-found-freetext", () => IslandKnown("NEW_MT01", "396396", "Ta\u00E7 1, Kupa 5") with { Folded = true });
+    yield return ("folded-found-freetext", () => IslandKnown("MHS_MT01", "396396", RawCode) with { Folded = true });
     yield return ("folded-found-long-title", () =>
     {
         var s = IslandRun(IslandLongest(), "512512");
         var snap = new CodeSnapshot(s.RunKey, s.TrialId!, s.Seed, false, null, "Taç 1, Kupa 5", null);
         return IslandInputOf(s, snap, AnswerTable.Empty) with { Folded = true };
     });
-    // Wave minor 4: the one fold that draws symbol icons, and the longest own free-text code (its line ends in an ellipsis past the cap).
+    // Wave minor 4: the one fold that draws symbol icons, and the longest own raw code (its line ends in an ellipsis past the cap).
     yield return ("folded-found-beguile", () => IslandKnown("FPI_MT01", "77077", "moon spades heart moon") with { Folded = true });
-    yield return ("folded-found-freetext-long", () => IslandKnown("NEW_MT01", "396396", IslandLongFreeText()) with { Folded = true });
+    yield return ("folded-found-freetext-long", () => IslandKnown("MHS_MT01", "396396", IslandLongRawCode()) with { Folded = true });
+    // Final fix wave, ruling 1(b): a Soon trial's read-only code (PF_Trial, seed 8008, the community code 4601) is a found raw code like
+    // found-freetext, folded like folded-found-freetext; never the quick keycap or quick entry.
+    yield return ("soon-known", IslandSoonKnown);
+    yield return ("folded-soon-known", () => IslandSoonKnown() with { Folded = true });
     yield return ("folded-candidates", () =>
     {
         var s = IslandRun("RES_MT01", null);
         return IslandInputOf(s, IslandSnap(s, "62_", IslandMurder()), IslandMurder()) with { Folded = true };
     });
-    // Quick entry (task 4): the open mode's states and the F1 keycap.
+    // Quick entry (task 4): the open mode's states and the quick keycap.
     yield return ("entry-murder", () =>
     {
         var s = IslandRun("RES_MT01", null);
@@ -4583,30 +6848,6 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         var s = IslandRun("CHJ_MT02", null);
         // The cursor is in Spiral (the first box): its frame is the selected box.
         return IslandInputOf(s, IslandSnap(s, "Spiral 38_ · Skull 4__ · Triangle ___ · Sun ___ · Star ___", AnswerTable.Empty) with { ActiveBox = 0 }, AnswerTable.Empty)
-            with { Quick = new QuickView(QuickKind.Code, false, "", false) };
-    });
-    yield return ("entry-freetext", () =>
-    {
-        var s = IslandRun("NEW_MT01", null);
-        return IslandInputOf(s, IslandSnap(s, "AB", AnswerTable.Empty), AnswerTable.Empty) with { Quick = new QuickView(QuickKind.Code, false, "", false) };
-    });
-    yield return ("entry-freetext-long", () =>
-    {
-        var s = IslandRun("NEW_MT01", null);
-        return IslandInputOf(s, IslandSnap(s, string.Concat(Enumerable.Repeat("WM7 ", 15)), AnswerTable.Empty), AnswerTable.Empty)
-            with { Quick = new QuickView(QuickKind.Code, false, "", false) };
-    });
-    // Width, not characters: 22 full-width characters, and full-width characters with emoji (surrogate pairs) all through the draft.
-    yield return ("entry-freetext-cjk", () =>
-    {
-        var s = IslandRun("NEW_MT01", null);
-        return IslandInputOf(s, IslandSnap(s, "你好世界你好世界你好世界你好世界你好世界你好", AnswerTable.Empty), AnswerTable.Empty)
-            with { Quick = new QuickView(QuickKind.Code, false, "", false) };
-    });
-    yield return ("entry-freetext-emoji", () =>
-    {
-        var s = IslandRun("NEW_MT01", null);
-        return IslandInputOf(s, IslandSnap(s, string.Concat(Enumerable.Repeat("字😀", 14)), AnswerTable.Empty), AnswerTable.Empty)
             with { Quick = new QuickView(QuickKind.Code, false, "", false) };
     });
     yield return ("entry-taken", () =>
@@ -4628,9 +6869,15 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
     yield return ("compact-f1", () =>
     {
         var s = IslandRun("RES_MT01", null);
-        return IslandInputOf(s, IslandSnap(s, null, IslandMurder()), IslandMurder()) with { OpenKey = IslandKeys.OpenKeyName };
+        return IslandInputOf(s, IslandSnap(s, null, IslandMurder()), IslandMurder()) with { OpenKey = KeyBindings.Default.Quick.Text };
     });
-    // The info row (F2): a run with six modifiers, the lobby's last trial, and a run with many (the long German terms reach the cap).
+    // The widest chord a user can bind, measured in the keycap's face (LongChords.Island): every skin's keycap grows with it, never trims it.
+    yield return ("keycap-long", () =>
+    {
+        var s = IslandRun("RES_MT01", null);
+        return IslandInputOf(s, IslandSnap(s, null, IslandMurder()), IslandMurder()) with { OpenKey = LongChords.Island };
+    });
+    // The info row (the info key): the map, the difficulty and the result; the runs carry modifiers, which the island never draws (no-symbols).
     yield return ("info-run", () =>
     {
         var s = IslandRun("RES_MT01", null) with { Modifiers = IslandMods("Bleeding", "MirrorWorld", "TrappedDoors", "ExitRush", "LimitedIntel", "Jaeger") };
@@ -4642,18 +6889,13 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         last = last with { State = last.State with { Modifiers = IslandMods("Bleeding", "TrappedDoors", "ExitRush", "HudImmersion") } };
         return IslandInputOf(TrialState.Inactive, null, PreviewData.CreateStore().Table, last) with { Info = true };
     });
-    // The start card already draws the map and the difficulty: its info row is the modifiers alone.
+    // The start card already draws the map and the difficulty: with F2 on and modifiers on the run it still has no info row.
     yield return ("info-start", () =>
     {
         var s = PreviewData.Trial("SMC_MT01", "Easy", "396396", IslandNow().AddSeconds(-1)) with { StartedAt = null, Modifiers = IslandMods("Bleeding", "TrappedDoors", "ExitRush") };
         return IslandInputOf(s, null, PreviewData.CreateStore().Table) with { ShowsStart = true, Info = true };
     });
-    yield return ("info-long", () =>
-    {
-        var s = IslandRun("RES_MT01", null) with { Modifiers = IslandMods(IslandOverflowModifiers()) };
-        return IslandInputOf(s, IslandSnap(s, null, IslandMurder()), IslandMurder()) with { Info = true };
-    });
-    // The tallest kinds with a long info row (sixteen modifiers: two chip lines and an ellipsis chip under the Found / Candidates header).
+    // The tallest kinds with the info row under the Found / Candidates header (the run carries sixteen modifiers).
     yield return ("info-found", () =>
     {
         var s = IslandRun("RES_MT01", null) with { Modifiers = IslandMods(IslandManyModifiers()) };
@@ -4664,13 +6906,7 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         var s = IslandRun("RES_MT01", null) with { Modifiers = IslandMods(IslandManyModifiers()) };
         return IslandInputOf(s, IslandSnap(s, "62_", IslandMurder()), IslandMurder()) with { Info = true };
     });
-    // Arabic-script chip labels (the model's Info is set in IslandModelOf): the right-to-left chip path and where its ellipsis sits.
-    yield return ("info-rtl", () =>
-    {
-        var s = IslandRun("RES_MT01", null);
-        return IslandInputOf(s, IslandSnap(s, null, IslandMurder()), IslandMurder()) with { Info = true };
-    });
-    // The end-of-trial result chip: first in the row, before the modifiers (a run at StageSuccess, and the lobby's last trial).
+    // The end-of-trial result chip under the map and the difficulty (a run at StageSuccess, and the lobby's last trial).
     yield return ("info-result-end", () =>
     {
         var s = IslandRun("RES_MT01", null) with
@@ -4719,7 +6955,7 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }));
     yield return ("strip-ended-fail", () => StripRun(null, true, stripMods,
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("C-", 4300), Outcome = TrialOutcome.Fail }));
-    // A result with no modifiers: no symbol strip, no separator left over.
+    // A result with no modifiers: no separator or slot left over.
     yield return ("strip-ended-result-nomods", () => StripRun(null, true, IslandMods(),
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }));
     yield return ("strip-lobby", () =>
@@ -4729,8 +6965,8 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         return IslandInputOf(TrialState.Inactive, null, PreviewData.CreateStore().Table, last) with { Info = true };
     });
     yield return ("strip-ended-noclock", () => IslandNoClockEnded());
-    // A long folded code and sixteen modifiers: the symbols give way first (to the +N cell alone), then the code ends in an ellipsis, the title last.
-    yield return ("strip-live-code-long", () => IslandKnownWith("NEW_MT01", "396396", IslandLongFreeText(), IslandMods(IslandManyModifiers())));
+    // A long folded code (and sixteen modifiers on the run): the code ends in an ellipsis first, the title last.
+    yield return ("strip-live-code-long", () => IslandKnownWith("MHS_MT01", "396396", IslandLongRawCode(), IslandMods(IslandManyModifiers())));
     yield return ("strip-live-decoder-long", () => IslandDecoderKnown());
     yield return ("strip-saved-long", () => IslandSavedLong());
     // The owner's two start cards (see start-chj2-tr-live) in this design: the whole title in the window's box and on a morph's first frame.
@@ -4741,11 +6977,13 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         var s = IslandRun("RES_MT01", null) with { Modifiers = stripMods };
         return IslandInputOf(s, null, IslandMurder()) with { Saved = IslandEntry("RES_MT01", "", "266"), Info = true };
     });
+    // Eighty modifiers on the run: the bar draws none of them (no-symbols).
     yield return ("strip-info-long", () => StripRun(null, true, IslandMods(IslandOverflowModifiers())));
     // Found while expanded draws Klasik's content on Klasik's pill in every design.
     yield return ("strip-found-expanded", () => StripRun("6_5", true, stripMods));
-    // An ended run with a result, a candidates chip and sixteen modifiers: the title is read before the symbols (720p100 picture).
+    // An ended run with a result, a candidates chip and sixteen modifiers (720p100 picture).
     yield return ("strip-ended-sixteen", () => EndedSixteen());
+    yield return ("strip-keycap-long", () => StripRun(null, true, stripMods) with { OpenKey = LongChords.Island });
 
     // Kapsül (task 4): the design's scenes; the name's "capsule-" prefix draws them in IslandDesign.Capsule (IslandDesignOf).
     yield return ("capsule-start", () => StripStart("SMC_MT01", true));
@@ -4769,12 +7007,16 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         return IslandInputOf(TrialState.Inactive, null, PreviewData.CreateStore().Table, last) with { Info = true };
     });
     yield return ("capsule-ended-noclock", () => IslandNoClockEnded());
-    // The F1 keycap is drawn whenever the model has an open key: after the result in the data pod, with a folded code line too.
-    yield return ("capsule-live-f1", () => StripRun(null, true, stripMods) with { OpenKey = IslandKeys.OpenKeyName });
+    // The quick keycap is drawn whenever the model has an open key: after the result in the data pod, with a folded code line too.
+    yield return ("capsule-live-f1", () => StripRun(null, true, stripMods) with { OpenKey = KeyBindings.Default.Quick.Text });
+    yield return ("capsule-keycap-long", () => StripRun(null, true, stripMods) with { OpenKey = LongChords.Island });
     yield return ("capsule-ended-f1", () => StripRun(null, true, stripMods,
-        s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }) with { OpenKey = IslandKeys.OpenKeyName });
-    yield return ("capsule-live-code-f1", () => IslandKnown("RES_MT01", "978978", "266") with { Folded = true, Info = true, OpenKey = IslandKeys.OpenKeyName });
-    yield return ("capsule-live-code-long", () => IslandKnownWith("NEW_MT01", "396396", IslandLongFreeText(), IslandMods(IslandManyModifiers())));
+        s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }) with { OpenKey = KeyBindings.Default.Quick.Text });
+    yield return ("capsule-ended-keycap-long", () => StripRun(null, true, stripMods,
+        s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }) with { OpenKey = LongChords.Island });
+    yield return ("capsule-live-code-f1", () => IslandKnown("RES_MT01", "978978", "266") with { Folded = true, Info = true, OpenKey = KeyBindings.Default.Quick.Text });
+    yield return ("capsule-code-keycap-long", () => IslandKnown("RES_MT01", "978978", "266") with { Folded = true, Info = true, OpenKey = LongChords.Island });
+    yield return ("capsule-live-code-long", () => IslandKnownWith("MHS_MT01", "396396", IslandLongRawCode(), IslandMods(IslandManyModifiers())));
     yield return ("capsule-live-decoder-long", () => IslandDecoderKnown());
     yield return ("capsule-saved-long", () => IslandSavedLong());
     yield return ("capsule-start-chj2-tr-live", () => IslandScenes().First(x => x.Name == "start-chj2-tr-live").Input());
@@ -4784,10 +7026,11 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         var s = IslandRun("RES_MT01", null) with { Modifiers = stripMods };
         return IslandInputOf(s, null, IslandMurder()) with { Saved = IslandEntry("RES_MT01", "", "266"), Info = true };
     });
+    // Eighty modifiers on the run: the pods draw none of them (no-symbols).
     yield return ("capsule-info-long", () => StripRun(null, true, IslandMods(IslandOverflowModifiers())));
     yield return ("capsule-found-expanded", () => StripRun("6_5", true, stripMods));
     yield return ("capsule-ended-sixteen", () => EndedSixteen());
-    // The start card with eighty modifiers: the small symbols pod ends in a two-digit "+N" cell that must hold its text.
+    // The start card with eighty modifiers and F2 on: no line of symbols under the pods.
     yield return ("capsule-start-info-long", () =>
         IslandInputOf(IslandRun("SMC_MT01", "396396", "Easy") with { StartedAt = null, Modifiers = IslandMods(IslandOverflowModifiers()) }, null, PreviewData.CreateStore().Table) with { ShowsStart = true, Info = true });
 
@@ -4798,14 +7041,16 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         IslandInputOf(IslandRun(IslandLongest(), "512512") with { StartedAt = null, Modifiers = stripMods }, null, AnswerTable.Empty) with { ShowsStart = true, Info = true });
     yield return ("dossier-live", () => StripRun(null, true, stripMods));
     yield return ("dossier-live-noinfo", () => StripRun(null, false, stripMods));
-    yield return ("dossier-live-f1", () => StripRun(null, true, stripMods) with { OpenKey = IslandKeys.OpenKeyName });
+    yield return ("dossier-live-f1", () => StripRun(null, true, stripMods) with { OpenKey = KeyBindings.Default.Quick.Text });
+    yield return ("dossier-keycap-long", () => StripRun(null, true, stripMods) with { OpenKey = LongChords.Island });
     yield return ("dossier-live-code", () => IslandKnown("RES_MT01", "978978", "266") with { Folded = true, Info = true });
     yield return ("dossier-live-symbols", () => IslandKnown("FPI_MT01", "77077", "moon spades heart moon") with { Folded = true, Info = true });
-    yield return ("dossier-live-code-long", () => IslandKnown("NEW_MT01", "396396", IslandLongFreeText()) with { Folded = true, Info = true });
-    // A long folded code with the candidate cell and two modifiers: at 720p100 the table does not leave room for more than a lone +N box and the code ends in an ellipsis.
+    yield return ("dossier-live-code-long", () => IslandKnown("MHS_MT01", "396396", IslandLongRawCode()) with { Folded = true, Info = true });
+    // A long folded code with the time, the candidate cell and two modifiers (never drawn): at 720p100 the code cell ends in an ellipsis
+    // where the captions are long (dossier-code-trims).
     yield return ("dossier-live-code-long-mods", () =>
     {
-        var known = IslandKnown("NEW_MT01", "396396", IslandLongFreeText()) with { Folded = true, Info = true };
+        var known = IslandKnown("MHS_MT01", "396396", IslandLongRawCode()) with { Folded = true, Info = true };
         return known with { State = known.State with { Modifiers = stripMods } };
     });
     yield return ("dossier-live-candidates-chip", () => StripRun("62_", true, stripMods) with { Folded = true });
@@ -4819,18 +7064,18 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }));
     yield return ("dossier-ended-result-symbols", () => IslandKnownWith("FPI_MT01", "77077", "moon spades heart moon", stripMods,
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }));
-    yield return ("dossier-ended-result-code-long", () => IslandKnownWith("NEW_MT01", "396396", IslandLongFreeText(), stripMods,
+    yield return ("dossier-ended-result-code-long", () => IslandKnownWith("MHS_MT01", "396396", IslandLongRawCode(), stripMods,
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }));
     yield return ("dossier-start-chj2-tr-live", () => IslandScenes().First(x => x.Name == "start-chj2-tr-live").Input());
     yield return ("dossier-start-fpc-tr-live", () => IslandScenes().First(x => x.Name == "start-fpc-tr-live").Input());
     yield return ("dossier-ended-fail", () => StripRun(null, true, stripMods,
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("C-", 4300), Outcome = TrialOutcome.Fail }));
-    // A result with no modifiers, and an ended run with no result (the info off): no empty box, rule or separator.
+    // A result with no modifiers, and an ended run with no result (the info off): no empty rule, cell or separator.
     yield return ("dossier-ended-result-nomods", () => StripRun(null, true, IslandMods(),
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }));
     yield return ("dossier-ended-noresult", () => StripRun(null, false, stripMods,
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Outcome = TrialOutcome.Success }));
-    // Sixteen modifiers on an ended run with a result: the boxes give way before the title does.
+    // Sixteen modifiers on an ended run with a result: no paper boxes, the table as wide as it needs.
     yield return ("dossier-info-16", () => StripRun(null, true, IslandMods(IslandManyModifiers()),
         s => s with { EndedAt = IslandNow().AddSeconds(-3), Result = new TrialResult("A-", 10200), Outcome = TrialOutcome.Success }));
     yield return ("dossier-lobby", () =>
@@ -4846,9 +7091,10 @@ static IEnumerable<(string Name, Func<IslandInput> Input)> IslandScenes()
     });
     yield return ("dossier-saved-long", () =>
     {
-        var s = IslandRun("NEW_MT01", null);
-        return IslandInputOf(s, null, AnswerTable.Empty) with { Saved = IslandEntry("NEW_MT01", "", IslandLongFreeText()) };
+        var s = IslandRun("MHS_MT01", null);
+        return IslandInputOf(s, null, AnswerTable.Empty) with { Saved = IslandEntry("MHS_MT01", "", IslandLongRawCode()) };
     });
+    // Eighty modifiers on the run: the sheet draws none of them (no-symbols).
     yield return ("dossier-info-long", () => StripRun(null, true, IslandMods(IslandOverflowModifiers())));
     yield return ("dossier-found-expanded", () => StripRun("6_5", true, stripMods));
 }
@@ -4861,7 +7107,7 @@ static IslandDesign IslandDesignOf(string scene) =>
 
 static System.Collections.Immutable.ImmutableList<string> IslandMods(params string[] ids) => System.Collections.Immutable.ImmutableList.CreateRange(ids);
 
-// Sixteen real modifiers, four of them with a translated game term: far more chips than two lines of the cap hold.
+// Sixteen real modifiers, four of them with a translated game term.
 static string[] IslandManyModifiers() => new[]
 {
     "Insane_TrialMaker", "BurningBarrelSecondaryObjective", "StrongerEnemies1", "NoPlaceToHide2", "RollingGates_Sound", "Bleeding",
@@ -4869,25 +7115,14 @@ static string[] IslandManyModifiers() => new[]
     "TrappedDoors", "ExitRush",
 };
 
-// Eighty distinct, visible modifiers: more symbol cells than two lines hold on every screen (60 on the widest), so the +N cell is drawn.
+// Eighty distinct, visible modifiers (the island must draw none of them).
 static string[] IslandOverflowModifiers() => ModifierIcons.Ids.Where(id => !ModifierNames.IsHidden(id)).Take(80).ToArray();
 
-// Sixteen chip labels in Arabic script (the right-to-left chip path: ar-SA names only four variators, all in Latin script).
-static string[] IslandArabicLabels() => new[]
-{
-    "\u0627\u0644\u0646\u0632\u064A\u0641", "\u0639\u0627\u0644\u0645 \u0645\u0639\u0643\u0648\u0633", "\u0623\u0628\u0648\u0627\u0628 \u0645\u0641\u062E\u062E\u0629",
-    "\u0627\u0646\u0633\u062D\u0627\u0628 \u0633\u0631\u064A\u0639", "\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0645\u062D\u062F\u0648\u062F\u0629", "\u0627\u0644\u0635\u064A\u0627\u062F",
-    "\u0623\u0639\u062F\u0627\u0621 \u0623\u0642\u0648\u0649", "\u0644\u0627 \u0645\u0643\u0627\u0646 \u0644\u0644\u0627\u062E\u062A\u0628\u0627\u0621", "\u0627\u0644\u0635\u0648\u062A \u0627\u0644\u0645\u062A\u062F\u062D\u0631\u062C",
-    "\u0623\u0628\u0648\u0627\u0628 \u0645\u062D\u0635\u0646\u0629", "\u0641\u062E\u0627\u062E \u0627\u0644\u0648\u062D\u0648\u0634", "\u062E\u0632\u0627\u0646 \u0627\u0644\u0623\u062F\u0648\u0627\u062A",
-    "\u0627\u0644\u0627\u0646\u062A\u0642\u0627\u0645 \u0627\u0644\u0645\u0636\u0627\u0639\u0641", "\u062A\u0646\u0634\u064A\u0637 \u0627\u0644\u0645\u0642\u0627\u0648\u0645\u0629", "\u0627\u0644\u062E\u0631\u0648\u062C \u0627\u0644\u0645\u0633\u062A\u0639\u062C\u0644",
-    "\u0642\u0644\u0628 \u0627\u0644\u0638\u0644\u0627\u0645",
-};
-
-// An own free-text code of FreeTextCode.MaxLength characters.
-static string IslandLongFreeText()
+// A stored code of LongRawCodeLength characters that parses in no format (shown as its text: the island's long-code scenes).
+static string IslandLongRawCode()
 {
     const string code = "Ta\u00E7 1, Kupa 5, K\u0131l\u0131\u00E7 7, De\u011Fnek 3, Y\u0131ld\u0131z 9, Ay 2, G\u00FCne\u015F 4 ve";
-    return code.Length == FreeTextCode.MaxLength ? code : throw new InvalidOperationException("the long free-text code has " + code.Length + " characters.");
+    return code.Length == LongRawCodeLength ? code : throw new InvalidOperationException("the long raw code has " + code.Length + " characters.");
 }
 
 static string IslandLongest() =>
@@ -4896,42 +7131,68 @@ static string IslandLongest() =>
 static IslandModel IslandModelOf(string scene, IslandInput input)
 {
     var model = IslandView.For(input) ?? throw new InvalidOperationException("island " + scene + ": no model.");
-    if (scene == "info-rtl") return model with { Info = new IslandInfo(null, null, IslandArabicLabels().Select(l => new IslandModifier(l, l)).ToArray()) };
     if (scene == "dossier-live-code-long-mods") return model with { Chip = WindowText.Candidates(5), Time = "12:34:56" };
     return scene == "long-title" ? model with { Chip = WindowText.Candidates(5) } : model;
 }
 
 // The pictures also drawn at 720p100 (where the order of giving room up shows): the long-code scenes and Dosya's end sheet with a code.
 static bool IslandShot720(string scene) =>
-    IslandLongCodeScene(scene) || scene is "dossier-ended-result-code" or "dossier-ended-result-code-long" or "dossier-ended-result-decoder" or "dossier-ended-result-symbols" or "capsule-ended-f1" or "capsule-live-code-f1";
+    IslandLongCodeScene(scene) || scene is "dossier-ended-result-code" or "dossier-ended-result-code-long" or "dossier-ended-result-decoder" or "dossier-ended-result-symbols" or "capsule-ended-f1" or "capsule-live-code-f1"
+        or "keycap-long" or "capsule-keycap-long" or "capsule-ended-keycap-long" or "capsule-code-keycap-long" or "dossier-keycap-long" or "strip-keycap-long";
+
+// The keycap's problem in a drawn pill, or null: exactly one text block with the chord, as wide as its text needs (not clipped) and inside the body.
+static string? KeycapProblem(IslandPill pill, string chord)
+{
+    var blocks = IslandVisuals(pill).OfType<TextBlock>().Where(t => t.Text == chord).ToList();
+    if (blocks.Count != 1) return "the pill draws " + blocks.Count + " text blocks '" + chord + "', not one";
+    var block = blocks[0];
+    var needs = IslandNeeds(block);
+    if (block.ActualWidth < needs - 0.5) return "the keycap '" + chord + "' is clipped: " + block.ActualWidth + " wide, its text needs " + needs;
+    // WPF lays a squeezed text out at its full width and clips it, so the width above never fires for a keycap in a narrow cell: the layout clip does.
+    if (System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(block) is { } clip && clip.Bounds.Width < needs - 0.5)
+        return "the keycap '" + chord + "' is cut by the layout clip to " + clip.Bounds.Width + " of the " + needs + " its text needs";
+    var bounds = block.TransformToAncestor(pill.Body).TransformBounds(new Rect(0, 0, block.ActualWidth, block.ActualHeight));
+    if (bounds.Left < -0.5 || bounds.Top < -0.5 || bounds.Right > pill.Body.ActualWidth + 0.5 || bounds.Bottom > pill.Body.ActualHeight + 0.5)
+        return "the keycap '" + chord + "' sits at " + bounds + ", outside the body " + pill.Body.ActualWidth + "x" + pill.Body.ActualHeight;
+    return null;
+}
 
 static string IslandPng(string scene, string screen, string language) => scene switch
 {
     "long-title" or "long-title-start" when screen == "720p100" => "island-" + scene + "-" + language[..2] + ".png",
     "long-title" or "long-title-start" => "island-" + scene + "-" + screen + "-" + language[..2] + ".png",
-    "info-rtl" or "capsule-ended-sixteen" or "strip-ended-sixteen" when screen == "720p100" => "island-" + scene + "-720p100-" + language[..2] + ".png",
+    "capsule-ended-sixteen" or "strip-ended-sixteen" when screen == "720p100" => "island-" + scene + "-720p100-" + language[..2] + ".png",
     _ when screen == "720p100" && IslandShot720(scene) => "island-" + scene + "-720p100-" + language[..2] + ".png",
     _ => "island-" + scene + "-" + language[..2] + ".png",
 };
 
-// The host the island is drawn on: the screen's DIP width, the pill's room under it, a flat backdrop. The pill follows its
-// own extent as the overlay window will (IslandFit.Place on the screen's area).
-static (Grid Host, IslandPill Pill, double WidthDip, double Cap) BuildIsland(IslandModel model, (string Name, int Width, int Height, double Scale) screen, IslandDesign design = IslandDesign.Classic)
+// The host the island is drawn on: the screen's DIP width, the pill's room under it (the whole screen for a place off the top), a
+// flat backdrop. The pill sits in a box laid out the way OverlayWindow lays out its window: sized and placed on the screen's area by
+// OverlayWindow.FrameOf for the pill's extent (whole device pixels with two to spare, HudFit.Place), the body aligned in it by the
+// place's anchors (OverlayWindow.Align), so a morph grows from the anchor as it does on screen.
+static (Grid Host, IslandPill Pill, double WidthDip, double Cap) BuildIsland(IslandModel model, (string Name, int Width, int Height, double Scale) screen, IslandDesign design = IslandDesign.Classic, HudPlace? place = null, double size = 1)
 {
+    var at = place ?? HudPlace.IslandDefault;
     var widthDip = screen.Width / screen.Scale;
-    var cap = IslandFit.MaxWidth(widthDip);
-    var host = new Grid { Width = widthDip, Height = IslandFit.Top + 300, Background = SpacedTextHex("#1C1F24") };
+    var cap = IslandFit.Cap(widthDip, size);
+    var heightDip = at.Vertical == HudAnchor.Start ? HudFit.Edge + 300 * size : screen.Height / screen.Scale;
+    var host = new Grid { Width = widthDip, Height = heightDip, Background = SpacedTextHex("#1C1F24") };
     Art.Apply(host.Resources);
     // The game draws at the screen's scale, and the pill rounds its layout to device pixels: so does the harness.
     VisualTreeHelper.SetRootDpi(host, new DpiScale(screen.Scale, screen.Scale));
-    var pill = new IslandPill { Cap = cap, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    var window = new Grid { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    var pill = new IslandPill { Cap = cap, Scale = size };
+    OverlayWindow.Align(pill.Body, at);
     var area = new ScreenRect(0, 0, screen.Width, screen.Height);
     pill.ExtentChanged += extent =>
     {
-        var (left, top) = IslandFit.Place(area, screen.Scale, extent.Width);
-        pill.Margin = new Thickness(left, top, 0, 0);
+        var frame = OverlayWindow.FrameOf(area, screen.Scale, at, extent);
+        window.Width = frame.Width;
+        window.Height = frame.Height;
+        window.Margin = new Thickness(frame.Left, frame.Top, 0, 0);
     };
-    host.Children.Add(pill);
+    window.Children.Add(pill);
+    host.Children.Add(window);
     pill.ApplyLanguage();
     pill.Design = design;
     pill.Show(model, animate: false);
@@ -4941,12 +7202,16 @@ static (Grid Host, IslandPill Pill, double WidthDip, double Cap) BuildIsland(Isl
 
 static Brush SpacedTextHex(string color) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
 
+// The host laid out, the dispatcher run (Loaded and above), then laid out again: a pill whose body joined the host at another DPI than its
+// content was measured at draws again from the dispatcher (IslandPill), and the layout that redraw needs runs here, not whenever the
+// render loop next gets to it.
 static void IslandLayOut(Grid host)
 {
     host.Measure(new Size(host.Width, host.Height));
     host.Arrange(new Rect(0, 0, host.Width, host.Height));
     host.UpdateLayout();
     host.Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+    host.UpdateLayout();
 }
 
 static byte[] IslandBytes(Grid host, double scale)
@@ -4992,13 +7257,16 @@ static bool IslandTitleTrimmedInWindow(IslandModel model, (string Name, int Widt
 {
     var cap = IslandFit.MaxWidth(screen.Width / screen.Scale);
     var pill = new IslandPill { Cap = cap };
-    pill.Body.HorizontalAlignment = HorizontalAlignment.Center;
+    OverlayWindow.Align(pill.Body, HudPlace.IslandDefault);
     var extent = Size.Empty;
     pill.ExtentChanged += e => extent = e;
     var root = new Grid { Background = SpacedTextHex("#1C1F24") };
     Art.Apply(root.Resources);
     VisualTreeHelper.SetRootDpi(root, new DpiScale(screen.Scale, screen.Scale));
     root.Children.Add(pill);
+    // The window has had its first layout (the pill's body in it at the screen's DPI) before the card is drawn and before any morph.
+    root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+    root.Arrange(new Rect(root.DesiredSize));
     pill.ApplyLanguage();
     pill.Design = design;
     pill.Show(from ?? model, animate: false);
@@ -5018,23 +7286,51 @@ static bool IslandTitleTrimmedInWindow(IslandModel model, (string Name, int Widt
     return pill.TitleBlock is { } title ? IslandTrimmed(title) : throw new InvalidOperationException("no title");
 }
 
-// The symbol cells (24 x 24 grids with a ground) and the "+N" cells of an island, in document order.
-static (List<FrameworkElement> Symbols, List<FrameworkElement> Plus) IslandCells(DependencyObject body)
+// What a modifier leaves on an island in any design (a SymbolCell and Şerit's pips and Dosya's boxes around one, the panel's cells): an
+// element named after one of <labels> or "+N", a text that reads a label or "+N", or a glyph (a Viewbox over the 24 grid holding only
+// stroke-2 paths, which no other island part draws). The island draws none since the modifiers moved to their own panel; the count is
+// what it drew anyway.
+static int IslandSymbolMarks(DependencyObject body, IReadOnlySet<string> labels) => IslandSymbolMarkPaths(body, labels).Values.Sum();
+
+// The same count, per detection path: "name" (an element named after a label), "plus-name" (named "+N"), "label-text" (a text that reads a
+// label), "plus-text" (a text "+N"), "glyph" (the Viewbox over the 24 grid) and "image" (an Image whose source is one of the game's modifier
+// art, ArtNames.ModifierArt: the panel's cells, which the accessible name of the cell around them would otherwise be the only sign of).
+static Dictionary<string, int> IslandSymbolMarkPaths(DependencyObject body, IReadOnlySet<string> labels)
 {
-    var all = IslandVisuals(body).OfType<Grid>().Where(g => g.Width == 24 && g.Height == 24 && g.Children.Count > 0 && g.Children[0] is System.Windows.Shapes.Ellipse).Cast<FrameworkElement>().ToList();
-    bool IsPlus(FrameworkElement g) => ((Grid)g).Children.OfType<TextBlock>().Any(t => t.Text.StartsWith('+'));
-    return (all.Where(g => !IsPlus(g)).ToList(), all.Where(IsPlus).ToList());
+    static bool Plus(string text) => text.Length > 1 && text[0] == '+' && text.Skip(1).All(char.IsAsciiDigit);
+    var art = ArtNames.ModifierArt.Select(name => Art.Image(name)).OfType<System.Windows.Media.ImageSource>().ToList();
+    var paths = new Dictionary<string, int>();
+    void Add(string path) => paths[path] = paths.GetValueOrDefault(path) + 1;
+    foreach (var node in IslandVisuals(body))
+    {
+        if (node is FrameworkElement element && AutomationProperties.GetName(element) is { Length: > 0 } name && (labels.Contains(name) || Plus(name))) Add(labels.Contains(name) ? "name" : "plus-name");
+        else if (node is TextBlock text && (Plus(text.Text) || labels.Contains(text.Text))) Add(Plus(text.Text) ? "plus-text" : "label-text");
+        else if (node is Viewbox { Child: Canvas { Width: 24, Height: 24 } canvas } && canvas.Children.Count > 0
+            && canvas.Children.Cast<UIElement>().All(c => c is System.Windows.Shapes.Path { StrokeThickness: 2 })) Add("glyph");
+        else if (node is Image { Source: { } source } && art.Contains(source)) Add("image");
+    }
+    return paths;
 }
 
-// Şerit's own rules: one 34 DIP bar inside the pill's 4 DIP padding, no empty separator or slot, the symbols (22 DIP circles, 4 apart, on
-// one line, the last a "+N" when some are left out), the result before them, the dot or clock before the time, left to right data.
-// `cut` is true when the symbols end in a "+N".
-static string? StripProblem(IslandModel model, Grid host, IslandPill pill, out bool cut)
+// The labels of every modifier an island input carries (the run's and the last trial's), as the symbol cells named them.
+static IReadOnlySet<string> IslandModifierLabels(IslandInput input) =>
+    input.State.Modifiers.Concat(input.Last?.State.Modifiers ?? System.Collections.Immutable.ImmutableList<string>.Empty)
+        .Select(ModifierNames.Text).ToHashSet(StringComparer.Ordinal);
+
+// An element's box in the body's own DIPs: its box in the host over the island's size (the design checks' constants are own DIPs).
+static Rect IslandOwnBox(FrameworkElement e, Visual host, double scale)
 {
-    cut = false;
+    var r = e.TransformToAncestor(host).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+    return new Rect(r.X / scale, r.Y / scale, r.Width / scale, r.Height / scale);
+}
+
+// Şerit's own rules: one 34 DIP bar inside the pill's 4 DIP padding, no empty separator or slot, the result, the map and the badge where the
+// kind puts them, the dot or clock before the time, left to right data.
+static string? StripProblem(IslandModel model, Grid host, IslandPill pill)
+{
     var body = pill.Body;
     var all = IslandVisuals(body).ToList();
-    Rect At(FrameworkElement e) => e.TransformToAncestor(host).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+    Rect At(FrameworkElement e) => IslandOwnBox(e, host, pill.Scale);
     var box = At(body);
     if (all.OfType<Grid>().FirstOrDefault(g => g.Height == 34) is not { } bar) return "the strip has no 34 DIP bar";
     var barBox = At(bar);
@@ -5063,53 +7359,8 @@ static string? StripProblem(IslandModel model, Grid host, IslandPill pill, out b
         if (Math.Abs((At(c).Top + At(c).Bottom) / 2 - (barBox.Top + barBox.Bottom) / 2) > 1) return "a cell is not centred in the bar";
 
     var texts = all.OfType<TextBlock>().ToList();
-    // The symbols: only when the info is on and has modifiers (and never on the Saved bar).
-    var pips = all.OfType<Grid>().Where(g => g.Width == 22 && g.Height == 22 && g.Children.Count == 2 && g.Children[0] is System.Windows.Shapes.Ellipse).ToList();
-    var plus = pips.Where(g => AutomationProperties.GetName(g).StartsWith('+')).ToList();
-    var modifiers = model.Kind == IslandKind.Saved ? null : model.Info?.Modifiers;
-    if (modifiers is not { Count: > 0 })
-    {
-        if (pips.Count > 0) return "the bar draws " + pips.Count + " symbols for no modifiers";
-    }
-    else
-    {
-        var symbols = pips.Except(plus).ToList();
-        if (pips.Count == 0) return "the bar draws no symbol and not even the +N cell for " + modifiers.Count + " modifiers";
-        if (plus.Count > 1) return "the bar has " + plus.Count + " plus cells";
-        if (pips.Select(g => Math.Round(At(g).Top, 1)).Distinct().Count() != 1) return "the symbols are not on one line";
-        var xs = pips.Select(g => At(g).Left).ToList();
-        if (!xs.SequenceEqual(xs.OrderBy(x => x))) return "the symbols run right to left";
-        for (var i = 1; i < pips.Count; i++)
-            if (Math.Abs(At(pips[i]).Left - At(pips[i - 1]).Right - 4) > 0.6) return "the symbols are not 4 DIP apart";
-        var names = symbols.Select(g => AutomationProperties.GetName(g)).ToList();
-        var labels = modifiers.Select(m => m.Label).ToList();
-        if (plus.Count == 0)
-        {
-            if (!names.SequenceEqual(labels)) return "the symbols [" + string.Join(" | ", names) + "] are not the modifiers [" + string.Join(" | ", labels) + "]";
-        }
-        else
-        {
-            cut = true;
-            var hidden = labels.Count - names.Count;
-            if (hidden < 1 || !names.SequenceEqual(labels.Take(names.Count))) return "the symbols are not the start of the modifiers before the plus cell";
-            if (AutomationProperties.GetName(plus[0]) != "+" + hidden) return "the plus cell says '" + AutomationProperties.GetName(plus[0]) + "', not +" + hidden;
-            if (!ReferenceEquals(pips[^1], plus[0])) return "the plus cell is not the last";
-        }
-        for (var i = 0; i < symbols.Count; i++)
-        {
-            var symbol = ModifierIcons.For(modifiers[i].Id);
-            var paths = IslandVisuals(symbols[i]).OfType<System.Windows.Shapes.Path>().ToList();
-            if (paths.Count != ModifierGlyphs.Figures(symbol.Glyph).Count) return "the symbol of " + modifiers[i].Id + " draws " + paths.Count + " figures, not " + ModifierGlyphs.Figures(symbol.Glyph).Count;
-            var ink = ((SolidColorBrush)SymbolCell.SymbolInk(symbol.Tint, false)).Color;
-            if (paths.Any(x => x.StrokeThickness != 2 || x.Fill is not null || x.Stroke is not SolidColorBrush { Color: var sc } || sc != ink)) return "the symbol of " + modifiers[i].Id + " is not stroked 2 in its tint";
-            var digit = IslandVisuals(symbols[i]).OfType<TextBlock>().FirstOrDefault();
-            if ((symbol.Level >= 2) != (digit is not null) || (digit is not null && digit.Text != symbol.Level.ToString())) return "the symbol of " + modifiers[i].Id + " has the wrong level digit";
-        }
-        if (pips.Any(g => g.FlowDirection != FlowDirection.LeftToRight)) return "a symbol is not left to right";
-    }
-    if (texts.Any(t => modifiers is not null && modifiers.Any(m => m.Label == t.Text))) return "a modifier is drawn as text";
 
-    // The grade and score: only on a Compact or Lobby bar whose info has a result, before the symbols, data (left to right).
+    // The grade and score: only on a Compact or Lobby bar whose info has a result, data (left to right).
     var result = model.Kind is IslandKind.Compact or IslandKind.Lobby ? model.Info?.Result : null;
     var grades = texts.Where(t => t.FontFamily.Equals(Art.TitleFont) && t.FontSize == 15 && result is not null && t.Text == result.Grade && t.Foreground is SolidColorBrush { Color: var gc } && gc == Color.FromRgb(0xF5, 0xA6, 0x23)).ToList();
     var scores = texts.Where(t => t.FontFamily.Equals(Art.MonoFont) && t.FontSize == 14).ToList();
@@ -5121,7 +7372,6 @@ static string? StripProblem(IslandModel model, Grid host, IslandPill pill, out b
     {
         if (grades.Count != 1 || scores.Count != 1 || scores[0].Text != IslandInfo.ScoreText(result.Score)) return "the bar does not say the result " + result.Grade + " " + IslandInfo.ScoreText(result.Score);
         if (grades[0].FlowDirection != FlowDirection.LeftToRight || scores[0].FlowDirection != FlowDirection.LeftToRight) return "the result is not left to right";
-        if (pips.Count > 0 && At(scores[0]).Right > At(pips[0]).Left) return "the symbols come before the result";
     }
 
     // The map and the difficulty: the badge of the info on a Compact bar, the model's own on Start, never on the others.
@@ -5141,72 +7391,19 @@ static string? StripProblem(IslandModel model, Grid host, IslandPill pill, out b
     var photos = all.OfType<System.Windows.Shapes.Rectangle>().Where(r => r.Width == 44 && r.Height == 24).ToList();
     if (photos.Count != (model.Kind == IslandKind.Start ? 1 : 0)) return "the start photo is drawn " + photos.Count + " times";
     if (model.Kind == IslandKind.Start && (photos[0].RadiusX != 12 || photos[0].Fill is not ImageBrush { Stretch: Stretch.UniformToFill })) return "the start photo is not a 44 x 24 uniform fill with radius 12";
-    var keys = texts.Where(t => t.FontSize == 10 && t.FontFamily.Equals(Art.UiFont) && !t.Text.StartsWith('+')).ToList();
-    if (keys.Count != (model.OpenKey is not null && model.Kind is IslandKind.Compact or IslandKind.Lobby ? 1 : 0)) return "the F1 keycap is drawn " + keys.Count + " times";
-    return null;
-}
-
-// The symbol cells of a Kapsül symbols pod (a StackPanel of bare <cell> DIP cells, <gap> apart), in order: one line, left to right, the
-// modifiers' labels as names (or the start of them and one last "+N"), each drawing its glyph's figures stroked 2 in its tint, its level digit.
-// `cut` is set when the last is a "+N".
-static string? CapsuleSymbolsProblem(StackPanel panel, IReadOnlyList<IslandModifier> modifiers, double cell, double gap, Func<FrameworkElement, Rect> at, ref bool cut)
-{
-    var cells = panel.Children.OfType<Grid>().ToList();
-    if (cells.Count != panel.Children.Count) return "a symbols pod holds something that is not a cell";
-    var plus = cells.Where(g => AutomationProperties.GetName(g).StartsWith('+')).ToList();
-    var symbols = cells.Except(plus).ToList();
-    if (plus.Count > 1) return "the symbols pod has " + plus.Count + " plus cells";
-    if (symbols.Any(g => g.Width != cell || g.Height != cell)) return "a symbol cell is not " + cell + " DIP square";
-    foreach (var g in plus)
-    {
-        // The "+N" cell is as wide as the cell, or as its text plus 4 DIP when the text is wider (two digits in a small cell).
-        var textWidth = IslandNeeds(g.Children.OfType<TextBlock>().Single());
-        var wantWidth = textWidth > cell ? textWidth + 4 : cell;
-        if (g.Height != cell || Math.Abs(g.Width - wantWidth) > 0.01) return "the plus cell is " + g.Width + " x " + g.Height + ", its text needs " + textWidth + ": wanted " + wantWidth + " x " + cell;
-    }
-    if (cells.Any(g => g.Children.OfType<System.Windows.Shapes.Ellipse>().Any() || g.FlowDirection != FlowDirection.LeftToRight)) return "a symbol cell has a ground or is not left to right";
-    if (cells.Select(g => Math.Round(at(g).Top, 1)).Distinct().Count() != 1) return "the symbols are not on one line";
-    var xs = cells.Select(g => at(g).Left).ToList();
-    if (!xs.SequenceEqual(xs.OrderBy(x => x))) return "the symbols run right to left";
-    for (var i = 1; i < cells.Count; i++)
-        if (Math.Abs(at(cells[i]).Left - at(cells[i - 1]).Right - gap) > 1.1) return "the symbols are not " + gap + " DIP apart";
-    var names = symbols.Select(g => AutomationProperties.GetName(g)).ToList();
-    var labels = modifiers.Select(m => m.Label).ToList();
-    if (plus.Count == 0)
-    {
-        if (!names.SequenceEqual(labels)) return "the symbols [" + string.Join(" | ", names) + "] are not the modifiers [" + string.Join(" | ", labels) + "]";
-    }
-    else
-    {
-        cut = true;
-        var hidden = labels.Count - names.Count;
-        if (hidden < 1 || !names.SequenceEqual(labels.Take(names.Count))) return "the symbols are not the start of the modifiers before the plus cell";
-        if (AutomationProperties.GetName(plus[0]) != "+" + hidden) return "the plus cell says '" + AutomationProperties.GetName(plus[0]) + "', not +" + hidden;
-        if (!ReferenceEquals(cells[^1], plus[0])) return "the plus cell is not the last";
-    }
-    for (var i = 0; i < symbols.Count; i++)
-    {
-        var symbol = ModifierIcons.For(modifiers[i].Id);
-        var paths = IslandVisuals(symbols[i]).OfType<System.Windows.Shapes.Path>().ToList();
-        if (paths.Count != ModifierGlyphs.Figures(symbol.Glyph).Count) return "the symbol of " + modifiers[i].Id + " draws " + paths.Count + " figures, not " + ModifierGlyphs.Figures(symbol.Glyph).Count;
-        var ink = ((SolidColorBrush)SymbolCell.SymbolInk(symbol.Tint, false)).Color;
-        if (paths.Any(x => x.StrokeThickness != 2 || x.Fill is not null || x.Stroke is not SolidColorBrush { Color: var sc } || sc != ink)) return "the symbol of " + modifiers[i].Id + " is not stroked 2 in its tint";
-        var digit = IslandVisuals(symbols[i]).OfType<TextBlock>().FirstOrDefault();
-        if ((symbol.Level >= 2) != (digit is not null) || (digit is not null && digit.Text != symbol.Level.ToString())) return "the symbol of " + modifiers[i].Id + " has the wrong level digit";
-    }
+    var keys = texts.Where(t => t.FontSize == 10 && t.FontFamily.Equals(Art.UiFont)).ToList();
+    if (keys.Count != (model.OpenKey is not null && model.Kind is IslandKind.Compact or IslandKind.Lobby ? 1 : 0)) return "the quick key's keycap is drawn " + keys.Count + " times";
     return null;
 }
 
 // Kapsül's own rules: up to three 36 DIP pods in one row (radius 18, #030303, rim), 7 DIP apart, centred, inside the pill's 4 DIP of air;
-// the optional line 4 DIP under them; exactly the pods the model has something for (no empty pod, no empty line), the symbols (18 DIP bare
-// cells, 4 apart, the last a "+N" when some are left out; on the start card 14 DIP cells, 5 apart, in a 26 DIP pod under the pods), the
-// result after the title, the dot or clock before the time, left to right data. `cut` is true when the symbols end in a "+N".
-static string? CapsuleProblem(IslandModel model, Grid host, IslandPill pill, out bool cut)
+// the optional line 4 DIP under them; exactly the pods the model has something for (no empty pod, no empty line), the result after the
+// title, the dot or clock before the time, left to right data.
+static string? CapsuleProblem(IslandModel model, Grid host, IslandPill pill)
 {
-    cut = false;
     var body = pill.Body;
     var all = IslandVisuals(body).ToList();
-    Rect At(FrameworkElement e) => e.TransformToAncestor(host).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+    Rect At(FrameworkElement e) => IslandOwnBox(e, host, pill.Scale);
     var box = At(body);
     if (((Grid)((Border)body).Child).Children[0] is not Border { Child: StackPanel column }) return "the capsule's content is not a padded column";
     if (column.Children[0] is not StackPanel row) return "the capsule has no row of pods";
@@ -5216,8 +7413,6 @@ static string? CapsuleProblem(IslandModel model, Grid host, IslandPill pill, out
     var info = model.Info;
 
     // Exactly the pods the model has something for.
-    var modifiers = model.Kind is IslandKind.Compact or IslandKind.Lobby ? info?.Modifiers : null;
-    var wantSide = modifiers is { Count: > 0 };
     var wantPhoto = model.Kind == IslandKind.Start;
     var wantRight = model.Kind switch
     {
@@ -5226,8 +7421,8 @@ static string? CapsuleProblem(IslandModel model, Grid host, IslandPill pill, out
         IslandKind.Lobby => model.Time is not null || model.SavedChip is not null || info?.Result is not null || model.OpenKey is not null,
         _ => false,
     };
-    var want = (wantSide || wantPhoto ? 1 : 0) + 1 + (wantRight ? 1 : 0);
-    if (pods.Count != want) return "the row has " + pods.Count + " pods, wanted " + want + " (symbols " + wantSide + ", photo " + wantPhoto + ", data " + wantRight + ")";
+    var want = (wantPhoto ? 1 : 0) + 1 + (wantRight ? 1 : 0);
+    if (pods.Count != want) return "the row has " + pods.Count + " pods, wanted " + want + " (photo " + wantPhoto + ", data " + wantRight + ")";
     foreach (var pod in pods)
     {
         var content = pod.Children[1];
@@ -5252,7 +7447,7 @@ static string? CapsuleProblem(IslandModel model, Grid host, IslandPill pill, out
     var wantUnder = model.Kind switch
     {
         IslandKind.Compact => info?.MapName is not null || info?.Difficulty is not null,
-        IslandKind.Start => model.MapName is not null || info?.Modifiers.Count > 0,
+        IslandKind.Start => model.MapName is not null,
         _ => false,
     };
     if ((under is not null) != wantUnder) return "the line under the pods is " + (under is null ? "missing" : "drawn with nothing to show");
@@ -5283,37 +7478,18 @@ static string? CapsuleProblem(IslandModel model, Grid host, IslandPill pill, out
             return "a time, code, grade or score is not left to right";
     }
 
-    // The order: symbols or photo, the main pod (the title's), the data pod.
+    // The order: the photo, the main pod (the title's), the data pod.
     var first = 0;
-    if (wantSide || wantPhoto)
+    if (wantPhoto)
     {
-        var lead = pods[0].Children[1];
-        if (wantPhoto ? lead is not System.Windows.Shapes.Ellipse : lead is not StackPanel) return "the first pod is not the " + (wantPhoto ? "photo" : "symbols") + " pod";
+        if (pods[0].Children[1] is not System.Windows.Shapes.Ellipse) return "the first pod is not the photo pod";
         first = 1;
-        if (wantPhoto && (Math.Abs(At(pods[0]).Width - 36) > 0.01 || pods[0].Width != 36)) return "the photo pod is not a 36 DIP circle";
+        if (Math.Abs(At(pods[0]).Width - 36) > 0.01 || pods[0].Width != 36) return "the photo pod is not a 36 DIP circle";
     }
     if (pill.TitleBlock is { } title && !IslandVisuals(pods[first]).Contains(title)) return "the title is not in the main pod";
     if (wantRight && pods[^1].Children[1] is not Grid) return "the last pod is not the data pod";
 
-    // Symbols (the info's, never on the Saved pod).
-    var cutSymbols = false;
-    if (wantSide)
-    {
-        if (CapsuleSymbolsProblem((StackPanel)pods[0].Children[1], modifiers!, 18, 4, At, ref cutSymbols) is { } wrong) return wrong;
-    }
-    if (model.Kind == IslandKind.Start && info?.Modifiers is { Count: > 0 } startMods)
-    {
-        if (under is not StackPanel items || items.Children.OfType<Grid>().FirstOrDefault(g => g.Height == 26) is not { } mini) return "the start card draws no 26 DIP symbols pod under the pods";
-        if (mini.Children[0] is not Border { CornerRadius.TopLeft: 13 }) return "the small symbols pod does not have radius 13";
-        if (mini.Children[1] is not StackPanel strip) return "the small symbols pod holds no cells";
-        if (CapsuleSymbolsProblem(strip, startMods, 14, 5, At, ref cutSymbols) is { } wrong) return wrong;
-    }
-    else if (all.OfType<Grid>().Any(g => g.Height == 26)) return "a small symbols pod is drawn with no modifiers";
-    cut = cutSymbols;
     var texts = all.OfType<TextBlock>().ToList();
-    var allMods = model.Info?.Modifiers;
-    if (texts.Any(t => allMods is not null && allMods.Any(m => m.Label == t.Text))) return "a modifier is drawn as text";
-    if (model.Kind == IslandKind.Saved && all.OfType<Grid>().Any(g => g.Width == 18 && g.Height == 18 && AutomationProperties.GetName(g).Length > 0)) return "the Saved pod draws symbols";
 
     // The grade and score: on a Compact or Lobby when the info has a result, in the data pod (left to right).
     var result = model.Kind is IslandKind.Compact or IslandKind.Lobby ? info?.Result : null;
@@ -5350,60 +7526,32 @@ static string? CapsuleProblem(IslandModel model, Grid host, IslandPill pill, out
     if (clocks.Count != (wantClock ? 1 : 0)) return "the clock glyph is drawn " + clocks.Count + " times, wanted " + (wantClock ? 1 : 0);
     var photos = all.OfType<System.Windows.Shapes.Ellipse>().Where(e => e.Fill is ImageBrush or SolidColorBrush { Color.A: 255 } && e.Parent is Grid { Width: 36, Height: 36 }).ToList();
     if (photos.Count != (wantPhoto ? 1 : 0)) return "the start photo is drawn " + photos.Count + " times";
-    var keys = texts.Where(t => t.FontSize == 10 && t.FontFamily.Equals(Art.UiFont) && !t.Text.StartsWith('+')).ToList();
-    // The F1 keycap is always drawn when the model has an open key (after the result and the code in the data pod).
+    var keys = texts.Where(t => t.FontSize == 10 && t.FontFamily.Equals(Art.UiFont)).ToList();
+    // The quick keycap is always drawn when the model has an open key (after the result and the code in the data pod).
     var wantKey = model.OpenKey is not null && model.Kind is IslandKind.Lobby or IslandKind.Compact;
-    if (keys.Count != (wantKey ? 1 : 0)) return "the F1 keycap is drawn " + keys.Count + " times";
+    if (keys.Count != (wantKey ? 1 : 0)) return "the quick key's keycap is drawn " + keys.Count + " times";
     return null;
 }
 
-// Kapsül and Şerit read the title before the symbols: on a Compact or Lobby bar the title is drawn whole, or the symbols are down to the
-// "+N" cell alone (or not drawn). A title that trims while symbols stay is the wrong way round.
-static string? IslandTitleBeforeSymbols(IslandModel model, IslandPill pill)
-{
-    if (pill.Design is not (IslandDesign.Capsule or IslandDesign.Strip) || model.Kind is not (IslandKind.Compact or IslandKind.Lobby)) return null;
-    if (pill.TitleBlock is not { } title || !IslandTrimmed(title)) return null;
-    var symbols = pill.Design == IslandDesign.Capsule
-        ? CapsuleCells(pill.Body).Symbols.Count
-        : IslandVisuals(pill.Body).OfType<Grid>().Count(g => g.Width == 22 && g.Height == 22 && g.Children.Count == 2 && g.Children[0] is System.Windows.Shapes.Ellipse && !AutomationProperties.GetName(g).StartsWith('+'));
-    return symbols == 0 ? null : "the title '" + title.Text + "' is trimmed while " + symbols + " symbols are still drawn (only the +N cell may stay)";
-}
-
-// Şerit and Kapsül give room up in one order, as Dosya does: the symbols first (down to the "+N" cell alone, never below it), then the
-// folded code line (an ellipsis, at its least 48 DIP), the title last. So a trimmed title means the code is already at its least; and
-// when the run has visible modifiers, at least the "+N" cell (or every symbol) is drawn. Only the title and the code line may hold an ellipsis.
+// Şerit and Kapsül give room up in one order, as Dosya does: the folded code line first (an ellipsis, at its least 48 DIP), the title
+// last. So a trimmed title means the code is already at its least. Only the title and the code line may hold an ellipsis.
 static string? IslandGiveUpOrder(IslandModel model, IslandPill pill)
 {
     if (pill.Design is not (IslandDesign.Capsule or IslandDesign.Strip) || model.Kind is not (IslandKind.Compact or IslandKind.Saved)) return null;
     if (pill.TitleBlock is { } title && IslandTrimmed(title) && pill.CodeLineBlock is { } line && line.ActualWidth > 48.5)
         return "the title '" + title.Text + "' is trimmed while the code line '" + line.Text + "' keeps " + line.ActualWidth + " DIP (its least is 48)";
-    var modifiers = model.Kind == IslandKind.Compact ? model.Info?.Modifiers : null;
-    if (modifiers is { Count: > 0 })
-    {
-        var (symbols, plus) = pill.Design == IslandDesign.Capsule ? CapsuleCells(pill.Body) : StripCells(pill.Body);
-        if (symbols.Count + plus.Count == 0) return "the run has " + modifiers.Count + " modifiers and not even the +N cell is drawn";
-        if (plus.Count == 0 && symbols.Count != modifiers.Count) return symbols.Count + " symbols and no +N cell for " + modifiers.Count + " modifiers";
-    }
     foreach (var block in IslandVisuals(pill.Body).OfType<TextBlock>())
         if (!ReferenceEquals(block, pill.TitleBlock) && !ReferenceEquals(block, pill.CodeLineBlock) && IslandNeeds(block) > block.ActualWidth + 0.5)
             return "the text '" + block.Text + "' ends in an ellipsis; only the title and the code line may";
     return null;
 }
 
-// The symbol circles (22 DIP) and the "+N" circle of a Şerit bar, in order.
-static (List<FrameworkElement> Symbols, List<FrameworkElement> Plus) StripCells(DependencyObject body)
-{
-    var pips = IslandVisuals(body).OfType<Grid>().Where(g => g.Width == 22 && g.Height == 22 && g.Children.Count == 2 && g.Children[0] is System.Windows.Shapes.Ellipse).Cast<FrameworkElement>().ToList();
-    return (pips.Where(g => !AutomationProperties.GetName(g).StartsWith('+')).ToList(), pips.Where(g => AutomationProperties.GetName(g).StartsWith('+')).ToList());
-}
-
 // Dosya's own rules (read through the skin's AutomationIds): the paper sheet (#E8E4DC, two stains, the torn bottom edge as its clip, at
 // least 360 DIP wide, padding 10,12,12 or on the start card 12,14,14), the tape (70 x 14, six above the sheet, centred), the shadow
 // (0,6 blur 18) and the turn kept inside the extent the pill reports (the body is exactly the turned frame: the sheet, the shadow's whole
 // reach and the tape, so nothing of the drawing falls outside it), the header (title in mono bold 15, upper case; map and difficulty
-// under it), the stamp (TAMAMLANDI / BAŞARISIZ by the outcome, never over the title), the table (the cells the kind has, no empty cell),
-// the symbol boxes (30 DIP, 26 on the start card, no empty box, the last a "+N" when some are left out), the start photo, the language
-// text flowing as the language does and the data left to right. `cut` is true when the boxes end in a "+N".
+// under it), the stamp (TAMAMLANDI / BAŞARISIZ by the outcome, never over the title), the table (the cells the kind has, no empty cell,
+// 8 DIP under the header), the start photo, the language text flowing as the language does and the data left to right.
 // The first run of ASCII digits (the skin's own definition of a count), or the whole text when it has none.
 static string FirstDigits(string text)
 {
@@ -5414,14 +7562,13 @@ static string FirstDigits(string text)
     return text[start..end];
 }
 
-static string? DossierProblem(IslandModel model, Grid host, IslandPill pill, out bool cut)
+static string? DossierProblem(IslandModel model, Grid host, IslandPill pill)
 {
-    cut = false;
     var body = pill.Body;
     var all = IslandVisuals(body).ToList();
-    // The extent is read in the host's coordinates; everything on the sheet is read in the sheet's own (the whole sheet is turned half a degree,
-    // so neighbours that share a line differ by a DIP or more in the host's).
-    Rect Abs(FrameworkElement e) => e.TransformToAncestor(host).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+    // The extent is read in the body's own DIPs (IslandOwnBox); everything on the sheet is read in the sheet's own (the whole sheet is turned
+    // half a degree, so neighbours that share a line differ by a DIP or more in the host's).
+    Rect Abs(FrameworkElement e) => IslandOwnBox(e, host, pill.Scale);
     var box = Abs(body);
     List<FrameworkElement> Ids(string id) => all.OfType<FrameworkElement>().Where(e => AutomationProperties.GetAutomationId(e) == id).ToList();
     FrameworkElement? One(string id) => Ids(id).FirstOrDefault();
@@ -5480,8 +7627,6 @@ static string? DossierProblem(IslandModel model, Grid host, IslandPill pill, out
 
     // Texts: language text flows as the language does, data left to right.
     var texts = all.OfType<TextBlock>().ToList();
-    var allMods = info?.Modifiers;
-    if (texts.Any(t => allMods is not null && allMods.Any(m => m.Label == t.Text))) return "a modifier is drawn as text";
     var language = new List<TextBlock>();
     var data = new List<TextBlock>();
 
@@ -5518,12 +7663,12 @@ static string? DossierProblem(IslandModel model, Grid host, IslandPill pill, out
             language.Add(text);
             if (At(chip).IntersectsWith(titleBox)) return "the saved stamp covers the title";
         }
-        var keys = texts.Where(t => t.FontSize == 10 && t.FontFamily.Equals(Art.UiFont) && !t.Text.StartsWith('+')).ToList();
+        var keys = texts.Where(t => t.FontSize == 10 && t.FontFamily.Equals(Art.UiFont)).ToList();
         var wantKey = model.OpenKey is not null && kind is IslandKind.Compact or IslandKind.Lobby;
-        if (keys.Count != (wantKey ? 1 : 0)) return "the F1 keycap is drawn " + keys.Count + " times";
+        if (keys.Count != (wantKey ? 1 : 0)) return "the quick key's keycap is drawn " + keys.Count + " times";
         if (keys.Count == 1)
         {
-            if (!Brushed(keys[0].Foreground, ink) || keys[0].Parent is not Border { BorderThickness.Left: 1 } cap || !Brushed(cap.BorderBrush, ink)) return "the F1 keycap is not drawn in ink";
+            if (!Brushed(keys[0].Foreground, ink) || keys[0].Parent is not Border { BorderThickness.Left: 1 } cap || !Brushed(cap.BorderBrush, ink)) return "the quick key's keycap is not drawn in ink";
             data.Add(keys[0]);
             if (At(cap).IntersectsWith(titleBox)) return "the keycap covers the title";
         }
@@ -5573,10 +7718,10 @@ static string? DossierProblem(IslandModel model, Grid host, IslandPill pill, out
         var chip = Ids("dossier-chip");
         if (chip.Count != (model.NoSeedChip is null ? 0 : 1) || chip.Count == 1 && ((Border)chip[0]).Child is not TextBlock) return "the no-seed stamp is drawn " + chip.Count + " times";
         if (chip.Count == 1) language.Add((TextBlock)((Border)chip[0]).Child);
-        if (Ids("dossier-box").Count != 0 || Ids("dossier-row").Count != 0) return "the saved card draws a row";
+        if (Ids("dossier-table").Count != 0) return "the saved card draws a table";
     }
 
-    // The row: the symbol boxes and the table, 8 DIP under the header.
+    // The table, 8 DIP under the header.
     var cellBorders = all.OfType<Border>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("dossier-cell-", StringComparison.Ordinal)).OrderBy(b => At(b).Left).ToList();
     var wantCells = new List<(string Key, string Label, string? Value)>();
     var result = kind is IslandKind.Compact or IslandKind.Lobby ? info?.Result : null;
@@ -5639,66 +7784,17 @@ static string? DossierProblem(IslandModel model, Grid host, IslandPill pill, out
             data.Add(text);
         }
     }
-    var boxes = Ids("dossier-box").OrderBy(b => At(b).Left).Cast<Border>().ToList();
-    var modifiers = kind is IslandKind.Compact or IslandKind.Lobby or IslandKind.Start ? info?.Modifiers : null;
-    var size = kind == IslandKind.Start ? 26.0 : 30.0;
-    if (modifiers is not { Count: > 0 })
-    {
-        if (boxes.Count > 0) return "the dossier draws " + boxes.Count + " boxes for no modifiers";
-    }
-    else
-    {
-        if (boxes.Count == 0) return "the dossier draws no box for " + modifiers.Count + " modifiers";
-        var plus = boxes.Where(b => AutomationProperties.GetName(b).StartsWith('+')).ToList();
-        var symbols = boxes.Except(plus).ToList();
-        if (plus.Count > 1) return "the dossier has " + plus.Count + " plus boxes";
-        if (boxes.Any(b => b.Width != size || b.Height != size || b.BorderThickness != new Thickness(1.5) || !Brushed(b.BorderBrush, ink) || !Brushed(b.Background, Color.FromArgb(0x40, 255, 255, 255)))) return "a box is not " + size + " DIP with a 1.5 DIP ink frame and a #40FFFFFF fill";
-        if (boxes.Select(b => Math.Round(At(b).Top, 1)).Distinct().Count() != 1) return "the boxes are not on one line";
-        for (var i = 1; i < boxes.Count; i++)
-            if (Math.Abs(At(boxes[i]).Left - At(boxes[i - 1]).Right - 4) > 0.8) return "the boxes are not 4 DIP apart";
-        var names = symbols.Select(b => AutomationProperties.GetName(b)).ToList();
-        var labels = modifiers.Select(m => m.Label).ToList();
-        if (plus.Count == 0)
-        {
-            if (!names.SequenceEqual(labels)) return "the boxes [" + string.Join(" | ", names) + "] are not the modifiers [" + string.Join(" | ", labels) + "]";
-        }
-        else
-        {
-            cut = true;
-            var hidden = labels.Count - names.Count;
-            if (hidden < 1 || !names.SequenceEqual(labels.Take(names.Count))) return "the boxes are not the start of the modifiers before the plus box";
-            if (AutomationProperties.GetName(plus[0]) != "+" + hidden) return "the plus box says '" + AutomationProperties.GetName(plus[0]) + "', not +" + hidden;
-            if (!ReferenceEquals(boxes[^1], plus[0])) return "the plus box is not the last";
-        }
-        for (var i = 0; i < symbols.Count; i++)
-        {
-            var symbol = ModifierIcons.For(modifiers[i].Id);
-            var paths = IslandVisuals(symbols[i]).OfType<System.Windows.Shapes.Path>().ToList();
-            if (paths.Count != ModifierGlyphs.Figures(symbol.Glyph).Count) return "the box of " + modifiers[i].Id + " draws " + paths.Count + " figures, not " + ModifierGlyphs.Figures(symbol.Glyph).Count;
-            var tint = ((SolidColorBrush)SymbolCell.SymbolInk(symbol.Tint, true)).Color;
-            if (paths.Any(x => x.StrokeThickness != 2 || x.Fill is not null || x.Stroke is not SolidColorBrush { Color: var sc } || sc != tint)) return "the box of " + modifiers[i].Id + " is not stroked 2 in its paper tint";
-            var glyphSize = kind == IslandKind.Start ? 17.0 : 20.0;
-            if (IslandVisuals(symbols[i]).OfType<Viewbox>().FirstOrDefault() is not { } view || view.Width != glyphSize) return "the box of " + modifiers[i].Id + " has no " + glyphSize + " DIP glyph";
-            var digit = IslandVisuals(symbols[i]).OfType<TextBlock>().FirstOrDefault();
-            if ((symbol.Level >= 2) != (digit is not null) || (digit is not null && digit.Text != symbol.Level.ToString())) return "the box of " + modifiers[i].Id + " has the wrong level digit";
-        }
-        if (boxes.Any(b => b.FlowDirection != FlowDirection.LeftToRight)) return "a box is not left to right";
-    }
-    // The overflow order: the symbol boxes give way before the code does, so a cut code leaves at most a lone "+N" box.
-    if (pill.CodeLineBlock is { } codeLine && IslandNeeds(codeLine) > codeLine.ActualWidth + 0.5 && boxes.Count(b => !AutomationProperties.GetName(b).StartsWith('+')) > 0)
-        return "the code '" + codeLine.Text + "' is cut while " + boxes.Count + " symbol boxes still show";
     if (kind != IslandKind.Start && kind != IslandKind.Saved)
     {
-        var rows = Ids("dossier-row");
-        var empty = wantCells.Count == 0 && boxes.Count == 0;
-        if (rows.Count != (empty ? 0 : 1)) return "the row is drawn " + rows.Count + " times (" + (empty ? "nothing to show" : "cells or boxes to show") + ")";
-        if (rows.Count == 1)
+        var tables = Ids("dossier-table");
+        if (tables.Count != (wantCells.Count == 0 ? 0 : 1)) return "the table is drawn " + tables.Count + " times for " + wantCells.Count + " cells";
+        if (tables.Count == 1)
         {
             var header = One("dossier-header") ?? throw new InvalidOperationException("no header");
-            var gap = At(rows[0]).Top - At(header).Bottom;
-            if (Math.Abs(gap - 8) > 1) return "the row is " + gap + " DIP under the header, not 8";
+            var gap = At(tables[0]).Top - At(header).Bottom;
+            if (Math.Abs(gap - 8) > 1) return "the table is " + gap + " DIP under the header, not 8";
+            if (tables[0].FlowDirection != FlowDirection.LeftToRight) return "the table is not left to right";
         }
-        if (Ids("dossier-table").Count != (wantCells.Count == 0 ? 0 : 1)) return "the table is drawn when it has no cells (or missing)";
     }
     else if (kind == IslandKind.Start)
     {
@@ -5719,15 +7815,6 @@ static string? DossierProblem(IslandModel model, Grid host, IslandPill pill, out
     foreach (var block in data)
         if (block.FlowDirection != FlowDirection.LeftToRight) return "the data '" + block.Text + "' does not read left to right";
     return null;
-}
-
-// The symbol cells and the "+N" cell of a Kapsül island's symbols pod (the pod whose content is a StackPanel of cells), in order.
-static (List<FrameworkElement> Symbols, List<FrameworkElement> Plus) CapsuleCells(DependencyObject body)
-{
-    var cells = IslandVisuals(body).OfType<Grid>()
-        .Where(p => p.Height == 36 && p.Children.Count == 3 && p.Children[1] is StackPanel)
-        .SelectMany(p => ((StackPanel)p.Children[1]).Children.OfType<Grid>()).Cast<FrameworkElement>().ToList();
-    return (cells.Where(g => !AutomationProperties.GetName(g).StartsWith('+')).ToList(), cells.Where(g => AutomationProperties.GetName(g).StartsWith('+')).ToList());
 }
 
 static IEnumerable<DependencyObject> IslandVisuals(DependencyObject node)
@@ -5764,18 +7851,25 @@ static double IslandNeeds(TextBlock block)
     return clone.DesiredSize.Width + extra;
 }
 
-// The first thing wrong with one drawn island, or null; trimmed says whether the title ends in an ellipsis.
-static string? IslandProblem(IslandModel model, Grid host, IslandPill pill, double widthDip, double cap, out bool trimmed)
+// The first thing wrong with one drawn island, or null; trimmed says whether the title ends in an ellipsis. Placed by <place> (null:
+// the default, top centre), the body must sit where that place puts it.
+static string? IslandProblem(IslandModel model, Grid host, IslandPill pill, double widthDip, double cap, out bool trimmed, HudPlace? place = null)
 {
     trimmed = false;
     var body = pill.Body;
     var box = body.TransformToAncestor(host).TransformBounds(new Rect(0, 0, body.ActualWidth, body.ActualHeight));
     if (box.Width <= 0 || box.Height <= 0) return "the body has no size " + box;
     if (box.Left < -0.01 || box.Right > widthDip + 0.01) return "the body " + box + " leaves the screen (" + widthDip + " DIP wide)";
-    if (Math.Abs(box.Top - IslandFit.Top) > 0.5) return "the body's top is " + box.Top + ", not " + IslandFit.Top;
-    if (Math.Abs((box.Left + box.Right) / 2 - widthDip / 2) > 0.5) return "the body " + box + " is not centred on " + widthDip / 2;
-    if (box.Width > cap + 0.5) return "the body is " + box.Width + " wide, over the cap " + cap;
-    if (box.Height > 300) return "the body is " + box.Height + " high, over 300";
+    if (place is null || place == HudPlace.IslandDefault)
+    {
+        if (Math.Abs(box.Top - HudFit.Edge) > 0.5) return "the body's top is " + box.Top + ", not " + HudFit.Edge;
+        if (Math.Abs((box.Left + box.Right) / 2 - widthDip / 2) > 0.5 + 1e-6) return "the body " + box + " is not centred on " + widthDip / 2;
+    }
+    else if (IslandPlaceProblem(box, place, widthDip, host.Height) is { } misplaced) return misplaced;
+    // The cap is in the body's own DIPs: the drawn body is the cap times the size, never over the screen's limit.
+    var drawnCap = Math.Min(cap * pill.Scale, IslandFit.MaxWidth(widthDip)) + 0.5;
+    if (box.Width > drawnCap) return "the body is " + box.Width + " wide, over the cap " + drawnCap;
+    if (box.Height > 300 * pill.Scale) return "the body is " + box.Height + " high, over " + 300 * pill.Scale;
     // Every kind has 4 DIP of air above and below its content (round 2: the pill looked cramped).
     // The content root: the host grid's first child, the padded border itself or (Şerit's rich kinds) the grid that holds it first.
     var contentRoot = ((Grid)((Border)body).Child).Children[0];
@@ -5820,7 +7914,7 @@ static string? IslandProblem(IslandModel model, Grid host, IslandPill pill, doub
     {
         trimmed = IslandTrimmed(title);
         // An ellipsis cuts at a character, so the body may end up to one glyph (the title's font size) short of the cap.
-        if (trimmed && box.Width < cap - title.FontSize) return "the title '" + title.Text + "' is trimmed while the body (" + box.Width + ") is under the cap " + cap;
+        if (trimmed && box.Width < (cap - title.FontSize) * pill.Scale) return "the title '" + title.Text + "' is trimmed while the body (" + box.Width + ") is under the cap " + cap;
         if (trimmed && title.TextTrimming != TextTrimming.CharacterEllipsis) return "the title '" + title.Text + "' is cut without an ellipsis";
         if (title.ActualWidth < 30) return "the title '" + title.Text + "' has only " + title.ActualWidth + " DIP";
     }
@@ -5832,7 +7926,7 @@ static string? IslandProblem(IslandModel model, Grid host, IslandPill pill, doub
         var cut = IslandNeeds(line) > line.ActualWidth + 0.5;
         if (cut && model.Kind is not (IslandKind.Compact or IslandKind.Saved)) return "the code '" + line.Text + "' is trimmed in a " + model.Kind + " card";
         if (cut && line.TextTrimming != TextTrimming.CharacterEllipsis) return "the code '" + line.Text + "' is cut without an ellipsis";
-        if (cut && box.Width < cap - line.FontSize) return "the code '" + line.Text + "' is trimmed while the body (" + box.Width + ") is under the cap " + cap;
+        if (cut && box.Width < (cap - line.FontSize) * pill.Scale) return "the code '" + line.Text + "' is trimmed while the body (" + box.Width + ") is under the cap " + cap;
         // Klasik's title gives up its room first. Şerit and Kapsül trim the code before the title (IslandGiveUpOrder checks that), and Dosya's
         // code sits in the table, a row of its own: the title is on the header row and never gives the code room (and it trims last).
         if (cut && pill.Design == IslandDesign.Classic && pill.TitleBlock is { } first && IslandNeeds(first) <= first.ActualWidth + 0.5 && first.ActualWidth > 60)
@@ -5840,84 +7934,37 @@ static string? IslandProblem(IslandModel model, Grid host, IslandPill pill, doub
         trimmed |= cut;
     }
 
-    // The info row (F2): symbol cells in at most two lines (the last a "+N" when some are left out), a line between it and the card.
-    var wrapped = false;
+    // The info row (the info key): each design's own rules; Klasik's here (the map and the difficulty, then the result chip, a line between it and the card).
     var strip = pill.Design == IslandDesign.Strip && model.Kind is IslandKind.Compact or IslandKind.Start or IslandKind.Lobby or IslandKind.Saved;
     var capsule = pill.Design == IslandDesign.Capsule && model.Kind is IslandKind.Compact or IslandKind.Start or IslandKind.Lobby or IslandKind.Saved;
     var dossier = pill.Design == IslandDesign.Dossier && model.Kind is IslandKind.Compact or IslandKind.Start or IslandKind.Lobby or IslandKind.Saved;
     if (strip)
     {
-        if (StripProblem(model, host, pill, out var stripCut) is { } stripWrong) return stripWrong;
-        wrapped = stripCut;
+        if (StripProblem(model, host, pill) is { } stripWrong) return stripWrong;
     }
     else if (capsule)
     {
-        if (CapsuleProblem(model, host, pill, out var capsuleCut) is { } capsuleWrong) return capsuleWrong;
-        wrapped = capsuleCut;
+        if (CapsuleProblem(model, host, pill) is { } capsuleWrong) return capsuleWrong;
     }
     else if (dossier)
     {
-        if (DossierProblem(model, host, pill, out var dossierCut) is { } dossierWrong) return dossierWrong;
-        wrapped = dossierCut;
+        if (DossierProblem(model, host, pill) is { } dossierWrong) return dossierWrong;
     }
     else if (model.Info is { } info)
     {
-        var (symbols, plus) = IslandCells(body);
-        var cells = symbols.Concat(plus).ToList();
-        double TopOf(FrameworkElement c) => Math.Round(c.TransformToAncestor(host).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight)).Top, 1);
-        double LeftOf(FrameworkElement c) => c.TransformToAncestor(host).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight)).Left;
-        var rows = cells.Select(TopOf).Distinct().Count();
-        wrapped = rows > 1;
-        if (rows > 2) return "the info row has " + rows + " cell lines";
-        if (plus.Count > 1) return "the info row has " + plus.Count + " plus cells";
-        if (symbols.Count == 0 && plus.Count == 0 != (info.Modifiers.Count == 0)) return "the info row draws no cells for " + info.Modifiers.Count + " modifiers";
-        var names = symbols.Select(c => AutomationProperties.GetName(c)).ToList();
-        var labels = info.Modifiers.Select(m => m.Label).ToList();
-        if (plus.Count == 0)
-        {
-            if (!names.SequenceEqual(labels)) return "the symbol cells [" + string.Join(" | ", names) + "] are not the modifiers [" + string.Join(" | ", labels) + "]";
-        }
-        else
-        {
-            var hidden = labels.Count - names.Count;
-            if (hidden < 1 || !names.SequenceEqual(labels.Take(names.Count))) return "the symbol cells are not the start of the modifiers before the plus cell";
-            if (AutomationProperties.GetName(plus[0]) != "+" + hidden) return "the plus cell says '" + AutomationProperties.GetName(plus[0]) + "', not +" + hidden;
-            if (rows != 2) return "the info row cut its symbols while it has only " + rows + " line";
-            if (cells.Any(c => TopOf(c) > TopOf(plus[0]) || (TopOf(c) == TopOf(plus[0]) && LeftOf(c) > LeftOf(plus[0])))) return "the plus cell is not the last cell";
-        }
-        // Symbols are data: every cell and every line reads left to right, in Arabic too; each draws its glyph's figures in its tint's ink.
-        foreach (var c in cells)
-        {
-            if (c.FlowDirection != FlowDirection.LeftToRight || c.Width != 24 || c.Height != 24) return "a symbol cell is not a 24 DIP left to right cell";
-            if (c.TransformToAncestor(host).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight)) is var cb && (cb.Left < -0.01 || cb.Right > host.Width + 0.01)) return "a symbol cell lies outside the island";
-        }
-        foreach (var group in cells.GroupBy(TopOf))
-        {
-            var xs = group.Select(LeftOf).ToList();
-            if (!xs.SequenceEqual(xs.OrderBy(x => x))) return "the cells of a line run right to left";
-        }
-        for (var i = 0; i < symbols.Count; i++)
-        {
-            var symbol = ModifierIcons.For(info.Modifiers[i].Id);
-            var paths = IslandVisuals(symbols[i]).OfType<System.Windows.Shapes.Path>().ToList();
-            if (paths.Count != ModifierGlyphs.Figures(symbol.Glyph).Count) return "the cell of " + info.Modifiers[i].Id + " draws " + paths.Count + " figures of " + symbol.Glyph + ", not " + ModifierGlyphs.Figures(symbol.Glyph).Count;
-            var ink = ((SolidColorBrush)SymbolCell.SymbolInk(symbol.Tint, false)).Color;
-            if (paths.Any(x => x.StrokeThickness != 2 || x.Fill is not null || x.Stroke is not SolidColorBrush { Color: var sc } || sc != ink)) return "the cell of " + info.Modifiers[i].Id + " is not stroked 2 in its tint";
-            var digit = IslandVisuals(symbols[i]).OfType<TextBlock>().FirstOrDefault();
-            if ((symbol.Level >= 2) != (digit is not null) || (digit is not null && digit.Text != symbol.Level.ToString())) return "the cell of " + info.Modifiers[i].Id + " has the wrong level digit";
-        }
-        if (IslandVisuals(body).OfType<TextBlock>().Any(t => t.Text.Length > 0 && info.Modifiers.Any(m => m.Label == t.Text) && t.FontSize == 12)) return "a modifier is still drawn as a text chip";
         if (IslandVisuals(body).OfType<Border>().Count(b => b.Height == 1 && b.Child is null) != 1) return "the info row has no single line above it";
-        // The result chip: first in its line (before every modifier chip), the grade in bold amber, then the score, never cut.
+        // The result chip: the grade in bold amber, then the score, left to right, never cut; under the map and the difficulty.
+        Rect Bounds(FrameworkElement e) => e.TransformToAncestor(host).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
         var resultChips = IslandVisuals(body).OfType<Border>().Where(b => b.Child is StackPanel { Children.Count: 2 } sp && sp.Children[0] is TextBlock tb && tb.FontWeight == FontWeights.ExtraBold).ToList();
         if (info.Result is { } result)
         {
             if (resultChips.Count != 1) return "the info row draws " + resultChips.Count + " result chips";
             var panel = (StackPanel)resultChips[0].Child;
             if (((TextBlock)panel.Children[0]).Text != result.Grade || ((TextBlock)panel.Children[1]).Text != IslandInfo.ScoreText(result.Score)) return "the result chip says '" + ((TextBlock)panel.Children[0]).Text + " " + ((TextBlock)panel.Children[1]).Text + "', not " + result.Grade + " " + IslandInfo.ScoreText(result.Score);
-            var resultTop = resultChips[0].TransformToAncestor(host).TransformBounds(new Rect(0, 0, resultChips[0].ActualWidth, resultChips[0].ActualHeight));
-            if (cells.Any(c => { var b = c.TransformToAncestor(host).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight)); var dy = (b.Top + b.Bottom) / 2 - (resultTop.Top + resultTop.Bottom) / 2; return dy < -2 || (Math.Abs(dy) <= 2 && b.Left < resultTop.Left - 0.5); }))
-                return "a modifier cell comes before the result chip";
+            if (panel.FlowDirection != FlowDirection.LeftToRight) return "the result chip is not left to right";
+            var chipBox = Bounds(resultChips[0]);
+            var heads = IslandVisuals(body).OfType<TextBlock>().Where(b => b.Text.Length > 0 && (b.Text == info.MapName?.ToUpper(Strings.Current.Culture) || b.Text == info.Difficulty?.Label && b.FontSize == 12)).ToList();
+            if (heads.Any(h => Bounds(h).Bottom > chipBox.Top + 0.5)) return "the result chip is not under the map and the difficulty";
         }
         else if (resultChips.Count != 0) return "a result chip is drawn with no result";
         if (info.MapName is { } map && !IslandVisuals(body).OfType<TextBlock>().Any(b => b.Text == map.ToUpper(Strings.Current.Culture))) return "the info row does not draw the map '" + map + "'";
@@ -5925,18 +7972,28 @@ static string? IslandProblem(IslandModel model, Grid host, IslandPill pill, doub
     }
     else if (IslandVisuals(body).OfType<Border>().Any(b => b.Height == 1 && b.Child is null)) return "a line is drawn with no info row";
 
-    // The info row wraps its chips under the cap, so the body is as wide as its widest line, not as the one-line content would be.
-    trimmed |= wrapped;
     // A field cut from the start (a long typed draft) is at the cap's room, not at its content's width, like a trimmed title.
     trimmed |= pill.FieldTrimmed;
-    // Sized to content: the same island with no cap is the width it needs; under the cap the body is exactly that.
-    var wide = new IslandPill { Cap = double.PositiveInfinity };
+    // Sized to content: the same island with no cap is the width it needs; under the cap the body is exactly that. The reference is laid
+    // out on the body's own device pixels: in a root at the host's DPI, laid out once before it draws, so its content is measured at that
+    // DPI (a pill that never joins a tree measures at the DPI the process registered first, 1.5 in a run, and its width lands on that grid:
+    // 454.67 DIP, 682 px at 1.5, against a body of 454 DIP at 100 %).
+    var infinite = new Size(double.PositiveInfinity, double.PositiveInfinity);
+    var wideRoot = new Grid();
+    Art.Apply(wideRoot.Resources);
+    VisualTreeHelper.SetRootDpi(wideRoot, VisualTreeHelper.GetDpi(host));
+    var wide = new IslandPill { Cap = double.PositiveInfinity, Scale = pill.Scale };
+    wideRoot.Children.Add(wide);
+    wideRoot.Measure(infinite);
     wide.Design = pill.Design;
     wide.ApplyLanguage();
     wide.Show(model, animate: false);
-    wide.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-    var expected = Math.Min(wide.DesiredSize.Width, cap);
-    if (trimmed ? box.Width > cap + 0.5 : Math.Abs(box.Width - expected) > 0.5) return "the body is " + box.Width + " wide, its content needs " + wide.DesiredSize.Width + " (cap " + cap + ")";
+    wideRoot.UpdateLayout();
+    wide.Measure(infinite);
+    // DesiredSize is the drawn size (the layout transform); the body's own width is it over the size.
+    var needed = wide.DesiredSize.Width / pill.Scale;
+    var expected = Math.Min(needed, cap);
+    if (trimmed ? box.Width / pill.Scale > cap + 0.5 : Math.Abs(box.Width / pill.Scale - expected) > 0.5) return "the body is " + box.Width / pill.Scale + " wide, its content needs " + needed + " (cap " + cap + ")";
     return null;
 }
 
@@ -5975,10 +8032,23 @@ static int IconChecks(string outDir)
         if (!ok) bad++;
         Console.WriteLine("ICON-CHECK " + (ok ? "ok" : "BAD") + " id " + id + " " + glyph);
     }
+    // Every game icon of the modifier table decodes from the assets folder (the modifier panel draws them).
+    foreach (var art in ArtNames.ModifierArt)
+    {
+        var image = Art.Image(art) as BitmapSource;
+        var ok = image is { PixelWidth: > 0, PixelHeight: > 0 };
+        if (!ok) bad++;
+        Console.WriteLine("ICON-CHECK " + (ok ? "ok" : "BAD") + " art " + art);
+    }
     var tints = Enum.GetValues<SymbolTint>();
-    const double Row = 30, Label = 190, Cell = 26;
+    const double Row = 30, Label = 190, Cell = 26, Tile = 40;
     var width = Label + 2 * tints.Length * Cell + 40;
-    var sheet = new Grid { Width = width, Height = ModifierGlyphs.Names.Count * Row + 8, Background = Brushes.White };
+    // Under the glyph rows: the game icons, then the same modifiers as fallback cells (a modifier per art, on the panel's dark plate).
+    var perTileRow = (int)((width - 12) / Tile);
+    var tileRows = (ArtNames.ModifierArt.Count + perTileRow - 1) / perTileRow;
+    var glyphHeight = ModifierGlyphs.Names.Count * Row + 8;
+    var tilesTop = glyphHeight + 8;
+    var sheet = new Grid { Width = width, Height = tilesTop + 2 * (tileRows * Tile + 16), Background = Brushes.White };
     var dark = new Border { Background = new SolidColorBrush(Color.FromRgb(5, 5, 6)), Width = Label + tints.Length * Cell + 10, HorizontalAlignment = HorizontalAlignment.Left };
     sheet.Children.Add(dark);
     var canvas = new Canvas();
@@ -6000,9 +8070,24 @@ static int IconChecks(string outDir)
             }
         y += Row;
     }
-    // The paper half sits on a paper ground.
-    var paperGround = new Border { Background = new SolidColorBrush(Color.FromRgb(0xF1, 0xE9, 0xD8)), Margin = new Thickness(Label + 10 + tints.Length * Cell - 4, 0, 0, 0) };
+    // The paper half sits on a paper ground (above the glyph rows only).
+    var paperGround = new Border { Background = new SolidColorBrush(Color.FromRgb(0xF1, 0xE9, 0xD8)), Margin = new Thickness(Label + 10 + tints.Length * Cell - 4, 0, 0, sheet.Height - glyphHeight) };
     sheet.Children.Insert(1, paperGround);
+    var plates = new Border { Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x0B, 0x0B, 0x0C)), Margin = new Thickness(0, tilesTop, 0, 0) };
+    sheet.Children.Insert(1, plates);
+    var symbolsOfArt = ArtNames.ModifierArt.Select(art => ModifierIcons.Ids.Select(id => (Id: id, Symbol: ModifierIcons.For(id))).First(x => x.Symbol.Art == art)).ToArray();
+    for (var section = 0; section < 2; section++)
+        for (var i = 0; i < symbolsOfArt.Length; i++)
+        {
+            var (id, symbol) = symbolsOfArt[i];
+            var tile = section == 0
+                ? new Image { Source = Art.Image(symbol.Art!), Width = 36, Height = 36, Stretch = Stretch.Uniform }
+                : SymbolCell.Fallback(symbol, id, 36);
+            if (tile is Image picture) RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+            Canvas.SetLeft(tile, 6 + i % perTileRow * Tile);
+            Canvas.SetTop(tile, tilesTop + 8 + section * (tileRows * Tile + 16) + i / perTileRow * Tile);
+            canvas.Children.Add(tile);
+        }
     File.WriteAllBytes(Path.Combine(outDir, "icons-sheet.png"), IslandBytes(sheet, 1));
     Console.WriteLine("icons-sheet.png");
     return bad;
@@ -6010,19 +8095,19 @@ static int IconChecks(string outDir)
 
 static int IslandAll(string outDir, string localesFolder)
 {
+    // The island is drawn at a screen's DPI (BuildIsland, IslandTitleTrimmedInWindow), so the run tells WPF the process is per-monitor aware.
+    using var perMonitor = DpiScope.PerMonitor();
     var bad = 0;
     var longTrimmed = 0;
     var controlTrimmed = 0;
-    var infoCut = 0;
-    var rtlCut = 0;
-    var stripCut = 0;
     var emptySlots = 0;
-    var capsuleCut = 0;
     var capsuleEmpty = 0;
-    var dossierCut = 0;
     var dossierEmpty = 0;
+    // no-symbols, per design: the drawings, those whose run (or last trial) has modifiers, and those that drew a modifier mark anyway.
+    var symbolDrawings = new Dictionary<IslandDesign, (int All, int WithModifiers, int Marked)>();
     var dossierRtl = 0;
-    var dossierCodeCut = 0;
+    // Dosya's long-code scenes: the languages whose code cell reaches the ellipsis at 720p100, per scene (dossier-code-trims).
+    var dossierCodeCut = new Dictionary<string, HashSet<string>>();
     var longCodeCut = new Dictionary<string, int>();
     var dossierRtlWanted = 0;
     Art.LocalesFolder = localesFolder;
@@ -6034,8 +8119,10 @@ static int IslandAll(string outDir, string localesFolder)
         UiLanguage.Use(language);
         foreach (var (name, build) in IslandScenes())
         {
-            var model = IslandModelOf(name, build());
-            foreach (var screen in IslandScreens())
+            var input = build();
+            var model = IslandModelOf(name, input);
+            var labels = IslandModifierLabels(input);
+            foreach (var screen in IslandScreensFor(name))
             {
                 var (host, pill, widthDip, cap) = BuildIsland(model, screen, IslandDesignOf(name));
                 // A folded card is the Compact pill: the same height, in every language on every screen.
@@ -6046,7 +8133,7 @@ static int IslandAll(string outDir, string localesFolder)
                     bad++;
                     Console.WriteLine("ISLAND-CHECK BAD " + name + " " + language[..2] + " " + screen.Name + " the folded pill is " + pill.Body.ActualHeight + " high, the Compact " + compactHeight);
                 }
-                var picture = screen.Name == "1440p150" || ((name.StartsWith("long-title", StringComparison.Ordinal) || name is "info-rtl" or "capsule-ended-sixteen" or "strip-ended-sixteen" || IslandShot720(name)) && screen.Name == "720p100");
+                var picture = screen.Name == "1440p150" || ((name.StartsWith("long-title", StringComparison.Ordinal) || name is "capsule-ended-sixteen" or "strip-ended-sixteen" || IslandShot720(name)) && screen.Name == "720p100");
                 if (picture)
                 {
                     var file = IslandPng(name, screen.Name, language);
@@ -6061,38 +8148,34 @@ static int IslandAll(string outDir, string localesFolder)
                     Console.WriteLine("ISLAND-CHECK BAD " + name + " " + language[..2] + " " + screen.Name + " the pill is " + pill.Body.ActualHeight + " high, not " + want + " (content + 4 + 4)");
                 }
                 var problem = IslandProblem(model, host, pill, widthDip, cap, out var trimmed);
-                problem ??= IslandTitleBeforeSymbols(model, pill);
                 problem ??= IslandGiveUpOrder(model, pill);
-                if (name is "capsule-ended-sixteen" or "strip-ended-sixteen" && problem is null && (model.Kind != IslandKind.Compact || model.Chip is null || model.Info?.Result is null || model.Info.Modifiers.Count != 16))
+                if (name.EndsWith("keycap-long", StringComparison.Ordinal)) problem ??= KeycapProblem(pill, LongChords.Island);
+                if (name is "capsule-ended-sixteen" or "strip-ended-sixteen" && problem is null && (model.Kind != IslandKind.Compact || model.Chip is null || model.Info?.Result is null || input.State.Modifiers.Count != 16))
                     problem = name + " is not an ended run with a candidates chip, a result and sixteen modifiers";
-                var hasPlus = IslandCells(pill.Body).Plus.Count == 1;
-                if (name == "info-long" && !hasPlus && problem is null) problem = "info-long draws no +N cell";
-                if (name == "info-long" && screen.Name == "720p100" && hasPlus) infoCut++;
-                var stripPlus = IslandVisuals(pill.Body).OfType<Grid>().Count(g => g.Width == 22 && g.Height == 22 && g.Children.Count == 2 && AutomationProperties.GetName(g).StartsWith('+'));
-                if (name == "strip-info-long" && stripPlus != 1 && problem is null) problem = "strip-info-long draws no single +N cell";
-                if (name == "strip-info-long" && screen.Name == "720p100" && stripPlus == 1) stripCut++;
+                // no-symbols: the modifiers have their own panel; no island in any design draws a symbol, a "+N" cell or a modifier's label.
+                var marks = IslandSymbolMarks(pill.Body, labels);
+                var tally = symbolDrawings.GetValueOrDefault(pill.Design);
+                symbolDrawings[pill.Design] = (tally.All + 1, tally.WithModifiers + (labels.Count > 0 ? 1 : 0), tally.Marked + (marks > 0 ? 1 : 0));
+                if (marks > 0 && problem is null) problem = "the island draws " + marks + " modifier marks (a symbol, a +N cell or a label)";
                 if (name is "strip-start-noinfo" or "strip-live-noinfo" or "strip-ended-result-nomods" && problem is null) emptySlots++;
-                var capsulePlus = pill.Design == IslandDesign.Capsule ? CapsuleCells(pill.Body).Plus.Count : 0;
-                if (name == "capsule-info-long" && capsulePlus != 1 && problem is null) problem = "capsule-info-long draws no single +N cell";
-                if (name == "capsule-info-long" && screen.Name == "720p100" && capsulePlus == 1) capsuleCut++;
                 if (name is "capsule-start-noinfo" or "capsule-live-noinfo" or "capsule-ended-result-nomods" && problem is null) capsuleEmpty++;
                 // The long-code scenes must really reach the ellipsis at 720p100 (counted per scene; GiveUpOrder checks the order itself).
                 if (IslandLongCodeScene(name) && screen.Name == "720p100" && pill.CodeLineBlock is { } longLine && IslandNeeds(longLine) > longLine.ActualWidth + 0.5)
                     longCodeCut[name] = longCodeCut.GetValueOrDefault(name) + 1;
-                if (name == "dossier-live-code-long-mods" && screen.Name == "720p100" && pill.CodeLineBlock is { } cutLine && IslandNeeds(cutLine) > cutLine.ActualWidth + 0.5) dossierCodeCut++;
-                var dossierPlus = pill.Design == IslandDesign.Dossier ? IslandVisuals(pill.Body).OfType<Border>().Count(b => AutomationProperties.GetAutomationId(b) == "dossier-box" && AutomationProperties.GetName(b).StartsWith('+')) : 0;
-                if (name == "dossier-info-long" && dossierPlus != 1 && problem is null) problem = "dossier-info-long draws no single +N box";
-                if (name == "dossier-info-long" && screen.Name == "720p100" && dossierPlus == 1) dossierCut++;
+                if (name is "dossier-live-code-long-mods" or "dossier-ended-result-code-long" && screen.Name == "720p100" && pill.CodeLineBlock is { } cutLine && IslandNeeds(cutLine) > cutLine.ActualWidth + 0.5)
+                {
+                    if (!dossierCodeCut.TryGetValue(name, out var cutLanguages)) dossierCodeCut[name] = cutLanguages = new HashSet<string>();
+                    cutLanguages.Add(language);
+                }
                 if (name is "dossier-start-noinfo" or "dossier-live-noinfo" or "dossier-ended-result-nomods" or "dossier-ended-noresult" && problem is null) dossierEmpty++;
                 if (name.StartsWith("dossier-", StringComparison.Ordinal) && !name.EndsWith("found-expanded", StringComparison.Ordinal) && Strings.Current.RightToLeft)
                 {
                     dossierRtlWanted++;
                     if (problem is null) dossierRtl++;
                 }
-                if (name == "info-rtl" && screen.Name == "720p100" && Strings.Current.RightToLeft && IslandCells(pill.Body).Symbols.Count == 16 && IslandCells(pill.Body).Symbols.All(c => c.FlowDirection == FlowDirection.LeftToRight)) rtlCut++;
                 if (name == "long-title-start" && screen.Name == "720p100" && trimmed) longTrimmed++;
                 // The owner's start cards: the whole title, never an ellipsis, on the two large screens (the 720p100 cap is the only place a name
-                // may reach it), drawn in the host, in a box the way OverlayWindow lays it out (whole pixels with one to spare), and when the card
+                // may reach it), drawn in the host, in a box the way OverlayWindow lays it out (whole pixels with two to spare), and when the card
                 // arrives by a morph from the Compact pill. The control: a box of exactly the extent, which must trim in at least one language.
                 // Every design draws the same two cards (the scene's design prefix names the design, whose own Compact pill is the morph's start).
                 var cardName = name.Contains("-start-", StringComparison.Ordinal) ? name[(name.IndexOf("-start-", StringComparison.Ordinal) + 1)..] : name;
@@ -6118,6 +8201,29 @@ static int IslandAll(string outDir, string localesFolder)
             }
         }
     }
+    Console.WriteLine("ISLAND-INFO keycap-long draws the widest chord a user can bind: " + LongChords.Island);
+    // The control for the keycap check: the keycap's border squeezed to half its width must be reported, by the layout-clip test's own reason.
+    {
+        var (name, build) = IslandScenes().First(x => x.Name == "keycap-long");
+        var model = IslandModelOf(name, build());
+        var screen = IslandScreens().First(x => x.Name == "1440p150");
+        var (host, pill, _, _) = BuildIsland(model, screen);
+        var cap = IslandVisuals(pill).OfType<TextBlock>().FirstOrDefault(t => t.Text == LongChords.Island);
+        string? reason = null;
+        if (cap is not null && VisualTreeHelper.GetParent(cap) is Border keycap)
+        {
+            keycap.Width = keycap.ActualWidth / 2;
+            IslandLayOut(host);
+            reason = KeycapProblem(pill, LongChords.Island);
+        }
+        if (reason is null || !reason.Contains("layout clip", StringComparison.Ordinal))
+        {
+            bad++;
+            Console.WriteLine("ISLAND-CHECK BAD keycap-control a keycap border squeezed to half its width was reported as '" + reason + "', not by the layout clip");
+        }
+        else Console.WriteLine("ISLAND-CHECK ok keycap-control");
+    }
+
     // The trim path is the one Review Focus 3 is about: at least one language must really reach it at 720p100.
     if (longTrimmed == 0)
     {
@@ -6135,82 +8241,50 @@ static int IslandAll(string outDir, string localesFolder)
     }
     else Console.WriteLine("ISLAND-CHECK ok window-control " + controlTrimmed + "-of-20 1440p150");
 
-    // The info row's cut path: the many modifiers must really reach the ellipsis at 720p100 in at least one language.
-    if (infoCut != 10)
-    {
-        bad++;
-        Console.WriteLine("ISLAND-CHECK BAD info-long all 720p100 the +N cell is drawn in " + infoCut + " of 10 languages");
-    }
-    else Console.WriteLine("ISLAND-CHECK ok info-long-plus " + infoCut + "-of-10 720p100");
-
-    // Review M3: the Arabic-script chips reach the ellipsis chip at 720p100 in Arabic itself (its text flows right to left).
-    if (rtlCut != 1)
-    {
-        bad++;
-        Console.WriteLine("ISLAND-CHECK BAD info-rtl ar 720p100 the sixteen symbol cells do not stay left to right in Arabic (" + rtlCut + ")");
-    }
-    else Console.WriteLine("ISLAND-CHECK ok info-rtl-cells-left-to-right ar 720p100");
-
-    // Şerit's cut path: the eighty modifiers reach the +N cell in every language at 720p100.
-    if (stripCut != 10)
-    {
-        bad++;
-        Console.WriteLine("ISLAND-CHECK BAD strip-info-long all 720p100 the +N cell is drawn in " + stripCut + " of 10 languages");
-    }
-    else Console.WriteLine("ISLAND-CHECK ok strip-info-long-plus " + stripCut + "-of-10 720p100");
-    // Review Focus 5: F2 off, and a result with no modifiers, leave no separator, badge slot or symbol strip (StripProblem checks each; 3 scenes x 10 x 3).
+    // Review Focus 5: F2 off, and a result with no modifiers, leave no separator or badge slot (StripProblem checks each; 3 scenes x 10 x 3).
     if (emptySlots != 90)
     {
         bad++;
         Console.WriteLine("ISLAND-CHECK BAD strip-no-empty-slots " + emptySlots + " of 90 drawings passed");
     }
     else Console.WriteLine("ISLAND-CHECK ok strip-no-empty-slots " + emptySlots + "-of-90");
-    // Kapsül's cut path: the same sixteen reach the +N cell of the symbols pod in every language at 720p100.
-    if (capsuleCut != 10)
-    {
-        bad++;
-        Console.WriteLine("ISLAND-CHECK BAD capsule-info-long all 720p100 the +N cell is drawn in " + capsuleCut + " of 10 languages");
-    }
-    else Console.WriteLine("ISLAND-CHECK ok capsule-info-long-plus " + capsuleCut + "-of-10 720p100");
-    // Review Focus 5: F2 off, and a result with no modifiers, leave no empty pod, box or line (CapsuleProblem checks each; 3 scenes x 10 x 3).
+    // Review Focus 5: F2 off, and a result with no modifiers, leave no empty pod or line (CapsuleProblem checks each; 3 scenes x 10 x 3).
     if (capsuleEmpty != 90)
     {
         bad++;
         Console.WriteLine("ISLAND-CHECK BAD capsule-no-empty-pods " + capsuleEmpty + " of 90 drawings passed");
     }
     else Console.WriteLine("ISLAND-CHECK ok capsule-no-empty-pods " + capsuleEmpty + "-of-90");
-    // Dosya's cut path: eighty modifiers reach the +N box in every language at 720p100.
-    if (dossierCut != 10)
+    // Dosya's code cell gives way in the table (the title is on the header row; DossierProblem and IslandProblem check every drawing).
+    // In the live sheet with a result-less table and in the ended one the long code reaches the ellipsis at 720p100; every one of the
+    // ten languages must trim it in at least one of the two scenes, so the trim is drawn in each language.
+    var dossierTrimLanguages = Locales.All.Where(l => dossierCodeCut.Values.Any(set => set.Contains(l))).ToList();
+    var dossierMissing = Locales.All.Where(l => !dossierTrimLanguages.Contains(l)).Select(l => l[..2]).ToList();
+    var dossierPerScene = string.Join(", ", new[] { "dossier-live-code-long-mods", "dossier-ended-result-code-long" }.Select(n => n + " " + dossierCodeCut.GetValueOrDefault(n)?.Count + "-of-10"));
+    if (dossierMissing.Count > 0)
     {
         bad++;
-        Console.WriteLine("ISLAND-CHECK BAD dossier-info-long all 720p100 the +N box is drawn in " + dossierCut + " of 10 languages");
+        Console.WriteLine("ISLAND-CHECK BAD dossier-code-trims no trim in " + string.Join(",", dossierMissing) + " at 720p100 (" + dossierPerScene + ")");
     }
-    else Console.WriteLine("ISLAND-CHECK ok dossier-info-long-plus " + dossierCut + "-of-10 720p100");
-    // The overflow order is asserted in DossierProblem (no cut code beside real boxes); this proves a code is really cut at 720p100 in every language.
-    if (dossierCodeCut != 10)
-    {
-        bad++;
-        Console.WriteLine("ISLAND-CHECK BAD dossier-code-trims-after-boxes the code is cut in " + dossierCodeCut + " of 10 languages at 720p100");
-    }
-    else Console.WriteLine("ISLAND-CHECK ok dossier-code-trims-after-boxes " + dossierCodeCut + "-of-10 720p100 (a cut code never has a symbol box beside it, DossierProblem)");
-    // Şerit and Kapsül: the long codes really reach the ellipsis at 720p100 in every language (IslandGiveUpOrder checks symbols, then code, then title).
+    else Console.WriteLine("ISLAND-CHECK ok dossier-code-trims " + dossierTrimLanguages.Count + "-of-10 720p100 (" + dossierPerScene + ")");
+    // Şerit and Kapsül: the long codes really reach the ellipsis at 720p100 in every language (IslandGiveUpOrder checks the code, then the title).
     foreach (var longName in new[] { "strip-live-code-long", "strip-live-decoder-long", "strip-saved-long", "capsule-live-code-long", "capsule-live-decoder-long", "capsule-saved-long" })
     {
         var cutIn = longCodeCut.GetValueOrDefault(longName);
-        // The Decoder code is short: it reaches the ellipsis only where the bar is crowded, so it is counted but not required (those scenes
-        // prove the symbols give way to the +N cell alone). The Saved card has no symbols to give up: the longest free-text code (60 characters)
-        // fills the card in most languages, and in the ones with the shortest heading and chip it just fits, so six of ten are required.
+        // The Decoder code is short: it reaches the ellipsis only where the bar is crowded, so it is counted but not required. The Saved
+        // card's longest raw code (60 characters) fills the card in most languages, and in the ones with the shortest heading and chip
+        // it just fits, so six of ten are required.
         var wanted = longName.Contains("decoder", StringComparison.Ordinal) ? 0 : longName.Contains("saved", StringComparison.Ordinal) ? 6 : 10;
         if (cutIn < wanted) bad++;
         Console.WriteLine("ISLAND-CHECK " + (cutIn < wanted ? "BAD" : "ok") + " " + longName + "-code-trims " + cutIn + "-of-10 720p100 (at least " + wanted + " wanted)");
     }
-    // F2 off, a result with no modifiers and an ended run with no result leave no empty box, rule or cell (DossierProblem checks each; 4 scenes x 10 x 3).
+    // F2 off, a result with no modifiers and an ended run with no result leave no empty rule or cell (DossierProblem checks each; 4 scenes x 10 x 3).
     if (dossierEmpty != 120)
     {
         bad++;
-        Console.WriteLine("ISLAND-CHECK BAD dossier-no-empty-boxes " + dossierEmpty + " of 120 drawings passed");
+        Console.WriteLine("ISLAND-CHECK BAD dossier-no-empty-cells " + dossierEmpty + " of 120 drawings passed");
     }
-    else Console.WriteLine("ISLAND-CHECK ok dossier-no-empty-boxes " + dossierEmpty + "-of-120");
+    else Console.WriteLine("ISLAND-CHECK ok dossier-no-empty-cells " + dossierEmpty + "-of-120");
     // Arabic: Dosya's language text (title, map line, captions, stamps, labels, saved heading) flows right to left, its data left to right.
     if (dossierRtlWanted == 0 || dossierRtl != dossierRtlWanted)
     {
@@ -6218,8 +8292,7 @@ static int IslandAll(string outDir, string localesFolder)
         Console.WriteLine("ISLAND-CHECK BAD dossier-rtl-flow ar " + dossierRtl + " of " + dossierRtlWanted + " drawings flow right to left with their data left to right");
     }
     else Console.WriteLine("ISLAND-CHECK ok dossier-rtl-flow ar " + dossierRtl + "-of-" + dossierRtlWanted);
-    bad += IslandSixteenChecks();
-    bad += IslandDossierSixteenChecks();
+    bad += IslandNoSymbolsSummary(symbolDrawings);
 
     var morph = IslandMorphProblems().Concat(IslandDesignProblems()).Concat(IslandMorphClipProblems());
     foreach (var (name, problem, skipped) in morph)
@@ -6232,7 +8305,11 @@ static int IslandAll(string outDir, string localesFolder)
         if (problem is not null) bad++;
         Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " " + name + (problem is null ? "" : " " + problem));
     }
+    bad += IslandDpiChecks();
+    bad += IslandAnchorChecks(outDir);
+    bad += IslandSizeChecks(outDir);
     IslandSettingChecks(outDir, localesFolder);
+    bad += SettingsUnderBarChecks(outDir, localesFolder);
     bad += IslandFeedChecks(localesFolder);
     bad += QuickChecks(localesFolder);
     bad += CaretChecks(localesFolder);
@@ -6240,86 +8317,381 @@ static int IslandAll(string outDir, string localesFolder)
     return bad;
 }
 
-// Sixteen modifiers (a run with no candidate chip, the F2 row on): in Klasik they draw no "+N" cell and at most two lines of cells at
-// 720p100, the narrowest screen, so a later change of the cell size cannot silently push them into an overflow. Şerit is one bar: the
-// same holds on 1440p150 (one line); at 720p100 (640 DIP) the bar's own parts leave room for fewer than sixteen 22 DIP circles, so
-// there the last one shown is the "+N" cell and the bar stays under the cap (the number shown is printed). Ten languages each.
-static int IslandSixteenChecks()
+// ISLAND-CHECK dpi <scene> <screen> (on every screen of IslandScreensFor): every element of the island BuildIsland lays out, the host
+// included, sits at the screen's DPI (VisualTreeHelper.GetDpi), as it would in the app. dpi-control: the harness must see an element at a
+// DPI other than the screen's (a tree whose root is at DPI 1 read against 1.5).
+static int IslandDpiChecks()
 {
     var bad = 0;
-    foreach (var (design, screen) in new[] { (IslandDesign.Classic, IslandScreens()[1]), (IslandDesign.Strip, IslandScreens()[0]), (IslandDesign.Strip, IslandScreens()[1]), (IslandDesign.Capsule, IslandScreens()[0]), (IslandDesign.Capsule, IslandScreens()[1]) })
-    {
-        var fine = 0;
-        var shownMin = 99;
-        string? first = null;
-        foreach (var language in Locales.All)
+    UiLanguage.Use(Locales.Turkish);
+    var scenes = IslandScenes().ToDictionary(s => s.Name, s => s.Input);
+    foreach (var scene in new[] { "compact", "found-decoder", "long-title" })
+        foreach (var screen in IslandScreensFor(scene))
         {
-            UiLanguage.Use(language);
-            var s = IslandRun("RES_MT01", null) with { Modifiers = IslandMods(IslandManyModifiers()) };
-            var model = IslandModelOf("compact", IslandInputOf(s, IslandSnap(s, null, AnswerTable.Empty), AnswerTable.Empty) with { Info = true });
-            var (host, pill, _, cap) = BuildIsland(model, screen, design);
-            var cells = design == IslandDesign.Capsule ? CapsuleCells(pill.Body) : design == IslandDesign.Classic
-                ? IslandCells(pill.Body)
-                : (Symbols: IslandVisuals(pill.Body).OfType<Grid>().Where(g => g.Width == 22 && g.Height == 22 && g.Children.Count == 2 && g.Children[0] is System.Windows.Shapes.Ellipse && !AutomationProperties.GetName(g).StartsWith('+')).Cast<FrameworkElement>().ToList(),
-                    Plus: IslandVisuals(pill.Body).OfType<Grid>().Where(g => g.Width == 22 && g.Height == 22 && g.Children.Count == 2 && AutomationProperties.GetName(g).StartsWith('+')).Cast<FrameworkElement>().ToList());
-            double Top(FrameworkElement c) => Math.Round(c.TransformToAncestor(host).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight)).Top, 1);
-            var lines = cells.Symbols.Concat(cells.Plus).Select(Top).Distinct().Count();
-            shownMin = Math.Min(shownMin, cells.Symbols.Count);
-            // Şerit and Kapsül: on 1440p150 all sixteen symbols and no "+N"; on 720p100 at least one symbol, and the symbols shown plus the "+N" count make
-            // sixteen (a "+16" alone no longer passes).
-            var narrow = screen.Name == "720p100" && design != IslandDesign.Classic;
-            var plusSums = cells.Plus.Count == 1 && int.TryParse(AutomationProperties.GetName(cells.Plus[0])[1..], out var hiddenCount) && hiddenCount + cells.Symbols.Count == 16;
-            var problem = design != IslandDesign.Classic && cells.Symbols.Count == 0 ? "no symbol shown (" + cells.Plus.Count + " plus cells)"
-                : !narrow && (cells.Plus.Count != 0 || cells.Symbols.Count != 16) ? cells.Symbols.Count + " of 16 symbols and " + cells.Plus.Count + " plus cells"
-                : narrow && !(cells.Plus.Count == 0 ? cells.Symbols.Count == 16 : plusSums) ? cells.Symbols.Count + " symbols and " + cells.Plus.Count + " plus cells do not make 16"
-                : lines > (design == IslandDesign.Classic ? 2 : 1) ? lines + " lines"
-                : pill.Body.ActualWidth > cap + 0.5 ? "the body passes the cap"
-                : null;
-            if (problem is null) fine++;
-            else first ??= language[..2] + ": " + problem;
+            var (host, pill, _, _) = BuildIsland(IslandModelOf(scene, scenes[scene]()), screen);
+            var stray = DpiScope.Stray(host, screen.Scale);
+            var problem = stray is null ? null : stray.GetType().Name + " is laid out at DPI " + VisualTreeHelper.GetDpi((Visual)stray).DpiScaleX + ", not the screen's " + screen.Scale;
+            if (problem is null && Math.Abs(VisualTreeHelper.GetDpi(pill.Body).DpiScaleX - screen.Scale) > 1e-9) problem = "the pill's body is at DPI " + VisualTreeHelper.GetDpi(pill.Body).DpiScaleX;
+            if (problem is not null) bad++;
+            Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " dpi " + scene + " " + screen.Name + (problem is null ? " every element at DPI " + screen.Scale : " " + problem));
         }
-        var ok = fine == 10;
-        if (!ok) bad++;
-        Console.WriteLine("ISLAND-CHECK " + (ok ? "ok" : "BAD") + " sixteen-modifiers-" + (design == IslandDesign.Classic ? "classic" : design == IslandDesign.Strip ? "strip" : "capsule") + " " + screen.Name + " " + fine + "-of-10"
-            + (design != IslandDesign.Classic && screen.Name == "720p100" ? " (at least " + shownMin + " symbols before the +N)" : "") + (first is null ? "" : " " + first));
+    bad += IslandDpiMoveChecks(scenes);
+    // The control: a tree at DPI 1 is not at 1.5, and Stray says so.
+    var probe = new Grid();
+    VisualTreeHelper.SetRootDpi(probe, new DpiScale(1, 1));
+    probe.Children.Add(new Border());
+    probe.Measure(new Size(10, 10));
+    probe.Arrange(new Rect(0, 0, 10, 10));
+    var control = DpiScope.Stray(probe, 1.5);
+    if (control is null) bad++;
+    Console.WriteLine("ISLAND-CHECK " + (control is null ? "BAD dpi-control a tree at DPI 1 passed as 1.5" : "ok dpi-control the reading sees an element at another DPI (" + control.GetType().Name + ")"));
+    return bad;
+}
+
+// ISLAND-CHECK dpi-move <scene> 1440p150-to-<1080p125|720p100>: the island drawn and laid out on 1440p150, then its tree moved to DPI 1.25
+// and to 1 (VisualTreeHelper.SetRootDpi calls OnDpiChanged down the tree, as a window moving to another monitor does): every element sits at
+// the new DPI, every element's desired width is whole device pixels of the new DPI (one kept from the old DPI lies on the old grid: 39.33 DIP,
+// 59 px at 1.5, is not whole pixels at 100 %), the title holds no ellipsis (the body is far under the cap) and no other text is narrower
+// than it needs. Compact (the title), candidates (the digits) and the Şerit bar (its gaps).
+static int IslandDpiMoveChecks(Dictionary<string, Func<IslandInput>> scenes)
+{
+    var bad = 0;
+    var from = IslandScreens().First(s => s.Name == "1440p150");
+    foreach (var scene in new[] { "compact", "candidates", "strip-live-noinfo" })
+        foreach (var (target, scale) in new[] { ("1080p125", 1.25), ("720p100", 1.0) })
+        {
+            var model = IslandModelOf(scene, scenes[scene]());
+            var (host, pill, _, _) = BuildIsland(model, from, IslandDesignOf(scene));
+            VisualTreeHelper.SetRootDpi(host, new DpiScale(scale, scale));
+            IslandLayOut(host);
+            string? problem = null;
+            if (DpiScope.Stray(host, scale) is { } stray) problem = stray.GetType().Name + " is at DPI " + VisualTreeHelper.GetDpi((Visual)stray).DpiScaleX + ", not " + scale;
+            foreach (var element in IslandVisuals(pill.Body).OfType<FrameworkElement>().Prepend(pill.Body))
+            {
+                if (problem is not null) break;
+                var pixels = element.DesiredSize.Width * scale;
+                if (element.UseLayoutRounding && Math.Abs(pixels - Math.Round(pixels)) > 1e-6)
+                    problem = "the " + element.GetType().Name + (element is TextBlock t ? " '" + t.Text + "'" : "") + " wants " + element.DesiredSize.Width + " DIP, not whole pixels at DPI " + scale + " (kept from the old DPI)";
+            }
+            if (problem is null && pill.TitleBlock is { } title && IslandTrimmed(title)) problem = "the title '" + title.Text + "' is trimmed in a body of " + pill.Body.ActualWidth + " (cap " + pill.Cap + ")";
+            foreach (var block in IslandVisuals(pill.Body).OfType<TextBlock>())
+            {
+                if (problem is not null || ReferenceEquals(block, pill.TitleBlock) || ReferenceEquals(block, pill.CodeLineBlock) || block.TextWrapping != TextWrapping.NoWrap) continue;
+                if (IslandNeeds(block) > block.ActualWidth + 0.5) problem = "the text '" + block.Text + "' needs " + IslandNeeds(block) + " but has " + block.ActualWidth;
+            }
+            if (problem is not null) bad++;
+            Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " dpi-move " + scene + " " + from.Name + "-to-" + target + (problem is null ? "" : " " + problem));
+        }
+    return bad;
+}
+
+// ISLAND-CHECK anchor-<left|right|bottom> <scene> <screen>: the island placed at the left (0, 0), the right (1, 0) and the bottom
+// (0.5, 1) of the area, in Turkish, on 1440p150 and 720p100. Every IslandProblem check holds with the body where the place puts it
+// (inside the area inset by HudFit.Edge, its anchored edges on the anchor), and the scene's card arrives by a morph whose every frame
+// keeps the anchored edges within 0.5 DIP of the anchor (IslandAnchorMorph): found-decoder from compact (Compact to Found), compact from
+// found-decoder (the way back) and long-title (the title at the cap at 720p100) from found-decoder. Pictures on 1440p150:
+// island-anchor-<side>-<scene>.png, and island-anchor-<side>-morph.png, the Compact to Found morph at 150 ms.
+static int IslandAnchorChecks(string outDir)
+{
+    var bad = 0;
+    UiLanguage.Use(Locales.Turkish);
+    var scenes = IslandScenes().ToDictionary(s => s.Name, s => s.Input);
+    IslandModel Model(string name) => IslandModelOf(name, scenes[name]());
+    var sides = new (string Name, HudPlace Place)[] { ("left", new HudPlace(0, 0)), ("right", new HudPlace(1, 0)), ("bottom", new HudPlace(0.5, 1)) };
+    var morphFrom = new Dictionary<string, string> { ["compact"] = "found-decoder", ["found-decoder"] = "compact", ["long-title"] = "found-decoder" };
+    int Anchor(string side, HudPlace place, (string Name, int Width, int Height, double Scale) screen, string scene, string tag, bool pictures)
+    {
+        var model = Model(scene);
+        var (host, pill, widthDip, cap) = BuildIsland(model, screen, IslandDesign.Classic, place);
+        var problem = IslandProblem(model, host, pill, widthDip, cap, out _, place);
+        if (pictures && screen.Name == "1440p150")
+        {
+            var file = "island-anchor-" + side + "-" + scene + ".png";
+            File.WriteAllBytes(Path.Combine(outDir, file), IslandBytes(host, screen.Scale));
+            Console.WriteLine(file);
+        }
+        var frames = 0;
+        var picture = pictures && screen.Name == "1440p150" && scene == "found-decoder" ? Path.Combine(outDir, "island-anchor-" + side + "-morph.png") : null;
+        if (problem is null && Motion.Animates) problem = IslandAnchorMorph(Model(morphFrom[scene]), model, screen, place, picture, out frames);
+        Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " anchor-" + side + tag + " " + scene + " " + screen.Name
+            + (problem is not null ? " " + problem : Motion.Animates ? " morph-frames " + frames : " (morph skipped: animations off)"));
+        return problem is null ? 0 : 1;
+    }
+    foreach (var (side, place) in sides)
+        foreach (var screen in IslandScreens().Where(s => s.Name is "1440p150" or "720p100"))
+            foreach (var scene in new[] { "compact", "found-decoder", "long-title" })
+                bad += Anchor(side, place, screen, scene, "", true);
+    // Arabic: the right to left text flow only turns the text; a right anchor stays a right anchor and the morph keeps its edge.
+    UiLanguage.Use("ar-SA");
+    bad += Anchor("right", new HudPlace(1, 0), IslandScreens().First(s => s.Name == "1440p150"), "long-title", "-ar", false);
+    UiLanguage.Use(Locales.Turkish);
+    // The control: a right-anchored pill whose body is centred in its window (not aligned by the place) must fail the morph check, so a
+    // pill that grew from its centre would not pass unseen.
+    var control = IslandAnchorMorph(Model("compact"), Model("found-decoder"), IslandScreens()[0], new HudPlace(1, 0), null, out _,
+        pill => pill.Body.HorizontalAlignment = HorizontalAlignment.Center);
+    if (control is null) bad++;
+    Console.WriteLine("ISLAND-CHECK " + (control is null ? "BAD anchor-control a centred body at a right anchor passed the morph check" : "ok anchor-control the check sees a centred body move (" + control + ")"));
+    return bad;
+}
+
+// ISLAND-CHECK size-<50|150> <scene> <screen>: the island at the smallest and the largest size (Ayarlar > Düzen) in Turkish, on 1440p150,
+// 720p100 and 4k150: IslandProblem holds (the drawn body within the screen's width limit, centred at the inset), the pill's Scale is the
+// size and the drawn box is the body's own width times the size. size-<50|150>-anchor-<side> <scene> <screen>: the anchor places as
+// IslandAnchorChecks, drawn at the size, with the morph (every frame's anchored edges within 0.5 DIP). size-control: a 150 % pill whose cap
+// was not divided by the size (IslandFit.MaxWidth) must be reported by IslandProblem. size-switch-mid-morph: a size change while a morph
+// runs ends it and draws the card at the new size, where a fresh pill at that size draws it. <strip|capsule|dossier>-code-room-<50|75>: on
+// 1440p150 the long raw code in a cap that leaves the card's own layout half a DIP more than it needs is drawn whole, where nothing rounds
+// (the pill rounds its layout only at 100 %, so the pixel a cell the Şerit bar keeps and the two DIP of the Kapsül pods and the Dosya table
+// are not taken at another size); <strip|capsule|dossier>-code-room-control: at 100 % that half DIP is inside the allowance, and the code
+// must be seen to trim. Pictures on 1440p150:
+// island-size-<50|150>-compact.png and island-size-150-found-decoder.png.
+static int IslandSizeChecks(string outDir)
+{
+    var bad = 0;
+    UiLanguage.Use(Locales.Turkish);
+    var scenes = IslandScenes().ToDictionary(s => s.Name, s => s.Input);
+    IslandModel Model(string name) => IslandModelOf(name, scenes[name]());
+    Rect Box(Grid host, IslandPill pill) => pill.Body.TransformToAncestor(host).TransformBounds(new Rect(0, 0, pill.Body.ActualWidth, pill.Body.ActualHeight));
+    var sizes = new[] { 0.5, 1.5 };
+    var names = new[] { "compact", "found-decoder", "long-title", "candidates-murder", "start-chj2-tr-live", "lobby", "saved-freetext-long", "strip-live", "capsule-live", "dossier-live", "dossier-start-long-title" };
+    foreach (var size in sizes)
+        foreach (var screen in IslandScreens())
+            foreach (var scene in names)
+            {
+                var model = Model(scene);
+                var (host, pill, widthDip, cap) = BuildIsland(model, screen, IslandDesignOf(scene), null, size);
+                var problem = IslandProblem(model, host, pill, widthDip, cap, out _);
+                if (problem is null && pill.Scale != size) problem = "the pill's Scale is " + pill.Scale + ", not " + size;
+                if (problem is null && Math.Abs(Box(host, pill).Width - pill.Body.ActualWidth * size) > 0.5)
+                    problem = "the drawn box is " + Box(host, pill).Width + " wide, not " + pill.Body.ActualWidth + " x " + size;
+                if (screen.Name == "1440p150" && (scene == "compact" || (scene == "found-decoder" && size == 1.5)))
+                {
+                    var file = "island-size-" + (int)Math.Round(size * 100) + "-" + scene + ".png";
+                    File.WriteAllBytes(Path.Combine(outDir, file), IslandBytes(host, screen.Scale));
+                    Console.WriteLine(file);
+                }
+                Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " size-" + (int)Math.Round(size * 100) + " " + scene + " " + screen.Name + (problem is null ? "" : " " + problem));
+                if (problem is not null) bad++;
+            }
+    var sides = new (string Name, HudPlace Place)[] { ("left", new HudPlace(0, 0)), ("right", new HudPlace(1, 0)), ("bottom", new HudPlace(0.5, 1)) };
+    var morphFrom = new Dictionary<string, string> { ["compact"] = "found-decoder", ["found-decoder"] = "compact", ["long-title"] = "found-decoder" };
+    foreach (var size in sizes)
+        foreach (var (side, place) in sides)
+            foreach (var screen in IslandScreens().Where(s => s.Name is "1440p150" or "720p100"))
+                foreach (var scene in new[] { "compact", "found-decoder", "long-title" })
+                {
+                    var model = Model(scene);
+                    var (host, pill, widthDip, cap) = BuildIsland(model, screen, IslandDesign.Classic, place, size);
+                    var problem = IslandProblem(model, host, pill, widthDip, cap, out _, place);
+                    var frames = 0;
+                    if (problem is null && Motion.Animates) problem = IslandAnchorMorph(Model(morphFrom[scene]), model, screen, place, null, out frames, null, size);
+                    Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " size-" + (int)Math.Round(size * 100) + "-anchor-" + side + " " + scene + " " + screen.Name
+                        + (problem is not null ? " " + problem : Motion.Animates ? " morph-frames " + frames : " (morph skipped: animations off)"));
+                    if (problem is not null) bad++;
+                }
+    // The control: the cap not divided by the size lets the 150 % body draw wider than the screen allows; IslandProblem must say so.
+    {
+        var screen = IslandScreens().First(s => s.Name == "720p100");
+        var model = Model("long-title");
+        var (host, pill, widthDip, _) = BuildIsland(model, screen, IslandDesign.Classic, null, 1.5);
+        var undivided = IslandFit.MaxWidth(widthDip);
+        pill.Cap = undivided;
+        IslandLayOut(host);
+        var reported = IslandProblem(model, host, pill, widthDip, undivided, out _);
+        if (reported is null) bad++;
+        Console.WriteLine("ISLAND-CHECK " + (reported is not null ? "ok" : "BAD") + " size-control "
+            + (reported is not null ? "the check sees an undivided cap at 150 % (" + reported + ")" : "an undivided cap at 150 % passed IslandProblem"));
+    }
+    // A code with half a DIP to spare: whole where the pill does not round, trimmed at 100 % where the rounding slack is kept.
+    foreach (var (scene, design, prefix) in new[] { ("strip-live-code-long", IslandDesign.Strip, "strip"), ("capsule-live-code-long", IslandDesign.Capsule, "capsule"), ("dossier-live-code-long", IslandDesign.Dossier, "dossier") })
+        foreach (var size in new[] { 0.5, 0.75, 1.0 })
+        {
+            var screen = IslandScreens().First(s => s.Name == "1440p150");
+            var model = Model(scene);
+            var (host, pill, _, _) = BuildIsland(model, screen, design, null, size);
+            TextBlock? Code() => IslandVisuals(pill.Body).OfType<TextBlock>().FirstOrDefault(t => model.CodeText is { } text && t.Text == text);
+            pill.Cap = double.PositiveInfinity;
+            IslandLayOut(host);
+            var needs = pill.Body.ActualWidth;
+            // The cap that leaves the layout half a DIP over its need: a Şerit bar and a Kapsül row are laid out in the cap itself; a Dosya sheet in the cap
+            // less its frame's side room and the 3 DIP it keeps for its half-degree turn (DossierSkin.TurnSlack, a bound for the tallest
+            // sheet: the turn itself takes h sin 0.5°, about 1.1 DIP here), so its cap is the unturned frame's width plus the 3 and the half.
+            var frame = design == IslandDesign.Dossier ? IslandVisuals(pill.Body).OfType<Decorator>().FirstOrDefault(d => d.GetType().Name == "TurnedFrame")?.Child as FrameworkElement : null;
+            var roomCap = design == IslandDesign.Dossier ? (frame?.DesiredSize.Width ?? double.NaN) + 3 + 0.5 : needs + 0.5;
+            string? problem = null;
+            if (Code() is not { } free) problem = "the card draws no code line";
+            else if (IslandTrimmed(free)) problem = "the code trims with no cap (the card needs " + needs + " DIP, the limit is " + pill.Limit + ")";
+            else if (double.IsNaN(roomCap)) problem = "the Dosya sheet has no turned frame";
+            else
+            {
+                pill.Cap = roomCap;
+                IslandLayOut(host);
+                var trims = Code() is { } line && IslandTrimmed(line);
+                if (size != 1 && trims) problem = "the code trims in a cap of " + pill.Cap + " DIP, half a DIP over its need (the card " + needs + " DIP), at " + size + " where nothing rounds";
+                if (size == 1 && !trims) problem = "at 100 % a cap of " + pill.Cap + " DIP, half a DIP over its need (the card " + needs + " DIP), kept the code whole: the rounding slack is not taken, or the detector is blind";
+            }
+            if (problem is not null) bad++;
+            Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " " + prefix + "-code-room-" + (size == 1 ? "control" : ((int)Math.Round(size * 100)).ToString())
+                + (problem is null ? " (the card " + needs + " DIP, cap " + roomCap + ")" : " " + problem));
+        }
+    // A size change while a morph runs: the morph ends, the card is drawn at the new size, top-centre at the inset.
+    {
+        var screen = IslandScreens().First(s => s.Name == "1440p150");
+        string? problem = null;
+        var skipped = !Motion.Animates;
+        if (!skipped)
+        {
+            var (host, pill, widthDip, _) = BuildIsland(Model("compact"), screen);
+            var (refHost, reference, _, _) = BuildIsland(Model("found-decoder"), screen, IslandDesign.Classic, null, 1.5);
+            pill.Show(Model("found-decoder"), animate: true);
+            if (double.IsNaN(pill.Body.Width)) problem = "no morph started";
+            else
+            {
+                pill.SetSize(1.5, IslandFit.Cap(widthDip, 1.5));
+                IslandLayOut(host);
+                var box = Box(host, pill);
+                var want = Box(refHost, reference);
+                if (!double.IsNaN(pill.Body.Width)) problem = "the morph did not end (Body.Width " + pill.Body.Width + ")";
+                else if (Math.Abs(box.Width - want.Width) > 0.5 || Math.Abs(box.Height - want.Height) > 0.5) problem = "the box is " + box.Size + ", a fresh pill at 150 % draws " + want.Size;
+                else if (Math.Abs(box.Top - HudFit.Edge) > 0.5 || Math.Abs((box.Left + box.Right) / 2 - widthDip / 2) > 0.5) problem = "the box " + box + " is not top-centre at the inset";
+            }
+        }
+        if (problem is not null) bad++;
+        Console.WriteLine("ISLAND-CHECK " + (problem is null ? "ok" : "BAD") + " size-switch-mid-morph" + (skipped ? " (skipped: animations off)" : problem is not null ? " " + problem : ""));
     }
     return bad;
 }
 
-// Dosya with sixteen modifiers on an ended run with a result (the table at its widest): the boxes give way before the title does. On 720p100
-// the boxes end in a +N box, the sheet stays under the cap, and the title is whole (it is on the header row, never squeezed by the symbols);
-// on 1440p150 the sheet stays under the cap too. At least one box (or the +N) is always drawn. Ten languages each.
-static int IslandDossierSixteenChecks()
+// Where a place puts the body, read without HudFit: inside the area inset by HudFit.Edge, a start anchor's left or top edge at the
+// place's fraction of the area (at least the inset), an end anchor's right or bottom edge there (at most the inset), a centre anchor's
+// middle there. The host is the area (a place off the top draws the whole screen; one at the top keeps the short backdrop, which only
+// makes the inside check stricter).
+static string? IslandPlaceProblem(Rect box, HudPlace place, double widthDip, double heightDip)
+{
+    const double Edge = HudFit.Edge;
+    if (box.Left < Edge - 0.5 || box.Top < Edge - 0.5 || box.Right > widthDip - Edge + 0.5 || box.Bottom > heightDip - Edge + 0.5)
+        return "the body " + box + " is not " + Edge + " DIP inside the " + widthDip + " x " + heightDip + " area";
+    static double Want(HudAnchor anchor, double fraction, double size) => anchor switch
+    {
+        HudAnchor.Start => Math.Max(fraction * size, Edge),
+        HudAnchor.End => Math.Min(fraction * size, size - Edge),
+        _ => fraction * size,
+    };
+    var x = place.Horizontal switch { HudAnchor.Start => box.Left, HudAnchor.End => box.Right, _ => (box.Left + box.Right) / 2 };
+    var y = place.Vertical switch { HudAnchor.Start => box.Top, HudAnchor.End => box.Bottom, _ => (box.Top + box.Bottom) / 2 };
+    var wantX = Want(place.Horizontal, place.X, widthDip);
+    var wantY = Want(place.Vertical, place.Y, heightDip);
+    if (Math.Abs(x - wantX) > 0.5) return "the body " + box + " hangs at x " + x + ", not " + wantX + " (" + place.Horizontal + " anchor)";
+    if (Math.Abs(y - wantY) > 0.5) return "the body " + box + " hangs at y " + y + ", not " + wantY + " (" + place.Vertical + " anchor)";
+    return null;
+}
+
+// A kind-change morph from <from> to <to> at <place>: on every frame the anchored edges (a start anchor's left or top, an end anchor's
+// right or bottom; a centre is not an edge) stay within 0.5 DIP of where the place puts them (IslandPlaceProblem's reading, the card's
+// own place before the morph). Half a DIP is the rounding the window allows: the body's animated size is fractional and layout rounding
+// moves only its offset to a whole pixel, so an end-anchored edge lands within half a device pixel of the anchor. The offscreen
+// animation clock does not tick on a schedule (IslandMorphClip; driven by IslandPump it jumps to the end or never ends), so the frames
+// are set by hand: the morph starts (the window at the larger extent), its animations stop, and the body takes the size the 300 ms
+// ease-out curve gives at 0, 30 ... 270 ms; then a Cap change ends the morph the way the animation's end does (EndMorph, then the new
+// extent). The control: the body took at least three sizes and its size changed. <picture> gets the frame at 150 ms; <spoil> (the
+// anchor-control line only) changes the pill once the morph has started.
+static string? IslandAnchorMorph(IslandModel from, IslandModel to, (string Name, int Width, int Height, double Scale) screen, HudPlace place, string? picture, out int frames, Action<IslandPill>? spoil = null, double size = 1)
+{
+    frames = 0;
+    var (host, pill, widthDip, _) = BuildIsland(from, screen, IslandDesign.Classic, place, size);
+    var (_, reference, _, _) = BuildIsland(to, screen, IslandDesign.Classic, place, size);
+    // Drawn sizes (the boxes read through the host); the body's own Width and Height are these over the size.
+    var end = new Size(reference.Body.ActualWidth * size, reference.Body.ActualHeight * size);
+    Rect Box() => pill.Body.TransformToAncestor(host).TransformBounds(new Rect(0, 0, pill.Body.ActualWidth, pill.Body.ActualHeight));
+    var first = Box();
+    var begin = first.Size;
+    // Where the anchored edges belong: a start anchor's at the inset, an end anchor's at the far inset (the places used here are 0 and 1).
+    double? WantX = place.Horizontal switch { HudAnchor.Start => Math.Max(place.X * widthDip, HudFit.Edge), HudAnchor.End => Math.Min(place.X * widthDip, widthDip - HudFit.Edge), _ => null };
+    double? WantY = place.Vertical switch { HudAnchor.Start => Math.Max(place.Y * host.Height, HudFit.Edge), HudAnchor.End => Math.Min(place.Y * host.Height, host.Height - HudFit.Edge), _ => null };
+    if (WantX is null && WantY is null) return "the place " + place + " has no anchored edge";
+    var sizes = new HashSet<(double, double)>();
+    var read = 0;
+    string? Read(string when)
+    {
+        IslandLayOut(host);
+        var b = Box();
+        read++;
+        sizes.Add((Math.Round(b.Width, 2), Math.Round(b.Height, 2)));
+        var x = place.Horizontal == HudAnchor.Start ? b.Left : b.Right;
+        var y = place.Vertical == HudAnchor.Start ? b.Top : b.Bottom;
+        if (WantX is { } wx && Math.Abs(x - wx) > 0.5 + 1e-6) return when + ": the anchored x edge is at " + x + ", not " + wx + " (body " + b + ")";
+        if (WantY is { } wy && Math.Abs(y - wy) > 0.5 + 1e-6) return when + ": the anchored y edge is at " + y + ", not " + wy + " (body " + b + ")";
+        return null;
+    }
+    if (Read("before the morph") is { } before) return before;
+    pill.Show(to, animate: true);
+    if (double.IsNaN(pill.Body.Width)) return "no morph started";
+    spoil?.Invoke(pill);
+    pill.Body.BeginAnimation(FrameworkElement.WidthProperty, null);
+    pill.Body.BeginAnimation(FrameworkElement.HeightProperty, null);
+    for (var ms = 0; ms < 300; ms += 30)
+    {
+        var eased = 1 - Math.Pow(1 - ms / 300.0, 3);
+        pill.Body.Width = (begin.Width + (end.Width - begin.Width) * eased) / size;
+        pill.Body.Height = (begin.Height + (end.Height - begin.Height) * eased) / size;
+        if (Read(ms + " ms") is { } moved) return moved;
+        if (ms == 150 && picture is not null)
+        {
+            File.WriteAllBytes(picture, IslandBytes(host, screen.Scale));
+            Console.WriteLine(Path.GetFileName(picture));
+        }
+    }
+    // What the animation's end does: the morph ends (the body sized to its content again) and the window takes the new extent.
+    pill.Cap = pill.Cap;
+    if (!double.IsNaN(pill.Body.Width)) return "the morph did not end";
+    if (Read("after the morph") is { } after) return after;
+    var last = Box();
+    if (Math.Abs(last.Width - end.Width) > 0.5 || Math.Abs(last.Height - end.Height) > 0.5) return "the morph ended at " + last.Size + ", not " + end;
+    frames = read;
+    if (sizes.Count < 3) return "the body took only " + sizes.Count + " sizes over " + read + " frames";
+    if (Math.Abs(end.Width - begin.Width) + Math.Abs(end.Height - begin.Height) < 2) return "the morph did not change the body's size";
+    return null;
+}
+
+// no-symbols, one line per design: every scene in every language on every screen drew no modifier mark, and enough of them carry
+// modifiers for that to mean something. The control: the detector finds a real symbol cell and a real "+N" cell (the panel's), so a
+// mark an island did draw would not pass unseen.
+static int IslandNoSymbolsSummary(Dictionary<IslandDesign, (int All, int WithModifiers, int Marked)> drawings)
 {
     var bad = 0;
-    foreach (var screen in new[] { IslandScreens()[0], IslandScreens()[1] })
+    var control = new StackPanel { Orientation = Orientation.Horizontal };
+    var id = IslandManyModifiers()[0];
+    var label = ModifierNames.Text(id);
+    control.Children.Add(SymbolCell.Create(new IslandModifier(id, label), 24, 18, false, CellShape.Circle));
+    control.Children.Add(SymbolCell.Plus(3, 24, false, CellShape.Circle));
+    control.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+    control.Arrange(new Rect(control.DesiredSize));
+    // A game-art cell, built the way the panel builds it (ModifierPanel.Show; the plate holds the image in a named cell).
+    var artId = "BadTrip1";
+    var artLabel = ModifierNames.Text(artId);
+    var artPanel = new ModifierPanel();
+    artPanel.Show(new[] { new IslandModifier(artId, artLabel) }, HudAnchor.Start, HudAnchor.Start);
+    artPanel.Body.Arrange(new Rect(artPanel.Body.DesiredSize));
+    var labels = new HashSet<string>(StringComparer.Ordinal) { label, artLabel };
+    var found = IslandSymbolMarkPaths(control, labels);
+    foreach (var (path, count) in IslandSymbolMarkPaths(artPanel.Body, labels)) found[path] = found.GetValueOrDefault(path) + count;
+    // Every path must see its own mark: a symbol cell's name and glyph, the "+N" cell's name and text, a game-art cell's image.
+    var wantPaths = new[] { "name", "glyph", "plus-name", "plus-text", "image" };
+    var missingPaths = wantPaths.Where(w => found.GetValueOrDefault(w) < 1).ToList();
+    var seen = found.Values.Sum();
+    if (missingPaths.Count > 0)
     {
-        var fine = 0;
-        var shownMin = 99;
-        string? first = null;
-        foreach (var language in Locales.All)
-        {
-            UiLanguage.Use(language);
-            var make = IslandScenes().First(x => x.Name == "dossier-info-16").Input;
-            var model = IslandModelOf("dossier-info-16", make());
-            var (host, pill, _, cap) = BuildIsland(model, screen, IslandDesign.Dossier);
-            var boxes = IslandVisuals(pill.Body).OfType<Border>().Where(b => AutomationProperties.GetAutomationId(b) == "dossier-box").ToList();
-            var plus = boxes.Count(b => AutomationProperties.GetName(b).StartsWith('+'));
-            shownMin = Math.Min(shownMin, boxes.Count - plus);
-            var title = pill.TitleBlock;
-            var problem = boxes.Count == 0 ? "no box at all"
-                : plus > 1 ? "more than one +N box"
-                : pill.Body.ActualWidth > cap + 0.5 ? "the body passes the cap"
-                : title is null || IslandTrimmed(title) || IslandNeeds(title) > title.ActualWidth + 0.5 ? "the title is squeezed by the symbols"
-                : boxes.Select(b => Math.Round(b.TransformToVisual(boxes[0]).TransformBounds(new Rect(0, 0, b.ActualWidth, b.ActualHeight)).Top, 1)).Distinct().Count() != 1 ? "the boxes are on more than one line"
-                : screen.Name == "720p100" && plus != 1 ? "no +N box at 720p100 (" + boxes.Count + " boxes)"
-                : null;
-            if (problem is null) fine++;
-            else first ??= language[..2] + ": " + problem;
-        }
-        var ok = fine == 10;
+        bad++;
+        Console.WriteLine("ISLAND-CHECK BAD no-symbols-control the detector misses the path " + string.Join(", ", missingPaths) + " (" + string.Join(", ", found.Select(f => f.Key + " " + f.Value)) + ")");
+    }
+    else Console.WriteLine("ISLAND-CHECK ok no-symbols-control " + seen + " marks in a symbol cell, a +N cell and a game-art cell (" + string.Join(", ", found.OrderBy(f => f.Key).Select(f => f.Key + " " + f.Value)) + ")");
+    foreach (var design in new[] { IslandDesign.Classic, IslandDesign.Strip, IslandDesign.Capsule, IslandDesign.Dossier })
+    {
+        var (all, withModifiers, marked) = drawings.GetValueOrDefault(design);
+        var name = design switch { IslandDesign.Strip => "strip", IslandDesign.Capsule => "capsule", IslandDesign.Dossier => "dossier", _ => "classic" };
+        var ok = all > 0 && withModifiers > 0 && marked == 0;
         if (!ok) bad++;
-        Console.WriteLine("ISLAND-CHECK " + (ok ? "ok" : "BAD") + " sixteen-modifiers-dossier " + screen.Name + " " + fine + "-of-10 (at least " + shownMin + " boxes before any +N)" + (first is null ? "" : " " + first));
+        Console.WriteLine("ISLAND-CHECK " + (ok ? "ok" : "BAD") + " no-symbols " + name + " " + (all - marked) + "-of-" + all + " (" + withModifiers + " with modifiers)");
     }
     return bad;
 }
@@ -6761,15 +9133,17 @@ static void IslandSettingChecks(string outDir, string localesFolder)
                 LayOut(s);
                 var page = s.Settings.Design;
                 var size = ShellSize(s);
-                // The page ends 20 DIP above the window's bottom: the cards, the heading and an error line are drawn whole.
+                // The page ends 20 DIP above the window's bottom and starts at the page area's left edge (the rail's right edge): the
+                // cards, the heading and an error line are drawn whole.
                 var visible = size.Height - 20;
                 ClickButton(page.IslandCardButtons[2]);
                 LayOut(s);
+                var pageLeft = PageAreaLeft(s);
                 foreach (var part in page.IslandCardButtons.Cast<FrameworkElement>().Append((FrameworkElement)page.FindName("IslandLabel")).Append((FrameworkElement)page.FindName("IslandDesignError")))
                 {
                     if (part.ActualWidth <= 0) throw new InvalidOperationException("a part of the island row has no size in " + language);
                     var box = part.TransformToAncestor(s).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight));
-                    if (box.Bottom > visible + 0.5 || box.Left < -0.5 || box.Right > size.Width + 0.5) throw new InvalidOperationException("a part of the island row " + box + " leaves the page (ends at " + visible + ") in " + language);
+                    if (box.Bottom > visible + 0.5 || box.Left < pageLeft - 0.5 || box.Right > size.Width + 0.5) throw new InvalidOperationException("a part of the island row " + box + " leaves the page (x " + pageLeft + " to " + size.Width + ", ends at " + visible + ") in " + language);
                 }
                 var width = page.IslandCardButtons[0].ActualWidth;
                 foreach (var pill in page.IslandMiniatures)
@@ -6795,11 +9169,12 @@ static void IslandSettingChecks(string outDir, string localesFolder)
                 LayOut(s);
                 var cardsTop = page.DesignCardButtons[0].TransformToAncestor(s).TransformBounds(new Rect(0, 0, 1, 1)).Top;
                 var rowBefore = page.IslandCardButtons[0].TransformToAncestor(s).TransformBounds(new Rect(0, 0, 1, 1)).Top;
+                var pageLeft = PageAreaLeft(s);
                 foreach (var part in page.IslandCardButtons.Cast<FrameworkElement>().Append((FrameworkElement)page.FindName("IslandLabel")).Append((FrameworkElement)page.FindName("IslandDesignError")).Append((FrameworkElement)page.FindName("DesignError")))
                 {
                     if (part.ActualWidth <= 0 || part.Visibility != Visibility.Visible) throw new InvalidOperationException("a part is not shown with both errors in " + language);
                     var box = part.TransformToAncestor(s).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight));
-                    if (box.Bottom > size.Height - 20 + 0.5 || box.Left < -0.5 || box.Right > size.Width + 0.5) throw new InvalidOperationException("a part " + box + " leaves the page with both errors in " + language);
+                    if (box.Bottom > size.Height - 20 + 0.5 || box.Left < pageLeft - 0.5 || box.Right > size.Width + 0.5) throw new InvalidOperationException("a part " + box + " leaves the page (x " + pageLeft + " to " + size.Width + ") with both errors in " + language);
                     if (part == page.FindName("DesignError") && box.Bottom > cardsTop + 0.5) throw new InvalidOperationException("the design error " + box + " covers the cards (top " + cardsTop + ") in " + language);
                 }
                 // The window design's error must not move the island row.
@@ -6844,8 +9219,8 @@ static void IslandSettingChecks(string outDir, string localesFolder)
             SettingsScene(s, Sample(), null, false, page: SettingsPage.General, island: true);
             if (Island(s).IsChecked != true) throw new InvalidOperationException("Bind(island: true) left the switch off.");
         }),
-        // The info row (F2): off unless the file says true; F2 toggles it and hands the new value to the save; F2 lives and dies with
-        // the hide key.
+        // The info row (the info key): off unless the file says true; the info key toggles it and hands the new value to the save; the info
+        // key lives and dies with the hide key.
         ("islandinfo-default-off", s =>
         {
             if (AppSettings.Default.IslandInfo) throw new InvalidOperationException("the default has the info row on.");
@@ -6881,7 +9256,7 @@ static void IslandSettingChecks(string outDir, string localesFolder)
             // The model follows the presence: the row is in the island's model exactly while it is on.
             var run = PreviewData.Trial("RES_MT01", "Hard", null, now.AddMinutes(-2));
             IslandModel? Built(bool on) => IslandModels.Build(s.Live, new AnswerStore(IslandMurder(), _ => null), new IslandTimers(), null, run, PreviewData.Network, null, now, false, on);
-            if (Built(true)?.Info is not { Modifiers.Count: > 0 } || Built(false)?.Info is not null) throw new InvalidOperationException("the model's info row does not follow the switch.");
+            if (Built(true)?.Info is null || Built(false)?.Info is not null) throw new InvalidOperationException("the model's info row does not follow the switch.");
         }),
         // Review M5: F2 while the user hid the island (Ctrl+Shift+H) is taken but flips and saves nothing.
         ("f2-while-hidden-does-nothing", s =>
@@ -6899,8 +9274,8 @@ static void IslandSettingChecks(string outDir, string localesFolder)
             if (presence.UserHidden || presence.Press(IslandKeys.InfoId, now, OverlayVisibility.GameWindowClass, GameScene.Lobby) != PressResult.Handled || !presence.Info || !saved.SequenceEqual(new[] { true }))
                 throw new InvalidOperationException("F2 after showing the island again did not toggle and save.");
         }),
-        // Final review m3: F2 is never blind. With no model drawn, or quick entry (Entry, RefEntry) open, the info row is not visible,
-        // so the press is taken but flips and saves nothing; every other kind toggles.
+        // Final review m3: F2 is never blind. With no model drawn, quick entry (Entry, RefEntry) open or the start card drawn, the info row
+        // is not visible, so the press is taken but flips and saves nothing; every other kind toggles.
         ("f2-while-nothing-drawn-does-nothing", s =>
         {
             var saved = new List<bool>();
@@ -6930,6 +9305,25 @@ static void IslandSettingChecks(string outDir, string localesFolder)
                 if (presence.Press(IslandKeys.InfoId, now, OverlayVisibility.GameWindowClass, GameScene.Lobby) != PressResult.Handled || presence.Info || saved.Count != 0)
                     throw new InvalidOperationException("F2 on " + kind + " flipped or saved: " + presence.Info + " " + string.Join(",", saved));
             }
+        }),
+        // The start card has no info row (the modifiers left the island for their own panel), so F2 on it is taken and does nothing; the
+        // model of a start card with F2 on and modifiers on the run has no row either. The control: on the Compact pill F2 still toggles.
+        ("f2-on-start-does-nothing", s =>
+        {
+            var saved = new List<bool>();
+            var fake = new FakeHotkeys();
+            var presence = new IslandPresence(fake, new QuickEntry(fake, s.Live), false, false, on => { saved.Add(on); return null; });
+            var now = Clock.Now;
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, TrialState.Inactive, null, now);
+            presence.Drawn = IslandKind.Start;
+            if (presence.Press(IslandKeys.InfoId, now, OverlayVisibility.GameWindowClass, GameScene.Lobby) != PressResult.Handled || presence.Info || saved.Count != 0)
+                throw new InvalidOperationException("F2 on the start card flipped or saved: " + presence.Info + " " + string.Join(",", saved));
+            presence.Drawn = IslandKind.Compact;
+            if (presence.Press(IslandKeys.InfoId, now, OverlayVisibility.GameWindowClass, GameScene.Lobby) != PressResult.Handled || !presence.Info || !saved.SequenceEqual(new[] { true }))
+                throw new InvalidOperationException("F2 on the Compact pill did not toggle and save: " + presence.Info + " " + string.Join(",", saved));
+            var start = IslandScenes().First(x => x.Name == "capsule-start-info-long").Input();
+            if (!start.Info || start.State.Modifiers.Count == 0 || IslandView.For(start) is not { Kind: IslandKind.Start } card || card.Info is not null)
+                throw new InvalidOperationException("a start card with F2 on and modifiers on the run has an info row (or is not a start card).");
         }),
         ("f2-held-with-hide-key", s =>
         {
@@ -6968,6 +9362,144 @@ static void IslandSettingChecks(string outDir, string localesFolder)
     // The Tasarım page with the island row, the second design picked: every language, everything inside the page.
     foreach (var language in Locales.All)
         Render(outDir, "settings-design-island-" + language[..2], s => SettingsScene(s, Sample(), null, false, DesignId.Design6, islandDesign: IslandDesign.Strip), localesFolder, language);
+}
+
+// ISLAND-SETTING under the update bar (final fix wave): the bar shows while an update downloads and, once one is staged, for the rest of the
+// run, and a theme switch opens the new shell on Tasarım, so Ayarlar is often seen under it; a page that runs out of room scrolls (spec 9).
+// design-row-under-bar-<theme>: in ten languages the last island card's name lies inside the page's scroll extent and, scrolled to the end,
+// whole inside the page (under the bar, above the page's end 20 DIP above the window's bottom), and no card reaches up under the bar; the
+// Turkish page is drawn at the top (settings-design-bar-<theme>.png) and, when it scrolls, at the end (-end.png). page-under-bar-<page>-<theme>:
+// the other settings pages read the same way, each at its tallest (Düzen: a 5:4 screen and an error line; Genel: the account row and a profile
+// error; Veriler: a broken file's notice). Prints ISLAND-SETTING ok|BAD <name>; returns the number of BAD lines.
+static int SettingsUnderBarChecks(string outDir, string localesFolder)
+{
+    var bad = 0;
+    void Report(string name, Func<string?> check)
+    {
+        string? problem;
+        try { problem = check(); }
+        catch (Exception e) { problem = e.GetType().Name + ": " + e.Message; }
+        if (problem is not null) bad++;
+        Console.WriteLine("ISLAND-SETTING " + (problem is null ? "ok " + name : "BAD " + name + " " + problem));
+    }
+    // One reading per language on one shell of <theme> under the bar; the first problem with its language, or null.
+    static string? InTenLanguages(AppTheme theme, Func<ShellView, string, string?> read)
+    {
+        UiLanguage.Use(Locales.Turkish);
+        var shell = Shells.New(theme);
+        shell.Update.Show("1.4.0");
+        foreach (var language in Locales.All)
+        {
+            UiLanguage.Use(language);
+            shell.ApplyLanguage();
+            if (read(shell, language) is { } problem) return problem + " in " + language;
+        }
+        return null;
+    }
+    Art.LocalesFolder = localesFolder;
+    foreach (var theme in new[] { AppTheme.Outlast, AppTheme.Modern })
+    {
+        var name = theme.ToString().ToLowerInvariant();
+        Report("design-row-under-bar-" + name, () => InTenLanguages(theme, (s, language) =>
+        {
+            SettingsScene(s, Sample(), null, false, page: SettingsPage.Design);
+            LayOut(s);
+            var page = s.Settings.Design;
+            var cards = page.ThemeCardButtons.Concat(page.DesignCardButtons).Concat(page.IslandCardButtons).Cast<FrameworkElement>().ToList();
+            var capsule = WindowText.IslandDesignName(IslandDesign.Capsule);
+            var last = VisualReading.Descendants(page.IslandCardButtons[^1]).OfType<TextBlock>().FirstOrDefault(t => t.Text == capsule)
+                ?? throw new InvalidOperationException("the last island card has no name '" + capsule + "'");
+            var drawn = language == Locales.Turkish;
+            if (drawn) Save(s, Path.Combine(outDir, "settings-design-bar-" + name + ".png"));
+            return UnderBar(s, page, last, cards, scrolled => { if (drawn && scrolled) Save(s, Path.Combine(outDir, "settings-design-bar-" + name + "-end.png")); });
+        }));
+        Report("page-under-bar-layout-" + name, () => InTenLanguages(theme, (s, _) =>
+        {
+            var picks = LayoutChecks.Scene(s, area: (1280, 1024));
+            LayOut(s);
+            picks.PlacesError = "disk dolu";
+            s.Settings.Layout.IslandBlock.HandleKey(Key.Right, ModifierKeys.None);
+            var page = s.Settings.Layout;
+            var root = (FrameworkElement)page.Content;
+            return UnderBar(s, page, root, [root]);
+        }));
+        Report("page-under-bar-general-" + name, () => InTenLanguages(theme, (s, _) =>
+        {
+            SettingsScene(s, Sample(), null, false, page: SettingsPage.General);
+            var page = s.Settings.General;
+            page.SetAccount("Kadrxy");
+            page.ShowProfileError(ProfileProblem.Invalid);
+            var last = (FrameworkElement)page.FindName("FontGrid");
+            return UnderBar(s, page, last, [(FrameworkElement)page.Content]);
+        }));
+        Report("page-under-bar-data-" + name, () => InTenLanguages(theme, (s, _) =>
+        {
+            SettingsScene(s, Sample(), "answers.json", false, page: SettingsPage.Data);
+            var page = FindLogical<DataPage>(s) ?? throw new InvalidOperationException("no Veriler page");
+            var last = (FrameworkElement)page.FindName("FootHost");
+            return UnderBar(s, page, last, [(FrameworkElement)page.Content]);
+        }));
+    }
+    // What runs next reads the Outlast theme in the application's resources.
+    UiLanguage.Use(Locales.Turkish);
+    Shells.New();
+    return bad;
+}
+
+// <last> on <page> under the update bar: inside the page's scroll extent when a scroller holds it and, scrolled to the end, whole between the
+// bar's bottom (or the scroller's top) and the page's end, 20 DIP above the window's bottom (or the scroller's bottom); the boxes of <parts>
+// (those in the scroller clipped to it), at the top and at the end, never reach under the bar. <atEnd> runs at the end (true when it
+// scrolled). The scroller is put back at its top. The problems, or null.
+static string? UnderBar(ShellView s, FrameworkElement page, FrameworkElement last, IReadOnlyList<FrameworkElement> parts, Action<bool>? atEnd = null)
+{
+    LayOut(s);
+    if (s.Update.Visibility != Visibility.Visible || s.Update.ActualHeight <= 0) return "the update bar is not shown";
+    var bar = BoxIn(s.Update, s);
+    var end = ShellSize(s).Height - 20;
+    ScrollViewer? scroll = null;
+    for (var at = VisualTreeHelper.GetParent(last); at is not null && !ReferenceEquals(at, page) && scroll is null; at = VisualTreeHelper.GetParent(at))
+        scroll = at as ScrollViewer;
+    var problems = new List<string>();
+    void ClearOfBar(string when)
+    {
+        foreach (var part in parts)
+        {
+            if (part.ActualWidth <= 0 || part.ActualHeight <= 0)
+            {
+                problems.Add("a part has no size " + when);
+                continue;
+            }
+            var box = BoxIn(part, s);
+            if (scroll is not null && scroll.IsAncestorOf(part)) box.Intersect(BoxIn(scroll, s));
+            if (box.IsEmpty) continue;
+            box.Intersect(bar);
+            if (!box.IsEmpty && box.Width > 0.5 && box.Height > 0.5) problems.Add("a part " + BoxIn(part, s) + " reaches under the bar " + bar + " " + when);
+        }
+    }
+    ClearOfBar("at the top");
+    if (scroll is not null)
+    {
+        var inExtent = last.TransformToAncestor(scroll).TransformBounds(new Rect(0, 0, last.ActualWidth, last.ActualHeight));
+        if (inExtent.Bottom > scroll.ExtentHeight + 0.5) problems.Add("the last part ends at " + inExtent.Bottom.ToString("0.#") + ", past the scroll extent " + scroll.ExtentHeight.ToString("0.#"));
+        scroll.ScrollToEnd();
+        LayOut(s);
+        if (Math.Abs(scroll.VerticalOffset - scroll.ScrollableHeight) > 0.5) problems.Add("the page did not scroll to its end");
+        ClearOfBar("scrolled to the end");
+    }
+    var shown = BoxIn(last, s);
+    var (top, bottom) = (bar.Bottom, end);
+    if (scroll is not null && BoxIn(scroll, s) is var view)
+        (top, bottom) = (Math.Max(top, view.Top), Math.Min(bottom, view.Bottom));
+    if (last.ActualHeight <= 0 || shown.Top < top - 0.5 || shown.Bottom > bottom + 0.5)
+        problems.Add("the last part " + shown + " is not whole between " + top.ToString("0.#") + " and " + bottom.ToString("0.#")
+            + (scroll is null ? " and the page does not scroll" : " scrolled to the end"));
+    atEnd?.Invoke(scroll is { ScrollableHeight: > 0 });
+    if (scroll is not null)
+    {
+        scroll.ScrollToHome();
+        LayOut(s);
+    }
+    return problems.Count == 0 ? null : string.Join("; ", problems);
 }
 
 // What the code section hands the island (dynamic island plan, task 3): the read-only snapshot, its change event, the save event and the
@@ -7072,8 +9604,7 @@ static int IslandFeedChecks(string localesFolder)
     {
         Art.LocalesFolder = localesFolder;
         UiLanguage.Use(Locales.Turkish);
-        var shell = new ShellView();
-        Art.Apply(shell.Resources);
+        var shell = Shells.New();
         try
         {
             check(shell);
@@ -7097,6 +9628,9 @@ static int QuickChecks(string localesFolder)
         if (!ok) throw new InvalidOperationException(message);
     }
     var t0 = Clock.Now;
+    var pgDnChord = new KeyChord(0x22, KeyMods.Ctrl | KeyMods.Shift);
+    var f6 = new KeyChord(0x75, KeyMods.None);
+    var reboundKeys = new KeyBindings(new KeyChord(0x4B, KeyMods.Ctrl | KeyMods.Alt), new KeyChord(0x76, KeyMods.None), new KeyChord(0x77, KeyMods.None));
     uint F(Key key) => (uint)KeyInterop.VirtualKeyFromKey(key);
     static int Id(uint vk) => IslandKeys.IdOf(vk);
     static string Held(FakeHotkeys fake) => string.Join(",", fake.Held.Keys.OrderBy(k => k).Select(k => k.ToString("X")));
@@ -7109,7 +9643,6 @@ static int QuickChecks(string localesFolder)
     static IEnumerable<int> ModeIds(QuickKind kind, string trial) =>
         new[] { IslandKeys.OpenId }.Concat(IslandKeys.ModeKeys(kind, trial).Select(Id));
     AnswerStore Murder() => new(IslandMurder(), _ => null);
-    TrialState Free() => Seedless(10) with { TrialId = "NEW_MT01" };
     // A model of the island for the shell's facts and the quick mode (what the host draws).
     IslandModel ModelOf(ShellView s, AnswerStore store, QuickEntry q, TrialState state, LastTrial? last = null) =>
         IslandModels.Build(s.Live, store, new IslandTimers(), q, state, PreviewData.Network, last, t0, false)
@@ -7364,7 +9897,7 @@ static int QuickChecks(string localesFolder)
                 var q = new QuickEntry(fake, s.Live);
                 q.Update(shown, run, null, t0);
                 var held = fake.Held.ContainsKey(IslandKeys.OpenId);
-                if (held) Need(fake.Calls.Count == 1 && fake.Calls[0] == (IslandKeys.OpenId, 0x4000u, IslandKeys.OpenKey, true), "F1 was registered as " + string.Join(";", fake.Calls) + ".");
+                if (held) Need(fake.Calls.Count == 1 && fake.Calls[0] == (IslandKeys.OpenId, KeyBindings.Default.Quick.Modifiers, KeyBindings.Default.Quick.Key, true), "F1 was registered as " + string.Join(";", fake.Calls) + ".");
                 q.ReleaseAll();
                 Need(fake.Held.Count == 0, "ReleaseAll left " + Held(fake) + ".");
                 return held;
@@ -7376,9 +9909,199 @@ static int QuickChecks(string localesFolder)
             Need(!Holds(Seedless(10), false, out _), "F1 was held while the island was not shown.");
             Need(!Holds(TrialState.Inactive, true, out _), "F1 was held with no run and no last trial.");
         }),
+        ("rebound-open-key-registered", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var fake = new FakeHotkeys();
+            var q = new QuickEntry(fake, s.Live);
+            q.SetOpenKey(pgDnChord);
+            q.Update(true, run, null, t0);
+            Need(fake.Calls.Count == 1 && fake.Calls[0] == (IslandKeys.OpenId, 0x4006u, 0x22u, true), "Ctrl+Shift+PgDn was registered as " + string.Join(";", fake.Calls) + ".");
+        }),
+        ("rebound-keycap-text", s =>
+        {
+            var run = Seedless(10);
+            var store = Murder();
+            var (q, _) = Start(s, run, store);
+            q.SetOpenKey(pgDnChord);
+            Need(q.OpenKeyHeld, "the rebound key is not held.");
+            Need(ModelOf(s, store, q, run).OpenKey == "Ctrl+Shift+PgDn", "the keycap says '" + ModelOf(s, store, q, run).OpenKey + "'.");
+        }),
+        ("rebind-while-held-reholds", s =>
+        {
+            var run = Seedless(10);
+            var store = Murder();
+            var (q, fake) = Start(s, run, store);
+            fake.Calls.Clear();
+            q.SetOpenKey(f6);
+            Need(fake.Calls.Count == 1 && fake.Calls[0] == (IslandKeys.OpenId, 0x4000u, 0x75u, true), "F6 was registered as " + string.Join(";", fake.Calls) + ".");
+            Need(fake.Held.TryGetValue(IslandKeys.OpenId, out var vk) && vk == 0x75 && q.OpenKeyHeld, "held [" + Held(fake) + "], OpenKeyHeld " + q.OpenKeyHeld + ".");
+            Need(ModelOf(s, store, q, run).OpenKey == "F6", "the keycap says '" + ModelOf(s, store, q, run).OpenKey + "'.");
+        }),
+        ("rebind-while-held-taken", s =>
+        {
+            var run = Seedless(10);
+            var store = Murder();
+            var (q, fake) = Start(s, run, store, 0x75);
+            q.SetOpenKey(f6);
+            Need(!q.OpenKeyHeld && fake.Held.Count == 0 && ModelOf(s, store, q, run).OpenKey is null, "a taken F6 left held [" + Held(fake) + "], OpenKeyHeld " + q.OpenKeyHeld + ".");
+            var calls = fake.Calls.Count;
+            for (var i = 0; i < 3; i++) q.Update(true, run, null, t0);
+            Need(fake.Calls.Count == calls, "a refused chord was retried (" + (fake.Calls.Count - calls) + " more calls).");
+        }),
+        ("rebind-while-not-held-waits", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var fake = new FakeHotkeys();
+            var q = new QuickEntry(fake, s.Live);
+            q.SetOpenKey(f6);
+            Need(fake.Calls.Count == 0, "SetOpenKey with nothing held made " + fake.Calls.Count + " calls.");
+            q.Update(true, run, null, t0);
+            q.Update(true, run, null, t0);
+            Need(fake.Calls.Count == 1 && fake.Calls[0] == (IslandKeys.OpenId, 0x4000u, 0x75u, true), "the next Update registered " + string.Join(";", fake.Calls) + ".");
+        }),
+        ("rebind-after-a-refused-try-registers-once", s =>
+        {
+            var run = Seedless(10);
+            var (q, fake) = Start(s, run, Murder(), 0x70);
+            Need(!q.OpenKeyHeld && fake.Calls.Count == 1 && !fake.Calls[0].Ok, "F1 was not refused once: " + string.Join(";", fake.Calls) + ".");
+            q.Update(true, run, null, t0);
+            Need(fake.Calls.Count == 1, "the refused F1 was retried (" + fake.Calls.Count + " calls).");
+            fake.Calls.Clear();
+            q.SetOpenKey(f6);
+            Need(fake.Calls.Count == 0, "SetOpenKey with nothing held made " + fake.Calls.Count + " calls.");
+            q.Update(true, run, null, t0);
+            q.Update(true, run, null, t0);
+            Need(fake.Calls.Count == 1 && fake.Calls[0] == (IslandKeys.OpenId, 0x4000u, 0x75u, true), "the next Update registered " + string.Join(";", fake.Calls) + ".");
+            Need(q.OpenKeyHeld && fake.Held[IslandKeys.OpenId] == 0x75, "held [" + Held(fake) + "], OpenKeyHeld " + q.OpenKeyHeld + ".");
+        }),
+        ("rebind-keeps-mode-keys", s =>
+        {
+            var (q, fake) = Start(s, Seedless(10));
+            Need(q.Press(IslandKeys.OpenId, t0, true) && q.View is not null, "F1 did not open the mode.");
+            var modeIds = fake.Held.Keys.Where(k => k >= 0x100).OrderBy(k => k).ToList();
+            fake.Calls.Clear();
+            q.SetOpenKey(f6);
+            Need(fake.Calls.Count == 1 && fake.Calls[0] == (IslandKeys.OpenId, 0x4000u, 0x75u, true), "the rebind made " + string.Join(";", fake.Calls) + ", not just the open key's call.");
+            Need(q.View is not null && fake.Held.Keys.Where(k => k >= 0x100).OrderBy(k => k).SequenceEqual(modeIds) && modeIds.Count > 0, "the rebind touched the mode: held [" + Held(fake) + "], view " + q.View + ".");
+        }),
+        ("presence-default-keys", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var (presence, fake) = PresenceOf(s);
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            Need(fake.Calls.Contains((IslandKeys.HideId, 0x4006u, 0x48u, true)) && fake.Calls.Contains((IslandKeys.InfoId, 0x4000u, 0x71u, true)), "the default keys were " + string.Join(";", fake.Calls) + ".");
+            presence.ReleaseAll();
+        }),
+        ("presence-rebound-hide-and-info", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var (presence, fake) = PresenceOf(s);
+            presence.SetKeys(reboundKeys);
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            Need(fake.Calls.Contains((IslandKeys.HideId, 0x4003u, 0x4Bu, true)) && fake.Calls.Contains((IslandKeys.InfoId, 0x4000u, 0x76u, true)), "the rebound keys were " + string.Join(";", fake.Calls) + ".");
+            Need(fake.Calls.Contains((IslandKeys.OpenId, 0x4000u, 0x77u, true)), "the rebound quick key was " + string.Join(";", fake.Calls) + ".");
+            presence.ReleaseAll();
+        }),
+        ("presence-rebind-while-held", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var (presence, fake) = PresenceOf(s);
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            fake.Calls.Clear();
+            var next = new KeyBindings(new KeyChord(0x4B, KeyMods.Ctrl | KeyMods.Alt), new KeyChord(0x76, KeyMods.None), new KeyChord(0x70, KeyMods.None));
+            presence.SetKeys(next);
+            Need(fake.Calls.SequenceEqual(new[] { (IslandKeys.HideId, 0x4003u, 0x4Bu, true), (IslandKeys.InfoId, 0x4000u, 0x76u, true) }), "the rebind made " + string.Join(";", fake.Calls) + ".");
+            Need(fake.Held[IslandKeys.HideId] == 0x4B && fake.Held[IslandKeys.InfoId] == 0x76 && fake.Held[IslandKeys.OpenId] == 0x70, "held [" + Held(fake) + "].");
+            fake.Calls.Clear();
+            presence.SetKeys(next);
+            Need(fake.Calls.Count == 0, "the same bindings made " + fake.Calls.Count + " calls.");
+            presence.ReleaseAll();
+        }),
+        ("presence-rebind-moves-chords-between-ids", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var (presence, fake) = PresenceOf(s);
+            presence.SetKeys(new KeyBindings(new KeyChord(0x4B, KeyMods.Ctrl | KeyMods.Alt), new KeyChord(0x48, KeyMods.Ctrl | KeyMods.Shift), new KeyChord(0x70, KeyMods.None)));
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            Need(fake.Held.Count == 3 && fake.Calls.All(c => c.Ok), "before the reset: calls " + string.Join(";", fake.Calls) + ", held [" + Held(fake) + "].");
+            fake.Calls.Clear();
+            presence.SetKeys(KeyBindings.Default);
+            Need(fake.Calls.Count == 2 && fake.Calls.All(c => c.Ok), "the reset made " + string.Join(";", fake.Calls) + ".");
+            Need(fake.Held[IslandKeys.HideId] == 0x48 && fake.Held[IslandKeys.InfoId] == 0x71 && fake.Held[IslandKeys.OpenId] == 0x70, "after the reset held [" + Held(fake) + "].");
+            // The quick key's old chord is the info key's new one (F2 <-> F1 swap), and the hide key moves onto the quick key's old chord.
+            presence.SetKeys(new KeyBindings(new KeyChord(0x70, KeyMods.None), new KeyChord(0x71, KeyMods.None), new KeyChord(0x48, KeyMods.Ctrl | KeyMods.Shift)));
+            Need(fake.Calls.All(c => c.Ok) && fake.Held[IslandKeys.HideId] == 0x70 && fake.Held[IslandKeys.InfoId] == 0x71 && fake.Held[IslandKeys.OpenId] == 0x48, "the rotation left calls " + string.Join(";", fake.Calls) + ", held [" + Held(fake) + "].");
+            presence.ReleaseAll();
+        }),
+        ("presence-paused-holds-nothing", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var (presence, fake) = PresenceOf(s);
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            Need(fake.Held.Count == 3, "before the pause held [" + Held(fake) + "].");
+            presence.Paused = true;
+            Need(fake.Held.Count == 0, "the pause left held [" + Held(fake) + "].");
+            fake.Calls.Clear();
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            var (_, _, shown) = presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            Need(fake.Calls.Count == 0 && fake.Held.Count == 0, "a paused Update made " + fake.Calls.Count + " calls.");
+            Need(shown, "a paused island stopped being shown.");
+            Need(presence.Press(IslandKeys.HideId, t0, OverlayVisibility.GameWindowClass, GameScene.Lobby) == PressResult.Dropped && !presence.UserHidden, "a press while paused was taken.");
+        }),
+        ("presence-pause-closes-the-quick-mode", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var (presence, fake) = PresenceOf(s);
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            Need(presence.Press(IslandKeys.OpenId, t0, OverlayVisibility.GameWindowClass, GameScene.Lobby) == PressResult.Handled && presence.Quick.View is not null, "the quick key did not open the mode.");
+            Need(fake.Held.Keys.Any(k => k >= 0x100), "the open mode holds no mode keys.");
+            presence.Paused = true;
+            Need(fake.Held.Count == 0, "the pause left held [" + Held(fake) + "].");
+            Need(presence.Quick.View is null, "the quick mode stayed open through the pause.");
+        }),
+        ("presence-pause-resume-new-keys", s =>
+        {
+            var run = Seedless(10);
+            ShowTrial(s, run, Murder());
+            var (presence, fake) = PresenceOf(s);
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            fake.Calls.Clear();
+            presence.Paused = true;
+            presence.SetKeys(reboundKeys);
+            presence.Paused = false;
+            presence.Update(OverlayVisibility.GameWindowClass, GameScene.Lobby, run, null, t0);
+            Need(fake.Calls.Count == 3 && fake.Calls.All(c => c.Ok) && fake.Held[IslandKeys.HideId] == 0x4B && fake.Held[IslandKeys.InfoId] == 0x76 && fake.Held[IslandKeys.OpenId] == 0x77,
+                "after the resume: calls " + string.Join(";", fake.Calls) + ", held [" + Held(fake) + "].");
+            presence.ReleaseAll();
+        }),
+        // The host's own pause: a capture that started before the island was switched on still holds nothing. The real IslandHost on the
+        // fake key manager, in --preview (present without the game) with no trial, so it draws no model and shows no window; the quick
+        // key needs a code on the island and is left out (presence-paused-holds-nothing covers it on the presence).
+        ("host-pause-holds-nothing", s =>
+        {
+            FakeHotkeys? made = null;
+            using var host = new IslandHost(s.Live, Murder(), () => true, true, () => new ScreenRect(0, 0, 1920, 1080), keysOn: (_, _) => made = new FakeHotkeys());
+            host.PauseKeys(true);
+            host.SetEnabled(true);
+            var fake = made ?? throw new InvalidOperationException("the host built no key manager.");
+            host.Tick(TrialState.Inactive, PreviewData.Network, null, t0, GameScene.Lobby, MatchRoster.Empty);
+            Need(fake.Calls.Count == 0 && fake.Held.Count == 0, "a draw while paused made calls " + string.Join(";", fake.Calls) + ", held [" + Held(fake) + "].");
+            host.PauseKeys(false);
+            WantHeld(fake, new[] { IslandKeys.HideId, IslandKeys.InfoId }, "after the pause");
+            Need(fake.Held[IslandKeys.HideId] == KeyBindings.Default.Hide.Key && fake.Held[IslandKeys.InfoId] == KeyBindings.Default.Info.Key, "after the pause held [" + Held(fake) + "], not the default chords.");
+        }),
         ("mode-keys-per-format", s =>
         {
-            foreach (var (name, run) in new[] { ("RES_MT01", Seedless(10)), ("CHJ_MT02", Seedless(14)), ("TSR_MT01", Seedless(19)), ("NEW_MT01", Free()) })
+            foreach (var (name, run) in new[] { ("RES_MT01", Seedless(10)), ("CHJ_MT02", Seedless(14)), ("TSR_MT01", Seedless(19)) })
             {
                 var (q, fake) = Start(s, run);
                 Need(q.Press(IslandKeys.OpenId, t0, true), name + ": F1 was not taken.");
@@ -7615,19 +10338,19 @@ static int QuickChecks(string localesFolder)
             q.Press(Id(IslandKeys.Escape), t0, true);
             Need(q.View is null && !s.Live.Ref.IsOpen && s.Live.Code.Input is not null && NoModeKeys(fake), "Esc left the mode or the field open, or closed the last trial view.");
         }),
+        // The quick keys type, erase and save a seedless murder code without the REF field taking the focus (the code section has no
+        // focus seam left: nothing in it moves the focus).
         ("quick-never-focuses", s =>
         {
-            var run = Free();
-            var (q, fake) = Start(s, run);
-            s.Live.Code.FocusTo = _ => throw new InvalidOperationException("the code section moved the focus.");
+            var (q, fake) = Start(s, Seedless(10));
             s.Live.Ref.FocusTo = _ => throw new InvalidOperationException("the REF field moved the focus.");
             var saved = new List<AnswerEntry>();
             s.Live.CodeSaved += saved.Add;
             q.Press(IslandKeys.OpenId, t0, true);
-            foreach (var key in new[] { Key.A, Key.B, Key.Space, Key.D1, Key.Back }) Need(q.Press(Id(F(key)), t0, true), key + " was not taken.");
-            Need(s.Live.Code.Input?.Draft == "AB ", "the box holds '" + s.Live.Code.Input?.Draft + "', not 'AB '.");
+            foreach (var key in new[] { Key.D2, Key.D7, Key.Back, Key.D6, Key.D6 }) Need(q.Press(Id(F(key)), t0, true), key + " was not taken.");
+            Need(s.Live.Code.Input?.Code == "266", "the notepad holds '" + s.Live.Code.Input?.Draft + "', not 266.");
             q.Press(Id(IslandKeys.Enter), t0, true);
-            Need(saved.Count == 1 && saved[0].Code == FreeTextCode.Normalize("AB "), "Enter saved " + string.Join(",", saved.Select(e => e.Code)) + ".");
+            Need(saved.Count == 1 && saved[0].Code == "266" && saved[0].IsSeedless, "Enter saved " + string.Join(",", saved.Select(e => e.Code)) + ".");
         }),
         ("quick-takes-no-modifiers", s =>
         {
@@ -7884,8 +10607,7 @@ static int QuickChecks(string localesFolder)
     {
         Art.LocalesFolder = localesFolder;
         UiLanguage.Use(Locales.Turkish);
-        var shell = new ShellView();
-        Art.Apply(shell.Resources);
+        var shell = Shells.New();
         try
         {
             check(shell);
@@ -7943,9 +10665,9 @@ static void SwitchGatesIsland(string outDir, string localesFolder)
         ("switch-island-found-ar", "found", "ar-SA"),
         ("switch-island-lobby-de", "lobby", "de-DE"),
         ("switch-island-entry-ar", "entry-taken", "ar-SA"),
-        ("switch-island-info-ar", "info-long", "ar-SA"),
+        ("switch-island-info-ar", "info-run", "ar-SA"),
         ("switch-island-result-ar", "info-result-end", "ar-SA"),
-        // A design other than Klasik switches language whole too (its own bar, symbol cells, chips).
+        // A design other than Klasik switches language whole too (its own bar, chips, the end sheet).
         ("switch-island-design-ar", "strip-ended-result", "ar-SA"),
         ("switch-island-dossier-ar", "dossier-ended-result", "ar-SA"),
     };
@@ -7966,7 +10688,7 @@ static void SwitchGatesIsland(string outDir, string localesFolder)
         var (direct, _, _, _) = BuildIsland(IslandModelOf(scene, make()), screen, design);
         var reference = IslandBytes(direct, screen.Scale);
         File.WriteAllBytes(Path.Combine(outDir, name + "-ref.png"), reference);
-        Console.WriteLine("SWITCH-GATE " + (switched.AsSpan().SequenceEqual(reference) ? "same" : "DIFF") + " " + name);
+        GateDiffs.Report(switched.AsSpan().SequenceEqual(reference), name);
     }
     UiLanguage.Use(Locales.Turkish);
 }
@@ -8045,6 +10767,22 @@ static class Clock
     public static readonly DateTime Now = Started + TimeSpan.FromSeconds(192);
 }
 
+// The widest chord a user can bind as the island's keycaps draw it (Klasik's face at 11 DIP; Şerit, Kapsül and Dosya draw the same face
+// at 10): measured over every bindable chord, not named, so the keycap scenes follow a longer key name or a new modifier set.
+static class LongChords
+{
+    static string? island;
+
+    public static string Island => island ??= Measure();
+
+    static string Measure()
+    {
+        var like = new TextBlock { FontFamily = Art.UiFont, FontSize = 11, FontWeight = FontWeights.Bold };
+        System.Windows.Documents.Typography.SetNumeralAlignment(like, FontNumeralAlignment.Tabular);
+        return KeysPage.WidestChord(like).Text;
+    }
+}
+
 // Task 11 data: one saved code per format, built here so PreviewData stays untouched.
 static class CodeFormats
 {
@@ -8083,6 +10821,7 @@ sealed class FakeHotkeys : IHotkeys
     public Dictionary<int, uint> Held { get; } = new();
     public List<(int Id, uint Modifiers, uint Key, bool Ok)> Calls { get; } = new();
     readonly HotkeyLedger ledger = new();
+    readonly Dictionary<int, (uint Modifiers, uint Key)> chords = new();
 
     public bool Register(int id, uint modifiers, uint virtualKey)
     {
@@ -8091,11 +10830,13 @@ sealed class FakeHotkeys : IHotkeys
         {
             HotkeyClaim.Held => true,
             HotkeyClaim.Conflict => false,
-            _ => !Taken.Contains(virtualKey),
+            // A keystroke another id holds is refused, like RegisterHotKey on one window (no-repeat is not part of the keystroke).
+            _ => !Taken.Contains(virtualKey) && !chords.Any(c => c.Key != id && c.Value.Key == virtualKey && (c.Value.Modifiers & ~0x4000u) == (modifiers & ~0x4000u)),
         };
         if (claim == HotkeyClaim.Free && ok)
         {
             ledger.Add(id, modifiers, virtualKey);
+            chords[id] = (modifiers, virtualKey);
             Held[id] = virtualKey;
         }
         Calls.Add((id, modifiers, virtualKey, ok));
@@ -8104,6 +10845,10 @@ sealed class FakeHotkeys : IHotkeys
 
     public void Unregister(int id)
     {
-        if (ledger.Remove(id)) Held.Remove(id);
+        if (ledger.Remove(id))
+        {
+            Held.Remove(id);
+            chords.Remove(id);
+        }
     }
 }

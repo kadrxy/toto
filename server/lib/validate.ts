@@ -1,6 +1,7 @@
 const DEVICE_RE = /^[A-Za-z0-9-]{8,64}$/;
 const TRIAL_RE = /^[A-Za-z0-9_]{2,32}$/;
 const SEED_RE = /^[1-9][0-9]{0,5}$/;
+const VERSION_RE = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
 
 export interface Contribution {
   trial: string;
@@ -10,6 +11,11 @@ export interface Contribution {
 
 export function validDevice(v: unknown): v is string {
   return typeof v === 'string' && DEVICE_RE.test(v);
+}
+
+/** The app's X-Version header: a plain `x.y.z` (1 to 4 ASCII digits each) as given, else null (absent included). */
+export function validVersion(v: string | null): string | null {
+  return v !== null && VERSION_RE.test(v) ? v : null;
 }
 
 /** A (trial, seed) key as a contribution carries it: the trial id pattern, a seed that is a multiple of 1001 up to 999999. */

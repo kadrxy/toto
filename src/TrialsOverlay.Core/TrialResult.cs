@@ -24,13 +24,23 @@ public sealed partial record TrialResult(string Grade, int Score)
 }
 
 /// <summary>
-/// Collects one scoring block (pure): a start line opens it, each player line starts that player's total, each item line adds to the last
-/// player's. <see cref="For"/> gives a player's result so far; a round line is no event, so a Hunt player's items of both rounds add up.
+/// Collects one scoring block (pure): a start line opens it, each player line starts that player's total, each item and round line adds to
+/// the last player's. <see cref="For"/> gives a player's result so far and <see cref="Summary"/> everyone's; a Hunt player's items of both
+/// rounds add up.
 /// </summary>
 public sealed class ScoringTally
 {
-    readonly Dictionary<string, (string Grade, int Score)> players = new(StringComparer.Ordinal);
-    string? current;
+    sealed class Entry(ScoringPlayerEvent line)
+    {
+        public readonly ScoringPlayerEvent Line = line;
+        public int Score;
+        public readonly List<SummaryRound> Rounds = [];
+        public readonly SortedSet<RigId> Rigs = [];
+    }
+
+    readonly Dictionary<string, Entry> players = new(StringComparer.Ordinal);
+    Entry? current;
+    string mode = "";
 
     /// <summary>The trial the open block is for, null while no block is open.</summary>
     public string? TrialId { get; private set; }
@@ -40,6 +50,7 @@ public sealed class ScoringTally
         players.Clear();
         current = null;
         TrialId = e.TrialId;
+        mode = e.Mode;
     }
 
     public void Clear()
@@ -56,12 +67,14 @@ public sealed class ScoringTally
         switch (e)
         {
             case ScoringPlayerEvent p:
-                current = p.ProfileId;
-                players[p.ProfileId] = (p.GradeId, 0);
+                players[p.ProfileId] = current = new Entry(p);
                 return true;
             case ScoringItemEvent i when current is not null:
-                var (grade, score) = players[current];
-                players[current] = (grade, score + i.Score);
+                current.Score += i.Score;
+                if (Rigs.Of(i.Key) is { } rig) current.Rigs.Add(rig);
+                return true;
+            case ScoringRoundEvent r when current is not null:
+                current.Rounds.Add(new SummaryRound(r.Round, r.Role, TrialResult.DisplayGrade(r.GradeId)));
                 return true;
             default:
                 return false;
@@ -70,5 +83,16 @@ public sealed class ScoringTally
 
     /// <summary>The result of the player with this (lower-case) profile id so far, null when the block has no such player.</summary>
     public TrialResult? For(string? profileId) =>
-        profileId is not null && players.TryGetValue(profileId, out var p) ? TrialResult.From(p.Grade, p.Score) : null;
+        profileId is not null && players.TryGetValue(profileId, out var p) ? TrialResult.From(p.Line.GradeId, p.Score) : null;
+
+    /// <summary>Everyone of the block so far, without profile ids; null while it has no player with a name to show.</summary>
+    public MatchSummary? Summary(string? localProfileId)
+    {
+        if (TrialId is null) return null;
+        var list = players.Values.Where(p => p.Line.Name.Length > 0)
+            .Select(p => new SummaryPlayer(p.Line.Name, p.Line.Team, TrialResult.DisplayGrade(p.Line.GradeId), p.Score,
+                p.Rounds.ToArray(), p.Rigs.ToArray(), p.Line.ProfileId == localProfileId))
+            .ToArray();
+        return list.Length == 0 ? null : new MatchSummary(TrialId, mode, list);
+    }
 }

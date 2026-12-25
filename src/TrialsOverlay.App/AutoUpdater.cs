@@ -20,7 +20,7 @@ namespace TrialsOverlay.App;
 internal sealed class AutoUpdater : IDisposable
 {
     readonly ServiceClient _client;
-    readonly UpdateBar _bar;
+    UpdateBar _bar;
     readonly AppVersion _own;
     // True while the gate is open: only then may the bar show.
     readonly Func<bool> _canShow;
@@ -48,6 +48,12 @@ internal sealed class AutoUpdater : IDisposable
         _own = own;
         _canShow = canShow;
     }
+
+    /// <summary>
+    /// The bar to drive from now on (a theme switch replaced the shell, <see cref="ShellSetup.Rebuild"/>); the new shell's bar already
+    /// shows what the old one did (<see cref="UpdateBar.CopyTo"/>).
+    /// </summary>
+    public void UseBar(UpdateBar bar) => _bar = bar;
 
     /// <summary>After every ok session answer with the gate open: the newer release it names (null: no bar).</summary>
     public void Offer(AppVersion? newer, SessionData session)

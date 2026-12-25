@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -14,13 +13,11 @@ namespace TrialsOverlay.App;
 /// </summary>
 internal sealed class StripSkin : IIslandSkin
 {
-    const double BarHeight = 34, Gap = 10, PadRight = 12, TitleLeast = 48, CodeLeast = 48;
-    const double PipSize = 22, PipGlyph = 15, PipGap = 4;
+    const double BarHeight = 34, Gap = 10, PadRight = 12, CodeLeast = 48;
 
     static readonly Brush BarBack = SpacedText.Hex("#030303");
     static readonly Brush BarRim = SpacedText.Hex("#0FFFFFFF");
     static readonly Brush SepInk = SpacedText.Hex("#2C2C2C");
-    static readonly Brush PipBack = SpacedText.Hex("#1C1C1C");
     static readonly Brush Amber = SpacedText.Hex("#F5A623");
     static readonly Brush AmberBack = SpacedText.Hex("#3A2908");
     static readonly Brush Grey = SpacedText.Hex("#BDBDBD");
@@ -88,7 +85,7 @@ internal sealed class StripSkin : IIslandSkin
         else if (m.CodeText is { } text) code = line = ClassicSkin.Data(text, Art.MonoFont, 13, FontWeights.Bold, Brushes.White);
         Group(cells, code, m.Chip is { } chip ? Chip(chip, Amber, AmberBack) : null);
         Group(cells, info?.Result is { } result ? Result(result) : null);
-        return Bar(cells, title, line, 7, info?.Modifiers, true, KeyCap(m.OpenKey));
+        return Bar(cells, title, line, 7, KeyCap(m.OpenKey));
     }
 
     FrameworkElement Start(IslandModel m)
@@ -99,7 +96,7 @@ internal sealed class StripSkin : IIslandSkin
             ? ClassicSkin.Text(name.ToUpper(Strings.Current.Culture), Art.SignFont, 12, FontWeights.Normal, MapInk, true)
             : null;
         Group(cells, map, m.Difficulty is { } badge ? Badge(badge) : null);
-        return Bar(cells, (TextBlock)cells[1]!, null, 5, m.Info?.Modifiers, true, null);
+        return Bar(cells, (TextBlock)cells[1]!, null, 5, null);
     }
 
     FrameworkElement Lobby(IslandModel m)
@@ -110,10 +107,8 @@ internal sealed class StripSkin : IIslandSkin
         var cells = new List<FrameworkElement?> { ClassicSkin.Logo(22), heading, title };
         Group(cells, m.Time is { } time ? TimeGroup(ClockGlyph(), 5, time) : null);
         if (m.SavedChip is { } saved) cells.Add(Chip(saved, GreenInk, GreenBack));
-        var result = info?.Result is { } r ? Result(r) : null;
-        Group(cells, result);
-        // The result and the symbols share one separator.
-        return Bar(cells, title, null, 7, info?.Modifiers, result is null, KeyCap(m.OpenKey));
+        Group(cells, info?.Result is { } result ? Result(result) : null);
+        return Bar(cells, title, null, 7, KeyCap(m.OpenKey));
     }
 
     FrameworkElement Saved(IslandModel m)
@@ -125,38 +120,19 @@ internal sealed class StripSkin : IIslandSkin
         else if (m.CodeText is { } text) cells.Add(line = ClassicSkin.Data(text, Art.MonoFont, 13, FontWeights.Bold, Brushes.White));
         if (m.NoSeedChip is { } chip) cells.Add(Chip(chip, GreenInk, GreenBack));
         Group(cells, m.Time is { } time ? ClassicSkin.Data(time, Art.UiFont, 14, FontWeights.Bold, Brushes.White) : null);
-        return Bar(cells, null, line, 7, null, true, null);
+        return Bar(cells, null, line, 7, null);
     }
 
     // ---- the bar ----
 
-    // The bar: the cells in one row with the symbols and the keycap at its end. The player reads the title before the symbols, so under
-    // the cap the room is given up in this order: the symbols first (they fill what the title and the code leave, in log order; the last
-    // becomes "+N" when not all fit, and at their least that is the "+N" cell alone, which always stays), then the one-line code (an
-    // ellipsis, at its least CodeLeast), and the title last.
-    FrameworkElement Bar(List<FrameworkElement?> cells, TextBlock? title, TextBlock? line, double padLeft,
-        IReadOnlyList<IslandModifier>? modifiers, bool symbolSeparator, FrameworkElement? key)
+    // The bar: the cells in one row with the keycap at its end. Under the cap the room is given up in this order: the one-line code first
+    // (an ellipsis, at its least CodeLeast), the title last.
+    FrameworkElement Bar(List<FrameworkElement?> cells, TextBlock? title, TextBlock? line, double padLeft, FrameworkElement? key)
     {
         var padding = padLeft + PadRight;
         var row = cells.OfType<FrameworkElement>().ToList();
-        if (modifiers is { Count: > 0 })
-        {
-            var lead = new List<FrameworkElement>(row);
-            if (symbolSeparator) lead.Add(Sep());
-            var limit = Math.Min(pill.Cap, IslandFit.WidthLimit);
-            var fixedWidth = padding + (key is null ? 0 : Width(key)) + Gap * (lead.Count + (key is null ? 1 : 2) - 1);
-            var least = fixedWidth + Width(lead, title, line, false);
-            // Not even the "+N" cell fits beside the title and the code at their least: the symbols (and their separator) are left out rather
-            // than passing the cap. With the code at its least the "+N" cell fits whenever the title has its 48 DIP.
-            if (limit - least >= PipSize)
-            {
-                row = lead;
-                // Half a device pixel per cell is kept back (the layout rounds each cell up), so the title is never the one that gives.
-                row.Add(Symbols(modifiers, Math.Max(PipSize, limit - (fixedWidth + Width(lead, title, line, true)) - 0.5 * (lead.Count + 2))));
-            }
-        }
         if (key is not null) row.Add(key);
-        if (line is not null) FitCode(line, title, padding, row);
+        if (line is not null) FitCode(line, padding, row);
         var grid = ClassicSkin.Cells(Gap, title is null ? -1 : row.IndexOf(title), row.ToArray());
         grid.Margin = new Thickness(padLeft, 0, PadRight, 0);
         var bar = new Grid { Height = BarHeight, HorizontalAlignment = HorizontalAlignment.Center };
@@ -176,19 +152,6 @@ internal sealed class StripSkin : IIslandSkin
         cells.AddRange(present);
     }
 
-    // The cells' width with every cell at its natural width (whole), or with the title and the one-line code each at its least (or its own
-    // width when shorter), the cells measured as they are drawn.
-    static double Width(IEnumerable<FrameworkElement> cells, TextBlock? title, TextBlock? line, bool whole)
-    {
-        var total = 0.0;
-        foreach (var cell in cells)
-            total += whole ? Width(cell)
-                : ReferenceEquals(cell, title) ? Math.Min(TitleLeast, Width(cell))
-                : ReferenceEquals(cell, line) ? Math.Min(CodeLeast, Width(cell))
-                : Width(cell);
-        return total;
-    }
-
     static double Width(FrameworkElement cell)
     {
         cell.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -197,15 +160,19 @@ internal sealed class StripSkin : IIslandSkin
 
     // The one-line code of the Compact bar or the Saved bar: it ends in an ellipsis once the title at its natural width and the other cells
     // leave it too little room (never below CodeLeast), so the title is the last to give; the body never passes the cap.
-    void FitCode(TextBlock line, TextBlock? title, double padding, List<FrameworkElement> row)
+    void FitCode(TextBlock line, double padding, List<FrameworkElement> row)
     {
         var natural = Width(line);
-        var used = padding + Width(row.Where(c => !ReferenceEquals(c, line)), title, null, true) + Gap * (row.Count - 1);
+        // The pill rounds its layout to device pixels (at 100 %), so each cell, the code included, can lay out up to a pixel wider than it
+        // measures here; the code gives that up as well, or the title (the bar's star column) would lose it and end in an ellipsis with room
+        // to spare (a long code under "Kasayı Boşalt" at 720p100). Drawn at another size nothing rounds, and the code takes exactly its room.
+        var pixel = pill.UseLayoutRounding ? 1 / VisualTreeHelper.GetDpi(pill).DpiScaleX : 0;
+        var used = padding + row.Where(c => !ReferenceEquals(c, line)).Sum(Width) + Gap * (row.Count - 1) + pixel * row.Count;
         line.TextWrapping = TextWrapping.NoWrap;
         line.TextTrimming = TextTrimming.CharacterEllipsis;
         // A code that does not fit gets exactly the room (a trimmed TextBlock reports only the width of the characters that fit, which leaves
         // the bar a glyph or two short of the cap).
-        var room = Math.Max(Math.Min(CodeLeast, natural), Math.Min(pill.Cap, IslandFit.WidthLimit) - used);
+        var room = Math.Max(Math.Min(CodeLeast, natural), pill.Limit - used);
         if (natural > room) line.Width = room;
         pill.CodeLineBlock = line;
     }
@@ -307,25 +274,5 @@ internal sealed class StripSkin : IIslandSkin
         row.Children.Add(grade);
         row.Children.Add(score);
         return row;
-    }
-
-    // The modifiers as 22 DIP circles, in log order; when they do not all fit in <room>, the last one shown is a "+N".
-    static FrameworkElement Symbols(IReadOnlyList<IslandModifier> modifiers, double room)
-    {
-        var capacity = Math.Max(1, (int)Math.Floor((room + PipGap) / (PipSize + PipGap))); // the caller leaves room for one cell at least
-        var shown = modifiers.Count > capacity ? capacity - 1 : modifiers.Count;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight };
-        for (var i = 0; i < shown; i++) row.Children.Add(Pip(SymbolCell.Create(modifiers[i], PipSize, PipGlyph, false, CellShape.Bare), i));
-        if (shown < modifiers.Count) row.Children.Add(Pip(SymbolCell.Plus(modifiers.Count - shown, PipSize, false, CellShape.Bare), shown));
-        return row;
-    }
-
-    static FrameworkElement Pip(FrameworkElement symbol, int index)
-    {
-        var pip = new Grid { Width = double.IsNaN(symbol.Width) ? PipSize : Math.Max(PipSize, symbol.Width), Height = PipSize, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(index == 0 ? 0 : PipGap, 0, 0, 0) };
-        pip.Children.Add(new Ellipse { Fill = PipBack });
-        pip.Children.Add(symbol);
-        AutomationProperties.SetName(pip, AutomationProperties.GetName(symbol));
-        return pip;
     }
 }

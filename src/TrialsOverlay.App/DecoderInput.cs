@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
@@ -33,7 +34,7 @@ public sealed class DecoderInput : UserControl, ICodeInput, ILookable, IShapeabl
     readonly PuzzleKeypad pad;
     readonly List<SymbolKey> keys = new();
     readonly StackPanel? symbolRow;
-    CodeLook look;
+    CodeLook? look; // null until the first SetLook: nothing is drawn before it
 
     public DecoderInput(DecoderTrial trial, int boxes)
     {
@@ -51,7 +52,6 @@ public sealed class DecoderInput : UserControl, ICodeInput, ILookable, IShapeabl
         Content = root;
         Arrange();
         BuildStations();
-        ApplyLook();
         ApplyLanguage();
         Refresh();
     }
@@ -69,7 +69,7 @@ public sealed class DecoderInput : UserControl, ICodeInput, ILookable, IShapeabl
     public string? Draft => entry.Draft;
 
     /// <summary>The look the control is drawn in.</summary>
-    public CodeLook Look => look;
+    public CodeLook Look => look ?? CodeLook.Dark;
 
     /// <summary>Wide: the vault pad beside the stations. Narrow (design 6): the pads under the stations.</summary>
     public CodeShape Shape { get; private set; }
@@ -221,7 +221,7 @@ public sealed class DecoderInput : UserControl, ICodeInput, ILookable, IShapeabl
             station.SlotClicked += (_, slot) => { entry.SelectSlot(box, slot); Refresh(); };
             station.StationClicked += (_, _) => SelectBox(box);
             station.ChoiceClicked += (_, symbol) => PickSymbol(symbol);
-            station.SetLook(look);
+            if (look is { } shown) station.SetLook(shown);
             stations.Add(station);
             stationRow.Children.Add(station);
         }
@@ -246,21 +246,25 @@ public sealed class DecoderInput : UserControl, ICodeInput, ILookable, IShapeabl
     void RefreshKeys()
     {
         var paper = look == CodeLook.Paper;
+        var glass = look == CodeLook.Glass;
         var current = entry.SymbolOf(entry.ActiveBox);
         foreach (var key in keys)
         {
             var holder = entry.HolderOf(key.Symbol);
             var elsewhere = holder is { } h && h != entry.ActiveBox;
-            key.Art.Opacity = elsewhere ? 0.3 : 1;
+            // Glass dims the symbol itself, not its group (the Glass faces draw no group at an opacity below 1).
+            var faint = elsewhere ? 0.3 : 1;
+            key.Art.Opacity = glass ? 1 : faint;
+            foreach (UIElement art in key.Art.Children) art.Opacity = glass ? faint : 1;
             key.Badge.Visibility = elsewhere ? Visibility.Visible : Visibility.Collapsed;
             if (holder is { } number) key.BadgeNumber.Text = (number + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
             key.Line.Visibility = key.Symbol == current ? Visibility.Visible : Visibility.Collapsed;
-            key.Line.Background = paper ? PaperInk.Red : Underline;
-            key.Line.Effect = paper ? null : UnderlineGlow;
+            key.Line.Background = glass ? GlassInk.Red : paper ? PaperInk.Red : Underline;
+            key.Line.Effect = paper || glass ? null : UnderlineGlow;
         }
     }
 
-    // The dark and the paper faces are built together and the look decides which parts show, so switching leaves nothing behind.
+    // One key for every look: the look decides what its parts draw (ApplyLook), so switching leaves nothing behind.
     SymbolKey AddKey(string symbol)
     {
         var art = new Grid { Width = 30, Height = 30, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
@@ -288,21 +292,29 @@ public sealed class DecoderInput : UserControl, ICodeInput, ILookable, IShapeabl
 
     void ApplyLook()
     {
-        var paper = look == CodeLook.Paper;
-        foreach (var station in stations) station.SetLook(look);
-        pad.SetLook(look);
+        if (look is not { } shown) return;
+        var paper = shown == CodeLook.Paper;
+        var glass = shown == CodeLook.Glass;
+        foreach (var station in stations) station.SetLook(shown);
+        pad.SetLook(shown);
         foreach (var key in keys)
         {
-            Motion.SetFeedback(key.Button, paper ? Feedback.LivePaper : Feedback.LiveDark);
-            key.Face.Background = paper ? Brushes.Transparent : ArtBrush.Fill(ArtNames.ListBackgroundDouble);
-            key.Face.BorderThickness = new Thickness(paper ? 2 : 0);
-            key.Face.BorderBrush = PaperInk.Ink;
-            key.Face.CornerRadius = new CornerRadius(paper ? 3 : 0);
-            key.Face.Effect = paper ? null : KeyShadow;
-            key.Badge.Background = paper ? Brushes.Transparent : BadgeFill;
+            Motion.SetFeedback(key.Button, LookTokens.Feedback(shown));
+            key.Face.Background = glass ? GlassInk.KeyFace : paper ? Brushes.Transparent : ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate);
+            key.Face.BorderThickness = new Thickness(glass ? 1 : paper ? 2 : 0);
+            key.Face.BorderBrush = glass ? GlassInk.KeyBorder : PaperInk.Ink;
+            key.Face.CornerRadius = new CornerRadius(glass ? GlassInk.KeyRadius : paper ? 3 : 0);
+            key.Face.Effect = paper || glass ? null : KeyShadow;
+            key.Badge.Background = glass ? GlassInk.Red : paper ? Brushes.Transparent : BadgeFill;
             key.Badge.BorderThickness = new Thickness(paper ? 1.5 : 0);
             key.Badge.BorderBrush = PaperInk.Red;
-            key.BadgeNumber.Foreground = paper ? PaperInk.Red : BadgeText;
+            key.BadgeNumber.Foreground = glass ? GlassInk.OnAccent : paper ? PaperInk.Red : BadgeText;
+            if (glass) GlassInk.Digits(key.BadgeNumber);
+            else
+            {
+                key.BadgeNumber.SetResourceReference(TextBlock.FontFamilyProperty, "SignFont");
+                key.BadgeNumber.ClearValue(Typography.NumeralAlignmentProperty);
+            }
             key.Art.Children.Clear();
             var art = ArtNames.DecoderSymbol(key.Symbol);
             if (paper)

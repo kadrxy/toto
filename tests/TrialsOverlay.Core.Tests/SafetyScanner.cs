@@ -30,6 +30,8 @@ internal static class SafetyScanner
         ".MoveTo(", ".Delete(", ".CreateText(", ".AppendText(", ".OpenWrite(",
         // data protection (DPAPI): DataFolder.cs only
         "ProtectedData",
+        // the registry: StartupEntry.cs only (the current user's Run value, start with Windows)
+        "Registry",
     };
 
     public static IReadOnlyList<string> AllowedUser32 { get; } = new[]
@@ -249,13 +251,15 @@ internal static class SafetyScanner
 
     // Each reviewed exemption is tied to exactly one App file and exactly these tokens (spec "Safety guard changes"):
     // the app's own server is the one network path, the default browser for a server link and the restart after an
-    // update the two process starts, and the app's own data folder (with DPAPI) the one write path (spec "Rule 7,
-    // reworded"; release 1.2.0 adds Relauncher.cs, spec "Guard changes").
+    // update the two process starts, the app's own data folder (with DPAPI) the one write path (spec "Rule 7,
+    // reworded"; release 1.2.0 adds Relauncher.cs, spec "Guard changes") and the current user's Run value the one
+    // registry use (plan 2026-12-23 keys and background, Task 5).
     const string ServiceClientPath = "src/TrialsOverlay.App/ServiceClient.cs";
     const string LinkOpenerPath = "src/TrialsOverlay.App/LinkOpener.cs";
     const string RelauncherPath = "src/TrialsOverlay.App/Relauncher.cs";
     const string DataFolderPath = "src/TrialsOverlay.App/DataFolder.cs";
     const string AutoUpdaterPath = "src/TrialsOverlay.App/AutoUpdater.cs";
+    const string StartupEntryPath = "src/TrialsOverlay.App/StartupEntry.cs";
 
     static readonly IReadOnlyDictionary<string, string[]> ExemptTokens = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
@@ -263,13 +267,15 @@ internal static class SafetyScanner
         [LinkOpenerPath] = new[] { "Process.Start", "ProcessStartInfo" },
         [RelauncherPath] = new[] { "Process.Start", "ProcessStartInfo" },
         [DataFolderPath] = new[] { "FileMode.Create", "FileAccess.Write", "File.Move", "Directory.Create", "ProtectedData" },
+        [StartupEntryPath] = new[] { "Registry" },
     };
 
-    // The type of each file the AssemblyGuard ties name (AutoUpdater holds the one SHA-256 call; no text exemption).
+    // The type of each file the AssemblyGuard ties name (AutoUpdater holds the one SHA-256 call; no text exemption; StartupEntry the
+    // registry members).
     static readonly (string Path, string Type)[] ExemptTypes =
     {
         (DataFolderPath, "DataFolder"), (ServiceClientPath, "ServiceClient"), (LinkOpenerPath, "LinkOpener"),
-        (RelauncherPath, "Relauncher"), (AutoUpdaterPath, "AutoUpdater"),
+        (RelauncherPath, "Relauncher"), (AutoUpdaterPath, "AutoUpdater"), (StartupEntryPath, "StartupEntry"),
     };
 
     // The word Process (whole word, comments and strings included) is allowed only in the two process files.

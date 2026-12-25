@@ -8,7 +8,7 @@ namespace TrialsOverlay.Core;
 /// <summary>
 /// The community codes as the server last sent them, with the server's version of that answer, and what the server says
 /// about them (release 1.3.0, spec B and D): the metadata of each code (<see cref="MetaFor"/>), the contributors (most
-/// codes first) and the app owner's card. Codes without metadata (a cache from before 1.3.0, or a seedless code) have none of these.
+/// codes first). Codes without metadata (a cache from before 1.3.0, or a seedless code) have none of these.
 /// <see cref="Version"/> is null when it is unknown (a format-1 cache): the next session check fetches the codes.
 /// </summary>
 public sealed record CommunityCodes(string? Version, AnswerTable Table)
@@ -20,16 +20,13 @@ public sealed record CommunityCodes(string? Version, AnswerTable Table)
     /// <summary>Everyone with an added code, most codes first (at most <see cref="OnlineJson.MaxContributors"/>).</summary>
     public IReadOnlyList<Contributor> Contributors { get; init; } = Array.Empty<Contributor>();
 
-    /// <summary>The app owner's card (the Emeği geçenler developer row), or null.</summary>
-    public PlayerCard? Owner { get; init; }
-
     /// <summary>No codes, no version (an empty version reads back as no cache).</summary>
     public static CommunityCodes Empty { get; } = new("", AnswerTable.Empty);
 
     /// <summary>Codes with their metadata (null: none for that code); for a key given twice the last one wins, its
     /// metadata included.</summary>
     public static CommunityCodes Create(string? version, IEnumerable<(AnswerEntry Entry, CodeMeta? Meta)> entries,
-        IEnumerable<Contributor>? contributors = null, PlayerCard? owner = null)
+        IEnumerable<Contributor>? contributors = null)
     {
         var list = entries.ToArray();
         var meta = ImmutableDictionary.CreateBuilder<(string Trial, string Seed, string Code), CodeMeta>();
@@ -44,7 +41,6 @@ public sealed record CommunityCodes(string? Version, AnswerTable Table)
         {
             MetaByKey = meta.ToImmutable(),
             Contributors = contributors?.ToArray() ?? Array.Empty<Contributor>(),
-            Owner = owner,
         };
     }
 
@@ -58,9 +54,9 @@ public sealed record CommunityCodes(string? Version, AnswerTable Table)
 
 /// <summary>
 /// The community cache community.bin (protected by the App with DPAPI). Format 2 (release 1.3.0): the entries carry their
-/// metadata in the <c>/api/codes</c> shape (by, up, down, mine, own), next to the contributors and the owner, and the
+/// metadata in the <c>/api/codes</c> shape (by, up, down, mine, own), next to the contributors, and the
 /// codes version round-trips (null: unknown). Format 1 (1.2.0, or a 1.3.0 build before format 2) reads with its codes,
-/// metadata, contributors and owner but no codes version (final review I1: a 1.2.0 app stored a 1.3.0 server's version
+/// metadata and contributors (an older file's owner card is ignored) but no codes version (final review I1: a 1.2.0 app stored a 1.3.0 server's version
 /// next to codes it read without metadata, so that version would stop the first fetch). An empty codes version (the
 /// sign-out's empty cache) and any other format read as no cache.
 /// </summary>
@@ -113,7 +109,6 @@ public static class CommunityFile
                 }
                 w.WriteEndArray();
             }
-            if (c.Owner is { } owner) WriteCard(w, "owner", owner);
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();

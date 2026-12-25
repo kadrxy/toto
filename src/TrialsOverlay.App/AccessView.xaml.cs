@@ -8,10 +8,10 @@ using TrialsOverlay.Core;
 namespace TrialsOverlay.App;
 
 /// <summary>What the access view is showing.</summary>
-public enum AccessState { Login, Waiting, NoRole, Offline, Expired, NoServer }
+public enum AccessState { Login, Waiting, Offline, Expired, NoServer }
 
 /// <summary>
-/// The locked window: a plate, one card with the state's line and the buttons that state offers. It only raises events;
+/// The locked window: a title, one card with the state's line and the buttons that state offers. It only raises events;
 /// the gate (phase 2) decides what they do.
 /// </summary>
 public partial class AccessView : UserControl
@@ -21,7 +21,6 @@ public partial class AccessView : UserControl
     public event Action? LoginRequested;
     public event Action? CancelRequested;
     public event Action? RetryRequested;
-    public event Action? OtherAccountRequested;
 
     /// <summary>True while the consent box is ticked (the login buttons stay disabled until it is).</summary>
     public bool ConsentGiven => ConsentCheck.IsChecked == true;
@@ -29,10 +28,12 @@ public partial class AccessView : UserControl
     public AccessView()
     {
         InitializeComponent();
-        PlateImage.Source = Art.Image(ArtNames.BlackveilMedium);
         PreviewKeyDown += OnKey;
         Show(AccessState.Login);
     }
+
+    /// <summary>The state last shown (a theme switch locks the new shell in it, <see cref="ShellSetup.Carry"/>).</summary>
+    public AccessState State => _state;
 
     /// <summary>Shows one state at once and puts the keyboard focus on its first usable control.</summary>
     public void Show(AccessState state)
@@ -43,7 +44,6 @@ public partial class AccessView : UserControl
         LoginButton.Visibility = login ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.Visibility = state == AccessState.Waiting ? Visibility.Visible : Visibility.Collapsed;
         RetryButton.Visibility = state == AccessState.Offline ? Visibility.Visible : Visibility.Collapsed;
-        OtherButton.Visibility = state == AccessState.NoRole ? Visibility.Visible : Visibility.Collapsed;
         ButtonRow.Visibility = state == AccessState.NoServer ? Visibility.Collapsed : Visibility.Visible;
         WaitDot.Visibility = state == AccessState.Waiting ? Visibility.Visible : Visibility.Collapsed;
         if (state == AccessState.Waiting && Motion.Animates)
@@ -60,12 +60,11 @@ public partial class AccessView : UserControl
     /// <summary>Re-texts the view in the active language (the state, the ticked box and the focus stay).</summary>
     public void ApplyLanguage()
     {
-        PlateTitle.Text = WindowText.AccessTitle;
+        Title.Text = WindowText.AccessTitle;
         MessageText.Text = _state switch
         {
             AccessState.Login => WindowText.AccessLine,
             AccessState.Waiting => WindowText.AccessWaiting,
-            AccessState.NoRole => WindowText.AccessNoRole,
             AccessState.Offline => WindowText.AccessOffline,
             AccessState.Expired => WindowText.AccessExpired,
             _ => WindowText.AccessNoServer,
@@ -74,19 +73,17 @@ public partial class AccessView : UserControl
         LoginButton.Content = WindowText.AccessButton;
         CancelButton.Content = WindowText.AccessCancel;
         RetryButton.Content = WindowText.AccessRetry;
-        OtherButton.Content = WindowText.AccessOtherAccount;
         AutomationProperties.SetName(ConsentCheck, WindowText.AccessConsent);
         AutomationProperties.SetName(LoginButton, WindowText.AccessButton);
         AutomationProperties.SetName(CancelButton, WindowText.AccessCancel);
         AutomationProperties.SetName(RetryButton, WindowText.AccessRetry);
-        AutomationProperties.SetName(OtherButton, WindowText.AccessOtherAccount);
         AutomationProperties.SetName(MessageText, MessageText.Text);
         UpdateEnabled();
     }
 
     void FocusFirst()
     {
-        foreach (UIElement c in new UIElement[] { LoginButton, CancelButton, RetryButton, OtherButton })
+        foreach (UIElement c in new UIElement[] { LoginButton, CancelButton, RetryButton })
             if (c.Visibility == Visibility.Visible && c.IsEnabled) { c.Focus(); return; }
         if (ConsentCheck.Visibility == Visibility.Visible) ConsentCheck.Focus();
     }
@@ -111,5 +108,4 @@ public partial class AccessView : UserControl
 
     void OnCancel(object sender, RoutedEventArgs e) => CancelRequested?.Invoke();
     void OnRetry(object sender, RoutedEventArgs e) => RetryRequested?.Invoke();
-    void OnOther(object sender, RoutedEventArgs e) => OtherAccountRequested?.Invoke();
 }

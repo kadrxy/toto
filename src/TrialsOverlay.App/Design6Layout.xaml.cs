@@ -61,7 +61,7 @@ public partial class Design6Layout : UserControl, ILiveLayout
 
     public void ShowPage(bool shown) => PageHost.Visibility = shown ? Visibility.Visible : Visibility.Hidden;
 
-    // The page is the shell's page art: under a bar the shell's own copy shows around the scaled layout.
+    // The page is the shell's page art: where the own page is hidden the shell's own art shows across the live page.
     public FrameworkElement? CreateFullPage() => null;
 
     // The info column runs to the page's left edge: the room left of the scaled layout continues it (the column's art at

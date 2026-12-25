@@ -27,6 +27,43 @@ public class LocaleFileTests
         Assert.Equal("Sis", data.Variators["Fog"]);
     }
 
+    // The optional root "variators" group: modifier terms the game's export lacks (the import rewrites only "game").
+    [Fact]
+    public void Parse_ReadsTheRootVariatorsGroup()
+    {
+        var data = LocaleFile.Parse(J(Valid[..^1] + ",'variators':{'MirrorWorld':'Ayna','Fog':'Duman','Gas':null}}"));
+        Assert.NotNull(data);
+        Assert.Equal("Ayna", data.ExtraVariators["MirrorWorld"]);
+        Assert.Equal("Duman", data.ExtraVariators["Fog"]);
+        Assert.False(data.ExtraVariators.ContainsKey("Gas"));
+        Assert.Equal("Sis", data.Variators["Fog"]);
+        Assert.False(data.Variators.ContainsKey("MirrorWorld"));
+    }
+
+    [Fact]
+    public void Parse_WithoutRootVariators_HasNone() => Assert.Empty(LocaleFile.Parse(J(Valid))!.ExtraVariators);
+
+    // A root "variators" that is not an object of strings is left out; the rest of the file still loads.
+    [Theory]
+    [InlineData("'Ayna'")]
+    [InlineData("['Ayna']")]
+    [InlineData("5")]
+    [InlineData("true")]
+    [InlineData("{'MirrorWorld':5}")]
+    [InlineData("{'MirrorWorld':'Ayna','Fog':{'x':'y'}}")]
+    public void Parse_ABadRootVariatorsGroupIsIgnored(string group)
+    {
+        var data = LocaleFile.Parse(J(Valid[..^1] + ",'variators':" + group + "}"));
+        Assert.NotNull(data);
+        Assert.Empty(data.ExtraVariators);
+        Assert.Equal("Merhaba", data.App["Hello"]);
+        Assert.Equal("Sis", data.Variators["Fog"]);
+    }
+
+    [Fact]
+    public void Parse_ADuplicateKeyInTheRootVariatorsGroupStillFailsTheFile() =>
+        Assert.Null(LocaleFile.Parse(J(Valid[..^1] + ",'variators':{'MirrorWorld':'Ayna','MirrorWorld':'Ayna'}}")));
+
     [Fact]
     public void Parse_AcceptsBom() => Assert.Equal("Türkçe", LocaleFile.Parse([0xEF, 0xBB, 0xBF, .. J(Valid)])?.LanguageName);
 

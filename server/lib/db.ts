@@ -1,10 +1,10 @@
 import { neon } from '@neondatabase/serverless';
 import { env } from './env.js';
+import { FIRST_ROADMAP } from './roadmap.js';
 
 /** `meta` keys. */
-export const ALLOWLIST_SEEDED = 'allowlist_seeded';
 export const COMMANDS_VERSION_KEY = 'commands_version';
-/** The app owner's Discord id, kept for the owner card when Discord is slow or down (never used for access). */
+/** The app owner's Discord id, kept for the archive credit when Discord is slow or down (never used for access). */
 export const OWNER_ID_KEY = 'owner_id';
 
 let sqlInstance: ReturnType<typeof neon> | null = null;
@@ -18,8 +18,6 @@ export function sql(): ReturnType<typeof neon> {
 export function ensureSchema(): Promise<void> {
   ready ??= (async () => {
     const q = sql();
-    // A preview deployment may share the production database: it must not write the one-time seed (or its marker) early.
-    const seed = process.env.VERCEL_ENV !== 'preview';
     await q.transaction([
       q`SELECT pg_advisory_xact_lock(727274)`,
       q`CREATE TABLE IF NOT EXISTS users (
@@ -33,10 +31,13 @@ export function ensureSchema(): Promise<void> {
       ADD COLUMN IF NOT EXISTS game_icon SMALLINT,
       ADD COLUMN IF NOT EXISTS game_prestige SMALLINT,
       ADD COLUMN IF NOT EXISTS game_level SMALLINT,
-      ADD COLUMN IF NOT EXISTS game_checked_at TIMESTAMPTZ`,
+      ADD COLUMN IF NOT EXISTS game_checked_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS game_pending BOOLEAN NOT NULL DEFAULT false`,
       q`CREATE TABLE IF NOT EXISTS devices (
       id BIGSERIAL PRIMARY KEY, discord_id TEXT NOT NULL, device_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_used TIMESTAMPTZ NOT NULL DEFAULT now(), revoked_at TIMESTAMPTZ)`,
+      // The app version the device last sent (X-Version); null until a 2.2.0 or newer app is used on it.
+      q`ALTER TABLE devices ADD COLUMN IF NOT EXISTS app_version TEXT`,
       q`CREATE TABLE IF NOT EXISTS logins (
       id TEXT PRIMARY KEY, device_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
       discord_id TEXT, name TEXT, token TEXT, reason TEXT,
@@ -47,6 +48,10 @@ export function ensureSchema(): Promise<void> {
       q`CREATE TABLE IF NOT EXISTS downloads (
       ticket TEXT PRIMARY KEY, discord_id TEXT NOT NULL, version TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(), used_at TIMESTAMPTZ)`,
+      // Per-user hits of the throttled routes (lib/throttle.ts) in one-hour windows; a user's earlier windows go with the next hit.
+      q`CREATE TABLE IF NOT EXISTS rate_hits (
+      discord_id TEXT NOT NULL, bucket TEXT NOT NULL, window_start TIMESTAMPTZ NOT NULL,
+      hits INTEGER NOT NULL, PRIMARY KEY (discord_id, bucket, window_start))`,
       q`CREATE TABLE IF NOT EXISTS votes (
       discord_id TEXT NOT NULL, trial TEXT NOT NULL, seed TEXT NOT NULL, code TEXT NOT NULL,
       vote SMALLINT NOT NULL CHECK (vote IN (-1, 1)), at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -57,17 +62,21 @@ export function ensureSchema(): Promise<void> {
       PRIMARY KEY (discord_id, trial, seed, code))`,
       q`CREATE TABLE IF NOT EXISTS allowed (discord_id TEXT PRIMARY KEY, added_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
       q`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
-      // One-time allowlist seed: everyone with an active device, so nobody signed in before 1.3.0 is locked out.
-      // The marker row is written in the same transaction, so the seed never runs again (an `al` stays removed).
-      ...(seed
-        ? [
-            q`INSERT INTO allowed (discord_id)
-      SELECT DISTINCT discord_id FROM devices
-      WHERE revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM meta WHERE key = ${ALLOWLIST_SEEDED})
-      ON CONFLICT (discord_id) DO NOTHING`,
-            q`INSERT INTO meta (key, value) VALUES (${ALLOWLIST_SEEDED}, now()::text) ON CONFLICT (key) DO NOTHING`,
-          ]
-        : []),
+      q`CREATE TABLE IF NOT EXISTS notes (
+      id SERIAL PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('roadmap', 'murkoff')),
+      title TEXT, title_en TEXT, text_tr TEXT NOT NULL DEFAULT '', text_en TEXT,
+      state TEXT CHECK (state IN ('planned', 'doing')), who TEXT, source TEXT, date DATE,
+      position INTEGER NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+      // The first roadmap items, once: the id sequence is unused only until the first note, so deleted notes never come back.
+      q`INSERT INTO notes (kind, state, title, title_en, text_tr, text_en, position)
+      SELECT 'roadmap', r.state, r.title, r.title_en, r.text_tr, r.text_en, r.position
+      FROM jsonb_to_recordset(${JSON.stringify(FIRST_ROADMAP.map((item, i) => ({ ...item, position: i + 1 })))}::jsonb)
+        AS r(state TEXT, title TEXT, title_en TEXT, text_tr TEXT, text_en TEXT, position INTEGER)
+      WHERE NOT (SELECT is_called FROM notes_id_seq)
+      ORDER BY r.position`,
+      // No allowlist seed: sign-in is open, so seeding `allowed` from the devices would make every account a contributor.
+      // The `allowed` rows already there stay (nothing here deletes them).
     ]);
   })().catch((e) => {
     ready = null;

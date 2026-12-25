@@ -34,7 +34,7 @@ public static class IslandTiles
     /// <summary>
     /// The pieces typed so far as tiles, a missing part as <c>·</c>: Murder as killer, weapon and room; Broadcast as three slots
     /// (padded); Decoder as its boxes labelled with their symbol (<see cref="WindowText.Unknown"/> for one not picked). Null for
-    /// free text and for a format with no slots.
+    /// a format with no slots.
     /// </summary>
     public static IReadOnlyList<IslandTile>? ForDraft(string trialId, string? draft)
     {

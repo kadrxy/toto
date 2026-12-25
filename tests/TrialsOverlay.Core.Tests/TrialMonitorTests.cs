@@ -173,8 +173,12 @@ public sealed class TrialMonitorTests : TempLogTestBase
     {
         Write(Header + OtherLine);
         var m = new TrialMonitor(new LogTailer(path));
-        Assert.False(m.Poll());
+        Assert.True(m.Poll());
         Assert.Null(m.LocalPlayer);
+        // Another player's line changes the roster only (the rival panel reads it), never who is playing here.
+        Assert.Equal("local", Assert.Single(m.Roster.Players).Name);
+        Assert.False(m.Roster.Players[0].IsLocal);
+        Assert.False(m.Poll());
         Append(LocalLine + OtherLine);
         m.Poll();
         Assert.Equal(new LocalPlayer(LocalId, "Moth 99"), m.LocalPlayer);

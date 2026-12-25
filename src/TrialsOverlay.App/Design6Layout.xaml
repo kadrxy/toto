@@ -5,9 +5,6 @@
              Width="1120" Height="684">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
             <DropShadowEffect x:Key="PolaroidShadow" Color="Black" Opacity="0.8" BlurRadius="20" ShadowDepth="14" Direction="270"/>
             <SolidColorBrush x:Key="RuleLine" Color="#12FFFFFF"/>
             <Style x:Key="InfoRow" TargetType="Border">

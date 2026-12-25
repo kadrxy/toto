@@ -43,24 +43,29 @@
  "modifiers": {
   "BadTrip1": {
    "glyph": "pill",
-   "tint": "psy"
+   "tint": "psy",
+   "art": "variator_badtrip"
   },
   "BadTrip2": {
    "glyph": "pill",
    "tint": "psy",
-   "level": 2
+   "level": 2,
+   "art": "variator_badtrip2"
   },
   "BarricadedDoors": {
    "glyph": "fence",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_doorbarricaded"
   },
   "Bleeding": {
    "glyph": "droplet",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_bleeding"
   },
   "BlockedDoors": {
    "glyph": "door-closed",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_blocked_door"
   },
   "BlockedPaths": {
    "glyph": "construction",
@@ -72,15 +77,38 @@
   },
   "BloodDonations": {
    "glyph": "droplets",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_blooddonations"
   },
   "BombStrapped": {
    "glyph": "alarm-clock",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_bombstrapped"
   },
   "BreakTVs": {
    "glyph": "monitor-x",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_breaktv"
+  },
+  "Bundle_NPC": {
+   "glyph": "users-round",
+   "tint": "deadly",
+   "art": "variator_bundle_npc"
+  },
+  "Bundle_NPC2": {
+   "glyph": "users-round",
+   "tint": "deadly",
+   "art": "variator_highdensity"
+  },
+  "Bundle_Traps": {
+   "glyph": "triangle-alert",
+   "tint": "deadly",
+   "art": "variator_bundle_trap2"
+  },
+  "Bundle_Traps2": {
+   "glyph": "triangle-alert",
+   "tint": "deadly",
+   "art": "variator_bundle_trap"
   },
   "BurningBarrelSecondaryObjective": {
    "glyph": "flame-kindling",
@@ -92,11 +120,13 @@
   },
   "ColdMines": {
    "glyph": "bomb",
-   "tint": "cold"
+   "tint": "cold",
+   "art": "variator_coldmines"
   },
   "ColdSnap": {
    "glyph": "cloud-snow",
-   "tint": "cold"
+   "tint": "cold",
+   "art": "variator_coldsnap"
   },
   "ColdTraps": {
    "glyph": "triangle-alert",
@@ -104,43 +134,53 @@
   },
   "ColdTrial": {
    "glyph": "thermometer-snowflake",
-   "tint": "cold"
+   "tint": "cold",
+   "art": "variator_coldtrial"
   },
   "CollectFromCorpses": {
    "glyph": "heart",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_collectfromcorpses"
   },
   "CollectFromCorpsesHUNT": {
    "glyph": "heart",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_collectfromcorpses"
   },
   "CollectGenericSchematics": {
    "glyph": "scroll-text",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_findtheschematics"
   },
   "CollectGifts": {
    "glyph": "gift",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_collectgifts"
   },
   "CollectPendants": {
    "glyph": "gem",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_collectpendants"
   },
   "CollectPosters": {
    "glyph": "image",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_collectposters"
   },
   "CollectRats": {
    "glyph": "rat",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_collectrats"
   },
   "DamageDisableRigs": {
    "glyph": "zap-off",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_damagedisablerigs"
   },
   "DamageRestartRigs": {
    "glyph": "rotate-ccw",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_damagerestartrigs"
   },
   "DeadlyPrimeAsset": {
    "glyph": "crown",
@@ -152,7 +192,8 @@
   },
   "DeepBurn": {
    "glyph": "flame",
-   "tint": "fire"
+   "tint": "fire",
+   "art": "variator_deepburn"
   },
   "DontMakeNoise": {
    "glyph": "volume-x",
@@ -172,51 +213,63 @@
   },
   "ExitRush": {
    "glyph": "siren",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_exitrush"
   },
   "ExplosiveMines": {
    "glyph": "bomb",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_explosivemines"
   },
   "FindTheRadio": {
    "glyph": "radio",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_findtheradio"
   },
   "FindTheTelevision": {
    "glyph": "tv",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_findthetelevision_amelia"
   },
   "FireMines": {
    "glyph": "bomb",
-   "tint": "fire"
+   "tint": "fire",
+   "art": "variator_firemines"
   },
   "FireTraps": {
    "glyph": "triangle-alert",
-   "tint": "fire"
+   "tint": "fire",
+   "art": "variator_firetraps"
   },
   "FlameThrowerTraps": {
    "glyph": "flame",
-   "tint": "fire"
+   "tint": "fire",
+   "art": "variator_flamethrowertraps"
   },
   "FrancoTime": {
    "glyph": "crown",
-   "tint": "prime"
+   "tint": "prime",
+   "art": "variator_franco"
   },
   "GenericCollectBoxesSecondaryObjective": {
    "glyph": "package",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_secondary_collectlargeevidence"
   },
   "GenericFrequencyMatchSecondaryObjective": {
    "glyph": "audio-waveform",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_secondary_decryptbroadcast"
   },
   "GlassDamage": {
    "glyph": "slice",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_glassdamage"
   },
   "HealthSickness": {
    "glyph": "heart-crack",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_healthsickness"
   },
   "HighDoorVariators": {
    "glyph": "door-open",
@@ -224,15 +277,18 @@
   },
   "HighEnemyDensity": {
    "glyph": "users-round",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_highdensity"
   },
   "HudImmersion": {
    "glyph": "user-x",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_immersion"
   },
   "Hunt": {
    "glyph": "swords",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_hunt"
   },
   "Insane1": {
    "glyph": "brain",
@@ -240,24 +296,29 @@
   },
   "Insane_TrialMaker": {
    "glyph": "brain",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_psychosurgery"
   },
   "Inventory_Minus1": {
    "glyph": "backpack",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_inventory_minus1"
   },
   "Inventory_Minus2": {
    "glyph": "backpack",
    "tint": "none",
-   "level": 2
+   "level": 2,
+   "art": "variator_inventory_minus2"
   },
   "Jaeger": {
    "glyph": "crosshair",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_jaeger"
   },
   "KressTime": {
    "glyph": "crown",
-   "tint": "prime"
+   "tint": "prime",
+   "art": "variator_kresstime"
   },
   "LargeGiftsSecondaryObj": {
    "glyph": "gift",
@@ -265,11 +326,13 @@
   },
   "LevelOne": {
    "glyph": "gauge",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_levelone"
   },
   "LiliyaTime": {
    "glyph": "crown",
-   "tint": "prime"
+   "tint": "prime",
+   "art": "variator_liliya"
   },
   "LimitedIntel": {
    "glyph": "eye-off",
@@ -277,28 +340,34 @@
   },
   "LimitedItems": {
    "glyph": "package-minus",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_limiteditems"
   },
   "LimitedItems2": {
    "glyph": "package-minus",
    "tint": "none",
-   "level": 2
+   "level": 2,
+   "art": "variator_limiteditems"
   },
   "LockedItems": {
    "glyph": "lock",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_lockedcontainer"
   },
   "LowEnemyDensity": {
    "glyph": "user-round",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_lowenemydensity"
   },
   "MandatorySecondaryObjective": {
    "glyph": "list-checks",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_mandatorysecondary"
   },
   "MirrorWorld": {
    "glyph": "flip-horizontal-2",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_mirrorworld"
   },
   "MoreImposters": {
    "glyph": "drama",
@@ -306,11 +375,13 @@
   },
   "MorePitchers": {
    "glyph": "target",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_morepitchers"
   },
   "MorePushers": {
    "glyph": "hand",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_morepushers"
   },
   "MoreTraps": {
    "glyph": "triangle-alert",
@@ -319,7 +390,8 @@
   "MoreTraps2": {
    "glyph": "triangle-alert",
    "tint": "none",
-   "level": 2
+   "level": 2,
+   "art": "variator_traps"
   },
   "NOJaeger": {
    "glyph": "crosshair",
@@ -331,15 +403,18 @@
   },
   "NauseaTraps": {
    "glyph": "triangle-alert",
-   "tint": "toxic"
+   "tint": "toxic",
+   "art": "variator_nauseatraps"
   },
   "NoIntel": {
    "glyph": "eye-off",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_nointel"
   },
   "NoItems": {
    "glyph": "package-x",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_noitems"
   },
   "NoJaeger": {
    "glyph": "crosshair",
@@ -351,16 +426,19 @@
   },
   "NoPlaceToHide": {
    "glyph": "eye",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_lesshidespot"
   },
   "NoPlaceToHide2": {
    "glyph": "eye",
    "tint": "none",
-   "level": 2
+   "level": 2,
+   "art": "variator_lesshidespot"
   },
   "NoPlayerUpgrades": {
    "glyph": "scroll",
-   "tint": "off"
+   "tint": "off",
+   "art": "variator_noupgrades"
   },
   "NoRadio": {
    "glyph": "mic-off",
@@ -372,7 +450,8 @@
   },
   "NoRigUpgrades": {
    "glyph": "wrench",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_norigupgrades"
   },
   "NoRigs": {
    "glyph": "wrench",
@@ -380,27 +459,33 @@
   },
   "NoRunning": {
    "glyph": "footprints",
-   "tint": "off"
+   "tint": "off",
+   "art": "variator_norun"
   },
   "NoTechItems": {
    "glyph": "cpu",
-   "tint": "off"
+   "tint": "off",
+   "art": "variator_notechnicals"
   },
   "PadLockedDoors": {
    "glyph": "lock-keyhole",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_doorpadlocked"
   },
   "PadlockedDoors": {
    "glyph": "lock-keyhole",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_doorpadlocked"
   },
   "PermanentDamage": {
    "glyph": "heart-off",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_permanentdamage"
   },
   "PermanentHallucinations": {
    "glyph": "ghost",
-   "tint": "psy"
+   "tint": "psy",
+   "art": "variator_permahallucination"
   },
   "PermanentMines": {
    "glyph": "bomb",
@@ -408,15 +493,18 @@
   },
   "PrimeAssetTraps": {
    "glyph": "triangle-alert",
-   "tint": "prime"
+   "tint": "prime",
+   "art": "variator_primeassettraps"
   },
   "PrimeRoulette": {
    "glyph": "dices",
-   "tint": "prime"
+   "tint": "prime",
+   "art": "variator_primeroulette"
   },
   "PrimeTime": {
    "glyph": "crown",
-   "tint": "prime"
+   "tint": "prime",
+   "art": "variator_primetime"
   },
   "PsychosisDamage": {
    "glyph": "brain",
@@ -428,27 +516,33 @@
   },
   "Psychosis_Hard": {
    "glyph": "brain",
-   "tint": "psy"
+   "tint": "psy",
+   "art": "variator_psychosishard"
   },
   "RigsOnCorpses": {
    "glyph": "bone",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_rigsoncorpses"
   },
   "Rigs_ExtendedCooldown": {
    "glyph": "timer",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_rigs_extendedcooldown"
   },
   "Rigs_InfiniteCooldown": {
    "glyph": "timer-off",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_rigs_extendedcooldown"
   },
   "RollingGates_CloseAfterPassage": {
    "glyph": "arrow-down-to-line",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_rollinggates"
   },
   "RollingGates_Sound": {
    "glyph": "volume-2",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_rollinggates_sound"
   },
   "RollingGates_Timed": {
    "glyph": "timer",
@@ -456,11 +550,13 @@
   },
   "RollingGates_Toaster": {
    "glyph": "zap",
-   "tint": "fire"
+   "tint": "fire",
+   "art": "variator_rollinggates_toaster"
   },
   "RollingGates_Unlockable": {
    "glyph": "radio-receiver",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_rollinggates"
   },
   "SanitizationProcess": {
    "glyph": "biohazard",
@@ -468,7 +564,8 @@
   },
   "SecurityCameras": {
    "glyph": "cctv",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_securitycameras"
   },
   "ShutTheValves": {
    "glyph": "circle-gauge",
@@ -476,20 +573,24 @@
   },
   "SoundTraps": {
    "glyph": "volume-2",
-   "tint": "deadly"
+   "tint": "deadly",
+   "art": "variator_soundtraps"
   },
   "StrongerEnemies1": {
    "glyph": "biceps-flexed",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_enemy01"
   },
   "StrongerEnemies2": {
    "glyph": "biceps-flexed",
    "tint": "none",
-   "level": 2
+   "level": 2,
+   "art": "variator_enemy02"
   },
   "TogetherWeAreStronger": {
    "glyph": "handshake",
-   "tint": "none"
+   "tint": "none",
+   "art": "variator_together"
   },
   "TrappedDoors": {
    "glyph": "door-closed-locked",
@@ -511,7 +612,8 @@
   },
   "VoiceDisturbance": {
    "glyph": "ear-off",
-   "tint": "psy"
+   "tint": "psy",
+   "art": "variator_voicedisturbance"
   },
   "VoiceDisturbance_Escalation": {
    "glyph": "ear-off",

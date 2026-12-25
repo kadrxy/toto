@@ -38,7 +38,10 @@ public sealed class DisplayModelTests
 
     [Theory]
     [InlineData("RES_MT01", "photo_RES_MT01")] [InlineData("RE_Trial", "photo_RE_Trial")] [InlineData("DTS_MT01", "photo_DRS_MT01")]
+    [InlineData("PFC_MT01", "photo_PFC_MT01")] [InlineData("res_mt03", "photo_RES_MT03")] [InlineData("BL_Trial", "photo_BL_Trial")]
     public void Art_Photo(string id, string name) => Assert.Equal(name, ArtNames.Photo(id));
+
+    [Fact] public void Art_Photo_UnknownIsNull() => Assert.Null(ArtNames.Photo("ZZ_MT01"));
 
     [Fact] public void Art_Photo_LowerCaseId() => Assert.Equal("photo_RE_Trial", ArtNames.Photo("re_trial"));
 
@@ -71,7 +74,7 @@ public sealed class DisplayModelTests
             .Apply(new PhaseChangedEvent(new DateTime(2026, 12, 6, 14, 0, 0), "StageStarted"));
         var card = TrialCard.From(s, new NetworkInfo("ap-southeast-1", 60), new DateTime(2026, 12, 6, 14, 3, 12));
         Assert.Equal(new TrialCard("Cinayeti Çöz", "TATİL YERİ", "photo_RES_MT01", DifficultyBadge.For("Easy"),
-            "978978", "#978", "Asya (Singapur)", "60 ms", "3:12"), card);
+            "978978", "#978", "Asya (Singapur)", "60 ms", "3:12") { PingMs = 60 }, card);
     }
 
     [Fact] public void Seedless_Card_HasNoSeed()
@@ -80,7 +83,28 @@ public sealed class DisplayModelTests
             .Apply(new PhaseChangedEvent(new DateTime(2026, 12, 7, 9, 41, 0), "StageStarted"));
         var card = TrialCard.From(s, new NetworkInfo("ap-southeast-1", 60), new DateTime(2026, 12, 7, 9, 44, 12));
         Assert.Equal(new TrialCard("Cinayeti Çöz", "TATİL YERİ", "photo_RES_MT01", DifficultyBadge.For("Easy"),
-            null, null, "Asya (Singapur)", "60 ms", "3:12"), card);
+            null, null, "Asya (Singapur)", "60 ms", "3:12") { PingMs = 60 }, card);
+    }
+
+    [Fact] public void Card_CarriesThePingNumber()
+    {
+        var card = TrialCard.From(TrialState.Inactive.Apply(new StageInfoEvent(null, "p", "RES_MT01", "Easy", "978978")),
+            new NetworkInfo("eu-central-1", 38), DateTime.Now);
+        Assert.Equal((38, "38 ms"), (card.PingMs, card.Ping));
+    }
+
+    [Fact] public void Card_NoPing()
+    {
+        var card = TrialCard.From(TrialState.Inactive.Apply(new StageInfoEvent(null, "p", "RES_MT01", "Easy", "978978")), NetworkInfo.Unknown, DateTime.Now);
+        Assert.Equal((null, null), (card.PingMs, card.Ping));
+    }
+
+    [Fact] public void Card_ForSeedlessKeepsThePing()
+    {
+        var s = TrialState.Inactive.Apply(LogParser.Parse(LogParserTests.SeedlessInfoLine)!)
+            .Apply(new PhaseChangedEvent(new DateTime(2026, 12, 7, 9, 41, 0), "StageStarted"));
+        var card = TrialCard.From(s, new NetworkInfo("ap-southeast-1", 60), new DateTime(2026, 12, 7, 9, 44, 12));
+        Assert.Equal(60, card.ForSeedless("RES_MT01", null).PingMs);
     }
 
     [Fact] public void Card_UnknownRegion() => Assert.Equal("—",

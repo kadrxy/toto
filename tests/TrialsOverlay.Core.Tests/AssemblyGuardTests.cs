@@ -85,7 +85,7 @@ public class AssemblyGuardTests
         Assert.Equal(new[]
             {
                 "TrialsOverlay.App.AutoUpdater", "TrialsOverlay.App.DataFolder", "TrialsOverlay.App.LinkOpener", "TrialsOverlay.App.Relauncher",
-                "TrialsOverlay.App.ServiceClient",
+                "TrialsOverlay.App.ServiceClient", "TrialsOverlay.App.StartupEntry",
             },
             AssemblyGuard.AppTiedMembers.Keys.OrderBy(k => k, StringComparer.Ordinal));
     }
@@ -172,6 +172,14 @@ public class AssemblyGuardTests
             0x28, 0x01, 0x00, 0x00, 0x0A, 0xFE, 0x06, 0x02, 0x00, 0x00, 0x0A, 0x2A);
         Assert.Empty(errors);
         Assert.Equal(new[] { 0x0A000001, 0x0A000002 }, tokens);
+    }
+
+    // A field operand is a tied member too (Registry.CurrentUser is a field): ldsfld 0x0A000003; ret.
+    [Fact] public void Decoder_ReadsFieldTokens()
+    {
+        var (tokens, errors) = Decode(0x7E, 0x03, 0x00, 0x00, 0x0A, 0x2A);
+        Assert.Empty(errors);
+        Assert.Equal(new[] { 0x0A000003 }, tokens);
     }
 
     static string AppDll()
@@ -278,6 +286,8 @@ public class AssemblyGuardTests
             ["TrialsOverlay.Core.Tests.AutoUpdaterLike"] = AssemblyGuard.AppTiedMembers["TrialsOverlay.App.AutoUpdater"],
             ["TrialsOverlay.Core.Tests.AutoUpdaterMisuse"] = AssemblyGuard.AppTiedMembers["TrialsOverlay.App.AutoUpdater"],
             ["TrialsOverlay.Core.Tests.DataFolderLike"] = AssemblyGuard.AppTiedMembers["TrialsOverlay.App.DataFolder"],
+            ["TrialsOverlay.Core.Tests.StartupEntryLike"] = AssemblyGuard.AppTiedMembers["TrialsOverlay.App.StartupEntry"],
+            ["TrialsOverlay.Core.Tests.StartupEntryMisuse"] = AssemblyGuard.AppTiedMembers["TrialsOverlay.App.StartupEntry"],
         },
         AssemblyGuard.AppScopedTypes));
     static IReadOnlyList<string> TieViolations() => TieResult.Value;
@@ -405,7 +415,11 @@ public class AssemblyGuardTests
         // Exact entries only: no wildcard over a crypto type.
         Assert.DoesNotContain(AssemblyGuard.AppTiedMembers.Values.SelectMany(v => v),
             e => e.StartsWith("System.Security.Cryptography.", StringComparison.Ordinal) && e.EndsWith("*", StringComparison.Ordinal));
-        Assert.Equal(new[] { "System.Security.Cryptography.AsymmetricAlgorithm", "System.Security.Cryptography.ECDsa", "System.Security.Cryptography.SHA256" },
+        Assert.Equal(new[]
+            {
+                "Microsoft.Win32.Registry", "Microsoft.Win32.RegistryKey", "System.Security.Cryptography.AsymmetricAlgorithm",
+                "System.Security.Cryptography.ECDsa", "System.Security.Cryptography.SHA256",
+            },
             AssemblyGuard.ExactlyTiedTypes.OrderBy(t => t, StringComparer.Ordinal));
     }
 
@@ -444,11 +458,21 @@ public class AssemblyGuardTests
         Assert.Single(Samples, s => s.EndsWith(expected, StringComparison.Ordinal));
     }
 
-    // The overloads AutoUpdater uses are never reported.
+    // The overloads AutoUpdater and StartupEntry use are never reported.
     [Fact] public void Pinned_TheUsedOverloadsAreAllowed()
     {
-        Assert.Equal(new[] { "System.Security.Cryptography.ECDsa.Create", "System.Security.Cryptography.ECDsa.VerifyData", "System.Security.Cryptography.SHA256.HashData" },
+        Assert.Equal(new[]
+            {
+                "Microsoft.Win32.RegistryKey.DeleteValue", "Microsoft.Win32.RegistryKey.GetValue", "Microsoft.Win32.RegistryKey.OpenSubKey",
+                "Microsoft.Win32.RegistryKey.SetValue", "System.Security.Cryptography.ECDsa.Create", "System.Security.Cryptography.ECDsa.VerifyData",
+                "System.Security.Cryptography.SHA256.HashData",
+            },
             AssemblyGuard.PinnedOverloads.Keys.OrderBy(k => k, StringComparer.Ordinal));
+        foreach (var (member, parameters) in RegistryOverloads)
+        {
+            Assert.Equal(parameters, AssemblyGuard.PinnedOverloads[member]);
+            Assert.DoesNotContain(TieViolations(), s => s.Contains("forbidden " + member + " overload (" + string.Join(", ", parameters) + ";", StringComparison.Ordinal));
+        }
         Assert.Equal(new[] { "System.Byte[]" }, AssemblyGuard.PinnedOverloads["System.Security.Cryptography.SHA256.HashData"]);
         Assert.Empty(AssemblyGuard.PinnedOverloads["System.Security.Cryptography.ECDsa.Create"]);
         Assert.Equal(new[] { "System.Byte[]", "System.Byte[]", "System.Security.Cryptography.HashAlgorithmName" },
@@ -484,22 +508,28 @@ public class AssemblyGuardTests
     [InlineData("System.Security.Cryptography.ECDsa")]
     [InlineData("System.Security.Cryptography.AsymmetricAlgorithm")]
     [InlineData("System.Security.Cryptography.HashAlgorithmName")]
+    [InlineData("Microsoft.Win32.Registry")]
+    [InlineData("Microsoft.Win32.RegistryKey")]
     public void Scope_ReviewedTypesAreAllowed(string type) =>
         Assert.DoesNotContain(TieViolations(), s => s.Contains("type " + type + " from assembly", StringComparison.Ordinal));
 
     [Fact] public void Scope_IsOnlyForTheReviewedAssemblies()
     {
-        Assert.Equal(new[] { "System.IO.Compression", "System.Security.Cryptography" }, AssemblyGuard.AppScopedTypes.Keys.OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal(new[] { "Microsoft.Win32.Registry", "System.IO.Compression", "System.Security.Cryptography" },
+            AssemblyGuard.AppScopedTypes.Keys.OrderBy(k => k, StringComparer.Ordinal));
         Assert.Equal(new[]
             {
                 "System.Security.Cryptography.AsymmetricAlgorithm", "System.Security.Cryptography.ECDsa", "System.Security.Cryptography.HashAlgorithmName",
                 "System.Security.Cryptography.SHA256",
             },
             AssemblyGuard.AppScopedTypes["System.Security.Cryptography"].OrderBy(t => t, StringComparer.Ordinal));
+        Assert.Equal(new[] { "Microsoft.Win32.Registry", "Microsoft.Win32.RegistryKey" },
+            AssemblyGuard.AppScopedTypes["Microsoft.Win32.Registry"].OrderBy(t => t, StringComparer.Ordinal));
         foreach (var key in AssemblyGuard.AppScopedTypes.Keys) Assert.Contains(key, AssemblyGuard.AppAllowedReferences);
-        // ZipFile (ExtractToDirectory, ExtractToFile) and the stream-only compressors stay out of reach.
+        // ZipFile (ExtractToDirectory, ExtractToFile) and the stream-only compressors stay out of reach; so do the registry's ACLs.
         Assert.DoesNotContain("System.IO.Compression.ZipFile", AssemblyGuard.AppAllowedReferences);
         Assert.DoesNotContain("System.IO.Compression.Brotli", AssemblyGuard.AppAllowedReferences);
+        Assert.DoesNotContain("Microsoft.Win32.Registry.AccessControl", AssemblyGuard.AppAllowedReferences);
         // Without the scope argument the guard reports nothing of the kind.
         Assert.DoesNotContain(Samples, s => s.Contains("is not one of its reviewed types", StringComparison.Ordinal));
     }
@@ -558,4 +588,76 @@ public class AssemblyGuardTests
             Assert.Single(AssemblyGuard.AppTiedMembers, kv => AssemblyGuard.TieMatches(kv.Value, target));
         }
     }
+
+    // ---- Start with Windows (plan 2026-12-23 keys and background, Task 5: the one reviewed registry use) ----
+    // StartupEntry is the one type that may touch the registry: the current user's Run key and its TrialsOverlay value, through exactly
+    // five members (the field Registry.CurrentUser included), each method in the one overload StartupEntry uses.
+    static readonly string[] RegistryMembers =
+    {
+        "Microsoft.Win32.Registry.CurrentUser", "Microsoft.Win32.RegistryKey.OpenSubKey", "Microsoft.Win32.RegistryKey.GetValue",
+        "Microsoft.Win32.RegistryKey.SetValue", "Microsoft.Win32.RegistryKey.DeleteValue",
+    };
+
+    static readonly (string Member, string[] Parameters)[] RegistryOverloads =
+    {
+        ("Microsoft.Win32.RegistryKey.OpenSubKey", new[] { "System.String", "System.Boolean" }),
+        ("Microsoft.Win32.RegistryKey.GetValue", new[] { "System.String" }),
+        ("Microsoft.Win32.RegistryKey.SetValue", new[] { "System.String", "System.Object" }),
+        ("Microsoft.Win32.RegistryKey.DeleteValue", new[] { "System.String", "System.Boolean" }),
+    };
+
+    [Fact] public void Tie_RegistryInStartupEntryIsAllowed()
+    {
+        var v = TieViolations();
+        Assert.DoesNotContain(v, s => s.Contains("StartupEntryLike", StringComparison.Ordinal));
+        foreach (var m in RegistryMembers)
+            Assert.DoesNotContain(v, s => s.EndsWith("forbidden member " + m, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Microsoft.Win32.Registry.CurrentUser")]
+    [InlineData("Microsoft.Win32.RegistryKey.OpenSubKey")]
+    [InlineData("Microsoft.Win32.RegistryKey.GetValue")]
+    [InlineData("Microsoft.Win32.RegistryKey.SetValue")]
+    [InlineData("Microsoft.Win32.RegistryKey.DeleteValue")]
+    public void Tie_RegistryFromAnotherTypeIsReported(string member) =>
+        Assert.Contains(TieViolations(), s => s.EndsWith("tied API " + member + " called from TrialsOverlay.Core.Tests.OtherCaller", StringComparison.Ordinal));
+
+    [Fact] public void Tie_RegistryIsTiedToStartupEntryOnly_Exactly()
+    {
+        Assert.Equal(RegistryMembers, AssemblyGuard.AppTiedMembers["TrialsOverlay.App.StartupEntry"]);
+        foreach (var m in RegistryMembers)
+            Assert.Equal("TrialsOverlay.App.StartupEntry", Assert.Single(AssemblyGuard.AppTiedMembers, kv => AssemblyGuard.TieMatches(kv.Value, m)).Key);
+        // Exact entries only: no wildcard over a registry type.
+        Assert.DoesNotContain(AssemblyGuard.AppTiedMembers.Values.SelectMany(v => v),
+            e => e.StartsWith("Microsoft.Win32.Registry", StringComparison.Ordinal) && e.EndsWith("*", StringComparison.Ordinal));
+    }
+
+    // An untied member of the two registry types is reported wherever it is referenced, StartupEntry included.
+    [Theory]
+    [InlineData("Microsoft.Win32.Registry.LocalMachine")]
+    [InlineData("Microsoft.Win32.RegistryKey.CreateSubKey")]
+    [InlineData("Microsoft.Win32.Registry.SetValue")]
+    public void Exact_UntiedRegistryMembersAreReported(string member)
+    {
+        Assert.Contains(TieViolations(), s => s.EndsWith("forbidden member " + member, StringComparison.Ordinal));
+        Assert.Contains(Samples, s => s.EndsWith("forbidden member " + member, StringComparison.Ordinal));
+    }
+
+    // Each tied registry method is pinned to the one overload StartupEntry uses; the others are reported even in StartupEntry.
+    [Theory]
+    [InlineData("Microsoft.Win32.RegistryKey.OpenSubKey", "System.String")]
+    [InlineData("Microsoft.Win32.RegistryKey.SetValue", "System.String, System.Object, Microsoft.Win32.RegistryValueKind")]
+    [InlineData("Microsoft.Win32.RegistryKey.GetValue", "System.String, System.Object")]
+    public void Pinned_OtherRegistryOverloadsAreReported(string member, string parameters)
+    {
+        var expected = "forbidden " + member + " overload (" + parameters + "; only (" + string.Join(", ", AssemblyGuard.PinnedOverloads[member]) + "))";
+        Assert.Single(TieViolations(), s => s.EndsWith(expected, StringComparison.Ordinal));
+        Assert.Single(Samples, s => s.EndsWith(expected, StringComparison.Ordinal));
+    }
+
+    // The registry reference brings in only the two types StartupEntry needs.
+    [Fact] public void Scope_OtherRegistryTypesAreReported() =>
+        Assert.Contains(TieViolations(),
+            s => s.EndsWith("type Microsoft.Win32.RegistryValueKind from assembly Microsoft.Win32.Registry is not one of its reviewed types", StringComparison.Ordinal));
 }

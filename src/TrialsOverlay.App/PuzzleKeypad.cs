@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
@@ -17,8 +18,9 @@ public enum KeypadLayout { Vault, Row }
 
 /// <summary>
 /// A digit keypad (0-9 and an erase key) for the code entries. Dark: an amber digit on a dark tag key on the
-/// list plate (the vault pad of the Decoder). Paper: ink outlines and ink digits with no plate. A dimmed digit stays
-/// pressable. The keys are not focusable.
+/// list plate (the vault pad of the Decoder). Paper: ink outlines and ink digits with no plate. Glass: glass keys and ink
+/// digits on a glass plate. A dimmed digit stays pressable. The keys are not focusable. It draws nothing before the first
+/// <see cref="SetLook"/>.
 /// </summary>
 public sealed class PuzzleKeypad : Border, ILookable, ILanguageAware
 {
@@ -37,14 +39,15 @@ public sealed class PuzzleKeypad : Border, ILookable, ILanguageAware
 
     readonly KeypadFace face;
     readonly List<Key> keys = new();
-    readonly Brush? darkPlate = ArtBrush.Fill(ArtNames.ListBackgroundDouble);
+    readonly Canvas canvas = new();
+    Brush? darkPlate; // this and the keys' tag art are asked for when Dark is first drawn
+    Border? glassEdge;
     IReadOnlySet<int> dimmed = new HashSet<int>();
-    CodeLook look;
+    CodeLook? look;
 
     public PuzzleKeypad(KeypadFace face, KeypadLayout layout)
     {
         this.face = face;
-        var canvas = new Canvas();
         if (layout == KeypadLayout.Vault)
         {
             // Rows 1-2-3, 4-5-6, 7-8-9, then the wide 0 and the erase key.
@@ -63,7 +66,6 @@ public sealed class PuzzleKeypad : Border, ILookable, ILanguageAware
             canvas.Height = KeyHeight;
         }
         Child = canvas;
-        Apply();
         ApplyLanguage();
     }
 
@@ -93,7 +95,7 @@ public sealed class PuzzleKeypad : Border, ILookable, ILanguageAware
     {
         var button = CodeRole.NewKey(Feedback.LiveDark);
         CodeRole.Set(button, CodeRole.Key);
-        var tag = new Border { Background = ArtBrush.Fill(ArtNames.TagBase), IsHitTestVisible = false };
+        var tag = new Border { IsHitTestVisible = false };
         var shade = new Border { Background = TagShade, IsHitTestVisible = false };
         var outline = new Border { BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(3), IsHitTestVisible = false };
         var text = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
@@ -139,23 +141,42 @@ public sealed class PuzzleKeypad : Border, ILookable, ILanguageAware
         canvas.Children.Add(key.Button);
     }
 
-    // Everything the look decides is set here for both looks, so switching back and forth leaves nothing behind.
+    // Everything the look decides is set here for every look, so switching back and forth leaves nothing behind.
     void Apply()
     {
-        var paper = look == CodeLook.Paper;
+        if (look is not { } shown) return;
+        var paper = shown == CodeLook.Paper;
+        var glass = shown == CodeLook.Glass;
         // The dark face is the amber tag key; the keypad has one face so far.
         var amber = face == KeypadFace.AmberTag;
         Padding = new Thickness(Pad);
-        Background = paper ? null : darkPlate;
-        Effect = paper ? null : MurderMachine.ShadowEffect;
+        CornerRadius = new CornerRadius(glass ? GlassInk.PlateRadius : 0);
+        Background = glass ? GlassInk.Plate : paper ? null : darkPlate ??= ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate);
+        Effect = paper || glass ? null : MurderMachine.ShadowEffect;
+        ShowGlassEdge(glass);
         foreach (var key in keys)
         {
-            Motion.SetFeedback(key.Button, paper ? Feedback.LivePaper : Feedback.LiveDark);
+            Motion.SetFeedback(key.Button, LookTokens.Feedback(shown));
             var faint = key.Digit is { } d && dimmed.Contains(d);
-            ((UIElement)key.Tag.Parent).Visibility = paper ? Visibility.Collapsed : Visibility.Visible;
-            key.Outline.BorderBrush = PaperInk.Line;
-            key.Outline.Visibility = paper ? Visibility.Visible : Visibility.Collapsed;
-            if (paper)
+            ((UIElement)key.Tag.Parent).Visibility = paper || glass ? Visibility.Collapsed : Visibility.Visible;
+            if (!paper && !glass) key.Tag.Background ??= ArtBrush.Fill(ArtNames.TagBase);
+            // The outline is Paper's ink box and the Glass key face.
+            key.Outline.Background = glass ? GlassInk.KeyFace : null;
+            key.Outline.BorderThickness = new Thickness(glass ? 1 : 1.5);
+            key.Outline.CornerRadius = new CornerRadius(glass ? GlassInk.KeyRadius : 3);
+            key.Outline.BorderBrush = glass ? GlassInk.KeyBorder : PaperInk.Line;
+            key.Outline.Visibility = paper || glass ? Visibility.Visible : Visibility.Collapsed;
+            key.Text.ClearValue(Typography.NumeralAlignmentProperty);
+            if (glass)
+            {
+                GlassInk.Digits(key.Text);
+                key.Text.Foreground = faint ? GlassInk.Faint : GlassInk.Ink;
+                key.Text.Opacity = 1;
+                key.Text.Effect = null;
+                key.Glyph.Stroke = GlassInk.Ink;
+                key.Glyph.Effect = null;
+            }
+            else if (paper)
             {
                 key.Text.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
                 key.Text.FontWeight = FontWeights.Bold;
@@ -177,5 +198,23 @@ public sealed class PuzzleKeypad : Border, ILookable, ILanguageAware
             }
             key.Text.FontSize = paper ? 18 : 20;
         }
+    }
+
+    // The Glass plate's 1 px edge, drawn on the canvas over the padding (the plate is filled to its rim under it): a border around
+    // the padding would be rounded to whole device pixels and grow the 150 x 164 pad.
+    void ShowGlassEdge(bool glass)
+    {
+        if (glass && glassEdge is null)
+        {
+            glassEdge = new Border
+            {
+                Width = canvas.Width + 2 * Pad, Height = canvas.Height + 2 * Pad, BorderThickness = new Thickness(1),
+                BorderBrush = GlassInk.PlateLine, CornerRadius = new CornerRadius(GlassInk.PlateRadius), IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(glassEdge, -Pad);
+            Canvas.SetTop(glassEdge, -Pad);
+            canvas.Children.Insert(0, glassEdge);
+        }
+        if (glassEdge is not null) glassEdge.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
     }
 }

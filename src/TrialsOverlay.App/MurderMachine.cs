@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
@@ -7,7 +8,10 @@ using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
 
-/// <summary>One KILLER / WEAPON / ROOM machine: a cream sign above a CRT screen with one digit.</summary>
+/// <summary>
+/// One KILLER / WEAPON / ROOM machine: a cream sign above a CRT screen with one digit; on paper an ink box; in the Glass look a
+/// glass plate with a flat sign over an inset screen. It draws nothing before the first <see cref="SetLook"/>.
+/// </summary>
 internal sealed class MurderMachine : Border
 {
     // The sign ink, shared with the Win the Truth round plaques (TruthDisplay).
@@ -21,12 +25,15 @@ internal sealed class MurderMachine : Border
 
     readonly TextBlock digit;
     readonly Rectangle caret;
-    readonly Border signPlate;
+    readonly StackPanel column = new();
+    readonly string sign;
     readonly Border screen;
     readonly Rectangle scanLines;
     readonly double paperTilt;
-    readonly Brush? darkPlate = ArtBrush.Fill(ArtNames.ListBackgroundDouble);
-    CodeLook look;
+    Border? creamSign; // built, and its art asked for, when Dark or Paper is first drawn
+    Border? flatSign;
+    Brush? darkPlate;
+    CodeLook? look;
     int? value;
     bool showHint;
     bool active;
@@ -35,6 +42,7 @@ internal sealed class MurderMachine : Border
     public MurderMachine(string sign, double paperTilt = 0)
     {
         this.paperTilt = paperTilt;
+        this.sign = sign;
         Width = 150;
 
         digit = new TextBlock
@@ -49,16 +57,12 @@ internal sealed class MurderMachine : Border
             Visibility = Visibility.Collapsed,
         };
 
-        var column = new StackPanel();
-        signPlate = BuildSign(sign, 19);
         (screen, scanLines) = BuildScreen();
-        column.Children.Add(signPlate);
         column.Children.Add(screen);
         Child = column;
-        Apply();
     }
 
-    /// <summary>Draws the machine as the stage 1 dark screen or as an ink box on paper. The shown state stays.</summary>
+    /// <summary>Draws the machine as the stage 1 dark screen, as an ink box on paper or as the Glass plate. The shown state stays.</summary>
     public void SetLook(CodeLook newLook)
     {
         look = newLook;
@@ -74,10 +78,14 @@ internal sealed class MurderMachine : Border
         Apply();
     }
 
-    // Everything the look decides is set here for both looks, so switching back and forth leaves nothing behind.
+    // Everything the look decides is set here for every look, so switching back and forth leaves nothing behind.
     void Apply()
     {
+        if (look is null) return;
         var paper = look == CodeLook.Paper;
+        var glass = look == CodeLook.Glass;
+        ShowSign(column, glass ? flatSign ??= FlatSign(sign, 19) : creamSign ??= BuildSign(sign, 19));
+        digit.ClearValue(Typography.NumeralAlignmentProperty);
         if (value is { } d)
         {
             digit.Text = d.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -98,12 +106,19 @@ internal sealed class MurderMachine : Border
             caret.Visibility = Visibility.Collapsed;
         }
 
-        if (paper)
+        DrawPlate(glass, active, this, screen, scanLines, digit);
+        caret.Opacity = glass ? 1 : 0.9;
+        if (glass)
+        {
+            digit.Foreground = value is null ? GlassInk.IdleHint : GlassInk.Ink;
+            caret.Height = 52;
+            caret.Fill = GlassInk.Accent;
+        }
+        else if (paper)
         {
             Padding = new Thickness(0);
             Background = Brushes.Transparent;
             Effect = null;
-            signPlate.Margin = new Thickness(0);
             screen.Width = 112;
             screen.Height = 104;
             screen.CornerRadius = new CornerRadius(4, 7, 5, 6);
@@ -122,7 +137,7 @@ internal sealed class MurderMachine : Border
         else
         {
             Padding = new Thickness(10, 10, 10, 12);
-            Background = darkPlate;
+            Background = darkPlate ??= ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate);
             Effect = active ? GlowEffect : ShadowEffect;
             screen.Width = 114;
             screen.Height = 88;
@@ -138,6 +153,61 @@ internal sealed class MurderMachine : Border
             caret.Height = 52;
             caret.Fill = Brushes.White;
         }
+    }
+
+    /// <summary>Puts <paramref name="sign"/> above the screen in <paramref name="column"/>, in place of another look's sign.</summary>
+    internal static void ShowSign(Panel column, UIElement sign)
+    {
+        if (column.Children.Count > 1)
+        {
+            if (ReferenceEquals(column.Children[0], sign)) return;
+            column.Children.RemoveAt(0);
+        }
+        column.Children.Insert(0, sign);
+    }
+
+    /// <summary>
+    /// The plate of a machine or a Beguile monitor. In every look its edge (1 px in Glass, the accent when active; none else) and the
+    /// screen's (3 px outside Glass); in the Glass look also the plate, the inset screen and the screen's 60 px text, whose ink the
+    /// caller sets.
+    /// </summary>
+    internal static void DrawPlate(bool glass, bool active, Border plate, Border screen, Rectangle scanLines, TextBlock text)
+    {
+        plate.BorderThickness = new Thickness(glass ? 1 : 0);
+        plate.BorderBrush = glass ? active ? GlassInk.Accent : GlassInk.PlateEdge : null;
+        plate.CornerRadius = new CornerRadius(glass ? GlassInk.PlateRadius : 0);
+        screen.BorderThickness = new Thickness(glass ? 1 : 3);
+        if (!glass) return;
+        // 10 all round inside the 1 px edge: the picture keeps Dark's 156 (Dark's 12 under the screen would make 158).
+        plate.Padding = new Thickness(10);
+        plate.Background = GlassInk.Plate;
+        plate.Effect = null;
+        screen.Width = 114;
+        screen.Height = 88;
+        screen.Margin = new Thickness(0, 10, 0, 0);
+        screen.CornerRadius = new CornerRadius(GlassInk.KeyRadius);
+        screen.BorderBrush = GlassInk.ScreenEdge;
+        screen.Background = GlassInk.Inset;
+        screen.Effect = null;
+        screen.RenderTransform = Transform.Identity;
+        scanLines.Visibility = Visibility.Collapsed;
+        GlassInk.Digits(text);
+        text.FontSize = 60;
+        text.Opacity = 1;
+        text.Effect = null;
+    }
+
+    // The Glass sign: no plate, the letters in the faint ink, spaced as the cream sign spaces them.
+    static Border FlatSign(string text, double fontSize)
+    {
+        var letters = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var ch in text)
+        {
+            var t = new TextBlock { Text = ch.ToString(), FontSize = fontSize, FontWeight = FontWeights.SemiBold, Foreground = GlassInk.Faint, Margin = new Thickness(1.5, 0, 1.5, 0) };
+            t.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
+            letters.Children.Add(t);
+        }
+        return new Border { Height = 36, Child = letters };
     }
 
     /// <summary>The cream sign: <paramref name="text"/> in spaced sign-font letters on the tag art, 36 px high.</summary>

@@ -1,6 +1,6 @@
 namespace TrialsOverlay.Core;
 
-public enum GateState { Open, Login, NoRole, Offline }
+public enum GateState { Open, Login, Offline }
 
 /// <summary>Whether the app opens (spec "App behaviour", gate).</summary>
 public static class OnlineGate
@@ -9,8 +9,8 @@ public static class OnlineGate
     public static TimeSpan Grace { get; } = TimeSpan.FromDays(3);
 
     /// <summary>
-    /// No session: <see cref="GateState.Login"/>. With one: the server's answer decides (ok opens, no role, signed out
-    /// gives the login). A network failure, or no answer yet (<paramref name="result"/> null), opens while the last ok
+    /// No session: <see cref="GateState.Login"/>. With one: the server's answer decides (ok opens, signed out gives the
+    /// login). A network failure, or no answer yet (<paramref name="result"/> null), opens while the last ok
     /// answer is less than <see cref="Grace"/> away from <paramref name="nowUtc"/> (either way, so a clock moved back
     /// does not lock or unlock forever), else <see cref="GateState.Offline"/>.
     /// </summary>
@@ -20,7 +20,6 @@ public static class OnlineGate
         switch (result?.Status ?? SessionStatus.Offline)
         {
             case SessionStatus.Ok: return GateState.Open;
-            case SessionStatus.NoRole: return GateState.NoRole;
             case SessionStatus.SignedOut: return GateState.Login;
             default:
                 var age = nowUtc - session.LastOkUtc;

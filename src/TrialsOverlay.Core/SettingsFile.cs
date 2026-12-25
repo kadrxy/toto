@@ -25,6 +25,26 @@ public static class SettingsFile
             w.WriteBoolean("island", settings.Island);
             w.WriteBoolean("islandInfo", settings.IslandInfo);
             w.WriteString("islandDesign", DesignName(settings.IslandDesign));
+            WritePlace(w, "islandPlace", settings.IslandPlace);
+            WritePlace(w, "panelPlace", settings.PanelPlace);
+            w.WriteBoolean("panel", settings.Panel);
+            w.WriteBoolean("rivals", settings.Rivals);
+            WritePlace(w, "rivalPlace", settings.RivalPlace);
+            w.WriteNumber("rivalSize", AppSettings.IsSize(settings.RivalSize) ? settings.RivalSize : 100);
+            w.WriteString("theme", settings.Theme == AppTheme.Outlast ? "outlast" : "modern");
+            w.WriteString("scale", ScaleName(settings.Scale));
+            w.WriteString("font", FontName(settings.Font));
+            w.WriteBoolean("ambient", settings.Ambient);
+            w.WriteNumber("islandSize", AppSettings.IsSize(settings.IslandSize) ? settings.IslandSize : 100);
+            w.WriteNumber("panelSize", AppSettings.IsSize(settings.PanelSize) ? settings.PanelSize : 100);
+            w.WriteNumber("panelPerRow", AppSettings.IsPerRow(settings.PanelPerRow) ? settings.PanelPerRow : 4);
+            w.WriteString("panelFlow", settings.PanelFlow == PanelFlow.Columns ? "columns" : "rows");
+            var keys = settings.BoundKeys.Normalized();
+            WriteChord(w, "hideKey", keys.Hide);
+            WriteChord(w, "infoKey", keys.Info);
+            WriteChord(w, "quickKey", keys.Quick);
+            w.WriteBoolean("background", settings.Background);
+            w.WriteBoolean("startup", settings.StartWithWindows);
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -50,7 +70,11 @@ public static class SettingsFile
         if (root.ValueKind != JsonValueKind.Object) return AppSettings.Default;
         if (!root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String || format.GetString() != FormatName) return AppSettings.Default;
         if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1) return AppSettings.Default;
-        return new AppSettings(ReadDesign(root), ReadLanguage(root), ReadCursor(root), ReadIsland(root), ReadIslandInfo(root), ReadIslandDesign(root));
+        return new AppSettings(ReadDesign(root), ReadLanguage(root), ReadCursor(root), ReadTrue(root, "island"), ReadTrue(root, "islandInfo"), ReadIslandDesign(root),
+            ReadPlace(root, "islandPlace"), ReadPlace(root, "panelPlace"), ReadOn(root, "panel"), ReadTheme(root), ReadScale(root), ReadFont(root), ReadAmbient(root),
+            ReadSize(root, "islandSize"), ReadSize(root, "panelSize"), ReadPerRow(root), ReadPanelFlow(root),
+            ReadKeys(root), ReadTrue(root, "background"), ReadTrue(root, "startup"),
+            ReadOn(root, "rivals"), ReadPlace(root, "rivalPlace"), ReadSize(root, "rivalSize"));
     }
 
     static DesignId ReadDesign(JsonElement root) =>
@@ -66,13 +90,31 @@ public static class SettingsFile
         root.TryGetProperty("cursor", out var cursor) && cursor.ValueKind == JsonValueKind.String && cursor.GetString() == CursorSystem
             ? CursorChoice.System : CursorChoice.Game;
 
-    /// <summary>A JSON bool; anything else (missing, a string, a number, null) is off.</summary>
-    static bool ReadIsland(JsonElement root) =>
-        root.TryGetProperty("island", out var island) && island.ValueKind == JsonValueKind.True;
+    /// <summary>
+    /// Numbers are written with the invariant culture (a '.' decimal) whatever the current culture. A place that is not
+    /// <see cref="HudPlace.IsValid"/> is left out, so the default applies on read.
+    /// </summary>
+    static void WritePlace(Utf8JsonWriter w, string name, HudPlace? place)
+    {
+        if (place is null || !place.IsValid) return;
+        w.WriteStartObject(name);
+        w.WriteNumber("x", place.X);
+        w.WriteNumber("y", place.Y);
+        w.WriteEndObject();
+    }
 
-    /// <summary>A JSON bool; anything else (missing, a string, a number, null) is off.</summary>
-    static bool ReadIslandInfo(JsonElement root) =>
-        root.TryGetProperty("islandInfo", out var info) && info.ValueKind == JsonValueKind.True;
+    /// <summary>An object with numbers x and y, both in [0, 1]; null (the default place) for anything else.</summary>
+    static HudPlace? ReadPlace(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var p) || p.ValueKind != JsonValueKind.Object) return null;
+        if (!p.TryGetProperty("x", out var x) || x.ValueKind != JsonValueKind.Number || !x.TryGetDouble(out var xv)) return null;
+        if (!p.TryGetProperty("y", out var y) || y.ValueKind != JsonValueKind.Number || !y.TryGetDouble(out var yv)) return null;
+        var place = new HudPlace(xv, yv);
+        return place.IsValid ? place : null;
+    }
+
+    /// <summary>On unless the JSON value is exactly false.</summary>
+    static bool ReadOn(JsonElement root, string name) => !(root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.False);
 
     static string DesignName(IslandDesign design) => design switch
     {
@@ -91,4 +133,82 @@ public static class SettingsFile
             "capsule" => IslandDesign.Capsule,
             _ => IslandDesign.Classic,
         } : IslandDesign.Classic;
+
+    static string? ReadName(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    /// <summary>"outlast" exactly; Modern for anything else.</summary>
+    static AppTheme ReadTheme(JsonElement root) => ReadName(root, "theme") == "outlast" ? AppTheme.Outlast : AppTheme.Modern;
+
+    static string ScaleName(UiScale scale) => scale switch
+    {
+        UiScale.Percent50 => "percent50",
+        UiScale.Percent75 => "percent75",
+        UiScale.Percent100 => "percent100",
+        UiScale.Percent125 => "percent125",
+        UiScale.Percent150 => "percent150",
+        _ => "auto",
+    };
+
+    static UiScale ReadScale(JsonElement root) => ReadName(root, "scale") switch
+    {
+        "percent50" => UiScale.Percent50,
+        "percent75" => UiScale.Percent75,
+        "percent100" => UiScale.Percent100,
+        "percent125" => UiScale.Percent125,
+        "percent150" => UiScale.Percent150,
+        _ => UiScale.Auto,
+    };
+
+    static string FontName(FontChoice font) => font switch
+    {
+        FontChoice.SegoeUi => "segoeui",
+        FontChoice.Oswald => "oswald",
+        FontChoice.CourierPrime => "courierprime",
+        FontChoice.SpecialElite => "specialelite",
+        _ => "inter",
+    };
+
+    static FontChoice ReadFont(JsonElement root) => ReadName(root, "font") switch
+    {
+        "segoeui" => FontChoice.SegoeUi,
+        "oswald" => FontChoice.Oswald,
+        "courierprime" => FontChoice.CourierPrime,
+        "specialelite" => FontChoice.SpecialElite,
+        _ => FontChoice.Inter,
+    };
+
+    /// <summary>On unless the JSON value is exactly false.</summary>
+    static bool ReadAmbient(JsonElement root) => !(root.TryGetProperty("ambient", out var v) && v.ValueKind == JsonValueKind.False);
+
+    /// <summary>A JSON number that is one of <see cref="AppSettings.Sizes"/>; 100 otherwise.</summary>
+    static int ReadSize(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) && AppSettings.IsSize(n) ? n : 100;
+
+    /// <summary>A JSON number from 1 to 8; 4 otherwise.</summary>
+    static int ReadPerRow(JsonElement root) =>
+        root.TryGetProperty("panelPerRow", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) && AppSettings.IsPerRow(n) ? n : 4;
+
+    /// <summary>"columns" exactly; Rows for anything else.</summary>
+    static PanelFlow ReadPanelFlow(JsonElement root) => ReadName(root, "panelFlow") == "columns" ? PanelFlow.Columns : PanelFlow.Rows;
+
+    /// <summary>
+    /// A normalized chord's text as a JSON string. Written raw so its "+" stays readable (the writer's default would escape it); the text holds only
+    /// letters, digits, spaces, "?" and "+", so it needs no escaping.
+    /// </summary>
+    static void WriteChord(Utf8JsonWriter w, string name, KeyChord chord)
+    {
+        w.WritePropertyName(name);
+        w.WriteRawValue("\"" + chord.Text + "\"");
+    }
+
+    /// <summary>The three chord texts (JSON strings only; anything else is read as missing); null when they read as the defaults.</summary>
+    static KeyBindings? ReadKeys(JsonElement root)
+    {
+        var keys = KeyBindings.Read(ReadName(root, "hideKey"), ReadName(root, "infoKey"), ReadName(root, "quickKey"));
+        return keys == KeyBindings.Default ? null : keys;
+    }
+
+    /// <summary>A JSON true turns it on; anything else (missing, a string, a number, null) is off.</summary>
+    static bool ReadTrue(JsonElement root, string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 }

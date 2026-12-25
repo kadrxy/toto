@@ -14,14 +14,19 @@ export function html(body: string, status = 200): Response {
   });
 }
 
-/** Reads a JSON body up to 8 KB; null when too large, empty or invalid. */
-export async function readJson(req: Request): Promise<unknown | null> {
+/** The answer for a route that does not exist (or must look like it does not): no body but the words, nothing to tell apart. */
+export function notFound(): Response {
+  return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+/** Reads a JSON body of at most `maxBytes` bytes (default 8 KiB); null when too large, empty or invalid. */
+export async function readJson(req: Request, maxBytes = MAX_BODY): Promise<unknown | null> {
   const len = Number(req.headers.get('content-length') ?? '0');
-  if (len > MAX_BODY) return null;
-  const text = await req.text();
-  if (text.length > MAX_BODY) return null;
+  if (len > maxBytes) return null;
+  const bytes = await req.arrayBuffer();
+  if (bytes.byteLength > maxBytes) return null;
   try {
-    return JSON.parse(text);
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return null;
   }

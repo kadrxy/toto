@@ -39,7 +39,7 @@ public class VoteWireTests
     [InlineData(404, "<html>not found</html>")]
     [InlineData(400, "{\"ok\":false,\"reason\":\"invalid\"}")]
     [InlineData(401, "{\"ok\":false,\"reason\":\"signed-out\"}")]
-    [InlineData(403, "{\"ok\":false,\"reason\":\"no-role\"}")]
+    [InlineData(403, "{\"ok\":false,\"reason\":\"not-contributor\"}")]
     [InlineData(429, "{\"error\":\"limit\"}")]
     [InlineData(500, "{\"status\":\"voted\",\"up\":1,\"down\":0}")]
     [InlineData(0, "")]

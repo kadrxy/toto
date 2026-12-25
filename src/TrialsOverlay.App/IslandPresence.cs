@@ -7,7 +7,7 @@ public enum PressResult { NotOurs, Handled, Dropped }
 
 /// <summary>
 /// The island's rules for "is the game in front, and which keys does that hold", with no window in it (the host and the harness both
-/// drive it): Ctrl+Shift+H, F2 (the info row), F1 and every mode key are held only while the island can show, which is a game window in front with the
+/// drive it): the hide key, the info key, the quick key and every mode key are held only while the island can show, which is a game window in front with the
 /// log's scene not closed (<see cref="OverlayVisibility.ShouldShow"/>; <c>--preview</c>: always). A key that arrives after the game left
 /// the front (the gap before the next tick) is dropped, whichever key it is, and every key goes back.
 /// </summary>
@@ -17,9 +17,11 @@ public sealed class IslandPresence
     readonly bool preview;
     readonly Func<bool, string?>? saveInfo;
     bool wantsHideKey;
+    bool paused;
+    KeyBindings bound = KeyBindings.Default;
 
-    /// <param name="info">The info row's setting at the start (F2 toggles it).</param>
-    /// <param name="saveInfo">Saves the setting after F2 toggled it (its error is ignored: the pick stays for the run); null saves nothing.</param>
+    /// <param name="info">The info row's setting at the start (the info key toggles it).</param>
+    /// <param name="saveInfo">Saves the setting after the info key toggled it (its error is ignored: the pick stays for the run); null saves nothing.</param>
     public IslandPresence(IHotkeys keys, QuickEntry quick, bool preview, bool info = false, Func<bool, string?>? saveInfo = null)
     {
         this.keys = keys;
@@ -31,13 +33,49 @@ public sealed class IslandPresence
 
     public QuickEntry Quick { get; }
 
-    /// <summary>The island's info row is on (F2 toggles it).</summary>
+    /// <summary>The bound chords; <see cref="KeyBindings.Default"/> until <see cref="SetKeys"/>.</summary>
+    public KeyBindings Keys => bound;
+
+    /// <summary>
+    /// True while a shortcut is being captured: every key goes back at once; while paused <see cref="Update"/> holds nothing and <see cref="Press"/> returns
+    /// <see cref="PressResult.Dropped"/> (a press already queued must not toggle the island). The returned <c>Shown</c> is unchanged: a paused island still draws.
+    /// </summary>
+    public bool Paused
+    {
+        get => paused;
+        set
+        {
+            if (paused == value) return;
+            paused = value;
+            if (value) ReleaseAll();
+        }
+    }
+
+    /// <summary>
+    /// The three chords change. Every held hide or info key whose chord changed goes back first, then quick entry takes its new chord, then the changed hide and info
+    /// chords are registered, each once (a refused one is not retried until that key is next held). The order matters: a chord may move between ids, and the system
+    /// refuses a keystroke another id still holds.
+    /// </summary>
+    public void SetKeys(KeyBindings value)
+    {
+        var old = bound;
+        bound = value;
+        var hide = wantsHideKey && old.Hide != value.Hide;
+        var info = wantsHideKey && old.Info != value.Info;
+        if (hide) keys.Unregister(IslandKeys.HideId);
+        if (info) keys.Unregister(IslandKeys.InfoId);
+        Quick.SetOpenKey(value.Quick);
+        if (hide) Hold(IslandKeys.HideId, value.Hide);
+        if (info) Hold(IslandKeys.InfoId, value.Info);
+    }
+
+    /// <summary>The island's info row is on (the info key toggles it).</summary>
     public bool Info { get; private set; }
 
-    /// <summary>The kind of card the island draws now (null: nothing); the host sets it after each draw. F2 is blind, so does nothing, unless <see cref="IslandKeys.InfoRowVisible"/>.</summary>
+    /// <summary>The kind of card the island draws now (null: nothing); the host sets it after each draw. The info key is blind, so does nothing, unless <see cref="IslandKeys.InfoRowVisible"/>.</summary>
     public IslandKind? Drawn { get; set; }
 
-    /// <summary>The user hid the island with Ctrl+Shift+H.</summary>
+    /// <summary>The user hid the island with the hide key.</summary>
     public bool UserHidden { get; private set; }
 
     /// <summary>
@@ -48,15 +86,16 @@ public sealed class IslandPresence
     {
         var gameInFront = OverlayVisibility.ShouldShow(foregroundClass, scene);
         var present = gameInFront || preview;
-        HoldHideKey(present);
+        HoldHideKey(present && !Paused);
         var shown = present && !UserHidden;
-        Quick.Update(shown, state, last, now);
+        Quick.Update(shown && !Paused, state, last, now);
         return (gameInFront, present, shown);
     }
 
     /// <summary>A registered key was pressed while <paramref name="foregroundClass"/> was in front.</summary>
     public PressResult Press(int id, DateTime now, string? foregroundClass, GameScene scene)
     {
+        if (Paused) return PressResult.Dropped;
         if (!preview && !OverlayVisibility.ShouldShow(foregroundClass, scene))
         {
             ReleaseAll();
@@ -69,7 +108,7 @@ public sealed class IslandPresence
         }
         if (id == IslandKeys.InfoId)
         {
-            // Hidden by the user, nothing drawn, or quick entry open: no info row to see, so the setting must not flip (and save) blind.
+            // Hidden by the user, nothing drawn, quick entry open or the start card: no info row to see, so the setting must not flip (and save) blind.
             if (UserHidden || !IslandKeys.InfoRowVisible(Drawn)) return PressResult.Handled;
             Info = !Info;
             saveInfo?.Invoke(Info);
@@ -78,7 +117,7 @@ public sealed class IslandPresence
         return Quick.Press(id, now, true) ? PressResult.Handled : PressResult.NotOurs;
     }
 
-    /// <summary>Every key this island holds goes back (the hide key, F2 and quick entry's).</summary>
+    /// <summary>Every key this island holds goes back (the hide key, the info key and quick entry's).</summary>
     public void ReleaseAll()
     {
         Quick.ReleaseAll();
@@ -90,15 +129,18 @@ public sealed class IslandPresence
         wantsHideKey = false;
     }
 
-    // Held while present, tried once per arrival, never in a loop. F2 has the hide key's life: a taken F2 does nothing and is not retried.
+    /// <summary>Registers a chord under an id (tried once; a refused one is the caller's to leave).</summary>
+    void Hold(int id, KeyChord chord) => keys.Register(id, chord.Modifiers, chord.Key);
+
+    // Held while present, tried once per arrival, never in a loop. The info key has the hide key's life: a taken one does nothing and is not retried.
     void HoldHideKey(bool want)
     {
         if (want == wantsHideKey) return;
         wantsHideKey = want;
         if (want)
         {
-            keys.Register(IslandKeys.HideId, IslandKeys.ModControl | IslandKeys.ModShift | IslandKeys.ModNoRepeat, IslandKeys.HideKey);
-            keys.Register(IslandKeys.InfoId, IslandKeys.ModNoRepeat, IslandKeys.InfoKey);
+            Hold(IslandKeys.HideId, bound.Hide);
+            Hold(IslandKeys.InfoId, bound.Info);
         }
         else
         {

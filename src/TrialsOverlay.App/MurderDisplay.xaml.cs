@@ -28,8 +28,9 @@ public partial class MurderDisplay : UserControl, ILookable
     public CodeLook Look { get; private set; }
 
     /// <summary>
-    /// <see cref="CodeLook.Dark"/> is the stage 1 drawing; <see cref="CodeLook.Paper"/> draws ink boxes on paper.
-    /// Changing the look keeps the control's state.
+    /// <see cref="CodeLook.Dark"/> is the stage 1 drawing; <see cref="CodeLook.Paper"/> draws ink boxes on paper,
+    /// <see cref="CodeLook.Glass"/> glass plates. The machines draw nothing before the first call. Changing the look keeps the
+    /// control's state.
     /// </summary>
     public void SetLook(CodeLook look)
     {
@@ -37,7 +38,7 @@ public partial class MurderDisplay : UserControl, ILookable
         for (var i = 0; i < 3; i++)
         {
             machines[i].SetLook(look);
-            if (i > 0) machines[i].Margin = new System.Windows.Thickness(look == CodeLook.Paper ? 40 : 24, 0, 0, 0);
+            if (i > 0) machines[i].Margin = new System.Windows.Thickness(LookTokens.Pick<double>(look, 24, 40, 24), 0, 0, 0);
         }
     }
 

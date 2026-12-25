@@ -4,10 +4,6 @@
              xmlns:local="clr-namespace:TrialsOverlay.App">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-
             <!-- The code section's buttons (Kaydet, Temizle, Düzelt) in their stage 1 look. -->
             <Style x:Key="ArtButton" TargetType="Button">
                 <Setter Property="Focusable" Value="False"/>
@@ -34,10 +30,13 @@
     </UserControl.Resources>
 
     <Grid>
-        <!-- While the layout is scaled down under a bar, its page is drawn here, unscaled over the whole live page (design
-             7's desk), or nothing is (designs 5 and 6: the shell's page art shows). Empty otherwise. -->
+        <!-- While the layout is scaled down under a bar or the live page is larger than it (maximized), its own page is hidden
+             and its page is drawn here, unscaled, over the whole live page: design 7's desk, the page art by the live page's width
+             (designs 5 and 6 in a shell that draws no page art, Modern), or nothing (designs 5 and 6 under Outlast: the shell's page
+             art shows). Empty otherwise (the normal window with no bar). -->
         <Border x:Name="FullPageHost" IsHitTestVisible="False"/>
-        <!-- The active design's layout (1120 × 684) goes here. -->
-        <Grid x:Name="LayoutHost"/>
+        <!-- The active design's layout (1120 × 684) goes here: at the live page's top and centred across it, so in a taller page
+             (maximized) it keeps its top and the room goes on below it. -->
+        <Grid x:Name="LayoutHost" VerticalAlignment="Top"/>
     </Grid>
 </UserControl>

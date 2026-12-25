@@ -19,7 +19,15 @@ public partial class BeguileInput : UserControl, ICodeInput, ILookable, ILanguag
 {
     static readonly Effect KeyShadow = MakeKeyShadow();
 
-    sealed record SymbolKey(string Symbol, Button Button, Border DarkFace, Border PaperFace);
+    // Each face is built when its look is first drawn: a hidden face would still hold its pictures.
+    sealed class SymbolKey(string symbol, Button button)
+    {
+        public string Symbol { get; } = symbol;
+        public Button Button { get; } = button;
+        public Border? Dark { get; set; }
+        public Border? Paper { get; set; }
+        public Border? Glass { get; set; }
+    }
 
     readonly BeguileMonitor[] monitors = new BeguileMonitor[4];
     readonly SlotCursor<string?> cursor = new(4);
@@ -38,7 +46,6 @@ public partial class BeguileInput : UserControl, ICodeInput, ILookable, ILanguag
             MonitorsPanel.Children.Add(monitor);
         }
         foreach (var symbol in BeguileCode.Symbols) keys.Add(AddKey(symbol));
-        ApplyLook();
         ApplyLanguage();
         Refresh();
     }
@@ -50,7 +57,8 @@ public partial class BeguileInput : UserControl, ICodeInput, ILookable, ILanguag
 
     /// <summary>
     /// <see cref="CodeLook.Dark"/>: the murder machine's plates and dark plate keys; <see cref="CodeLook.Paper"/>: ink
-    /// boxes in 128 px columns and ink-outlined keys with the symbols in ink. Changing the look keeps the control's state.
+    /// boxes in 128 px columns and ink-outlined keys with the symbols in ink; <see cref="CodeLook.Glass"/>: glass plates and
+    /// glass keys. Monitors and keys draw nothing before the first call. Changing the look keeps the control's state.
     /// </summary>
     public void SetLook(CodeLook look)
     {
@@ -137,36 +145,57 @@ public partial class BeguileInput : UserControl, ICodeInput, ILookable, ILanguag
         for (var i = 0; i < keys.Count; i++)
         {
             var key = keys[i];
-            key.Button.Content = paper ? key.PaperFace : key.DarkFace;
+            key.Button.Content = Look switch
+            {
+                CodeLook.Paper => key.Paper ??= PaperFace(key.Symbol),
+                CodeLook.Glass => key.Glass ??= GlassFace(key.Symbol),
+                _ => key.Dark ??= DarkFace(key.Symbol),
+            };
             key.Button.Margin = new Thickness(i == 0 ? 0 : paper ? 5.3 : 6, 0, 0, 0);
-            Motion.SetFeedback(key.Button, paper ? Feedback.LivePaper : Feedback.LiveDark);
+            Motion.SetFeedback(key.Button, LookTokens.Feedback(Look));
         }
     }
 
-    // Both faces are built once; the look swaps which one the key shows (same click target either way).
+    // The look swaps which face the key shows (same click target either way).
     SymbolKey AddKey(string symbol)
+    {
+        var button = new Button { Style = (Style)FindResource("PickKey") };
+        button.Click += (_, _) => PickSymbol(symbol);
+        KeysPanel.Children.Add(button);
+        return new SymbolKey(symbol, button);
+    }
+
+    static Image Icon(string symbol)
     {
         var icon = new Image { Width = 38, Height = 38, Stretch = Stretch.Uniform, Source = Art.Image(ArtNames.BeguileSymbol(symbol)) };
         RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
-        var darkFace = new Border
-        {
-            Width = 61, Height = 54, Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble), Effect = KeyShadow, Child = icon,
-        };
+        return icon;
+    }
+
+    static Border DarkFace(string symbol) => new()
+    {
+        Width = 61, Height = 54, Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate), Effect = KeyShadow, Child = Icon(symbol),
+    };
+
+    static Border GlassFace(string symbol) => new()
+    {
+        Width = 61, Height = 54, Background = GlassInk.KeyFace, BorderBrush = GlassInk.KeyBorder, BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(GlassInk.KeyRadius), Child = Icon(symbol),
+    };
+
+    static Border PaperFace(string symbol)
+    {
         var mask = SymbolInk.Mask(symbol);
         var ink = new Rectangle
         {
             Width = 30, Height = 30, Fill = PaperInk.Ink, Opacity = 0.94, OpacityMask = mask,
             Visibility = mask is null ? Visibility.Collapsed : Visibility.Visible,
         };
-        var paperFace = new Border
+        return new Border
         {
             Width = 56, Height = 46, BorderThickness = new Thickness(2), BorderBrush = PaperInk.Ink,
             CornerRadius = new CornerRadius(3, 4, 3, 4), Background = Brushes.Transparent, Child = ink,
         };
-        var button = new Button { Style = (Style)Resources["PickKey"] };
-        button.Click += (_, _) => PickSymbol(symbol);
-        KeysPanel.Children.Add(button);
-        return new SymbolKey(symbol, button, darkFace, paperFace);
     }
 
     static Effect MakeKeyShadow()

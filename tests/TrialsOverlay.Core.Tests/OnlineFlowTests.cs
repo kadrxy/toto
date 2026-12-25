@@ -24,7 +24,6 @@ public class OnlineFlowTests
     }
 
     [Theory]
-    [InlineData(LoginDenial.NoRole, LoginStep.NoRole)]
     [InlineData(LoginDenial.Cancelled, LoginStep.Cancelled)]
     [InlineData(LoginDenial.Error, LoginStep.Offline)]
     public void Step_Denied_GivesItsReason(LoginDenial reason, LoginStep expected) =>
@@ -160,16 +159,6 @@ public class OnlineFlowTests
     public void Contributes_SeedZeroIsRefused(string seed, bool expected) =>
         Assert.Equal(expected, OnlineFlow.Contributes(new AnswerEntry("RES_MT01", seed, "714", null, DateTimeOffset.UnixEpoch)));
 
-    [Fact] public void AfterNoRole_EndsTheGrace()
-    {
-        var now = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
-        var session = new SessionData(Token, "device-0001", User, now);
-        var kept = OnlineFlow.AfterNoRole(session);
-        Assert.Equal(DateTime.UnixEpoch, kept.LastOkUtc);
-        Assert.Equal(session.Token, kept.Token);
-        Assert.NotEqual(GateState.Open, OnlineGate.Decide(kept, null, now));
-    }
-
     [Fact] public void SessionData_ToString_HidesTheToken()
     {
         var text = new SessionData(Token, "device-0001", User, DateTime.UtcNow).ToString();
@@ -200,5 +189,30 @@ public class OnlineFlowTests
         Assert.Equal("https://trials.example/contact", contact?.AbsoluteUri);
         Assert.True(ServerConfig.MayOpen(contact, server));
         Assert.Null(ServerConfig.Contact(null));
+    }
+
+    // Contributor gating (spec goal 5): only a known non-contributor keeps a write local; until the first ok answer
+    // (null) a write is tried, the server decides.
+    [Theory, InlineData(null, true), InlineData(true, true), InlineData(false, false)]
+    public void Writes_OnlyAKnownNonContributorKeepsItLocal(bool? contributor, bool writes) =>
+        Assert.Equal(writes, OnlineFlow.Writes(contributor));
+
+    [Theory, InlineData(true, true, true), InlineData(true, null, false), InlineData(true, false, false), InlineData(false, true, false)]
+    public void ShowsVotes_NeedsTheOpenGateAndAKnownContributor(bool open, bool? contributor, bool shows) =>
+        Assert.Equal(shows, OnlineFlow.ShowsVotes(open, contributor));
+
+    [Fact] public void ReadProfileInput_EmptyClears_InvalidRefuses_ValidSendsNormalised()
+    {
+        const string Site = "https://outlasttrialsstats.com/";
+        foreach (var empty in new[] { null, "", "  ", "\t\n", ((char)0xFEFF).ToString() })
+            Assert.Equal(new ProfileInput(ProfileInputKind.Clear, ""), OnlineFlow.ReadProfileInput(empty));
+        Assert.Equal(ProfileInputKind.Invalid, OnlineFlow.ReadProfileInput("x").Kind);
+        Assert.Equal(ProfileInputKind.Invalid, OnlineFlow.ReadProfileInput(Site + "@a?x=1").Kind);
+        Assert.Equal(new ProfileInput(ProfileInputKind.Send, Site + "@Kadrxy"), OnlineFlow.ReadProfileInput(Site + "@Kadrxy"));
+        Assert.Equal(new ProfileInput(ProfileInputKind.Send, Site + "@a.b_c-d"), OnlineFlow.ReadProfileInput("  " + Site + "@a.b_c-d/  "));
+        Assert.Equal(new ProfileInput(ProfileInputKind.Send, Site + "profile/0f8fad5b-d9cb-469f-a165-70867728950e"),
+            OnlineFlow.ReadProfileInput(Site + "profile/0F8FAD5B-D9CB-469F-A165-70867728950E"));
+        Assert.Equal(new ProfileInput(ProfileInputKind.Send, Site + "@" + new string('a', 64)),
+            OnlineFlow.ReadProfileInput(Site + "@" + new string('a', 64)));
     }
 }

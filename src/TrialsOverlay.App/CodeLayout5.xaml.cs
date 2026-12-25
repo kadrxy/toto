@@ -45,11 +45,11 @@ public partial class CodeLayout5 : UserControl, ICodeLayout
 
     public CodeShape Shape => CodeShape.Wide;
 
-    public void Arrange(CodeParts parts, bool known, PuzzleFormat format)
+    public void Arrange(CodeParts parts, bool known, bool noCode)
     {
         Place(Column, parts.Header, 0);
         NoCodeHost.Child = null;
-        if (PuzzleCatalog.ShowsPanel(format))
+        if (noCode)
         {
             // A trial without a code: the panel replaces the whole code area (header, stamp and buttons are hidden).
             KnownPanel.Visibility = Visibility.Collapsed;

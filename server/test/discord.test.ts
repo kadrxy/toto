@@ -17,32 +17,19 @@ afterEach(() => {
 });
 
 describe('post', () => {
-  it('one button row when a button is given', async () => {
-    const f = vi.fn(async () => new Response('{}'));
-    vi.stubGlobal('fetch', f);
-    const d = await fresh();
-    await d.post('DISCORD_LOG_CHANNEL_ID', 'hello', { label: 'İzin ver', customId: 'allow:12345' });
-    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://discord.com/api/v10/channels/55555/messages');
-    expect(JSON.parse(init.body as string)).toEqual({
-      content: 'hello',
-      allowed_mentions: { parse: [] },
-      flags: 4,
-      components: [{ type: 1, components: [{ type: 2, style: 3, label: 'İzin ver', custom_id: 'allow:12345' }] }],
-    });
-  });
-  it('no components without a button', async () => {
+  it('posts the text to the channel with no pings and no components', async () => {
     const f = vi.fn(async () => new Response('{}'));
     vi.stubGlobal('fetch', f);
     const d = await fresh();
     await d.post('DISCORD_LOG_CHANNEL_ID', 'hello');
-    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://discord.com/api/v10/channels/55555/messages');
     expect(JSON.parse(init.body as string)).toEqual({ content: 'hello', allowed_mentions: { parse: [] }, flags: 4 });
   });
   it('never throws', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('down'))));
     const d = await fresh();
-    await expect(d.post('DISCORD_LOG_CHANNEL_ID', 'x', { label: 'a', customId: 'b' })).resolves.toBeUndefined();
+    await expect(d.post('DISCORD_LOG_CHANNEL_ID', 'x')).resolves.toBeUndefined();
   });
 });
 
@@ -70,18 +57,69 @@ describe('owner lookup', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('timeout'))));
     expect(await (await fresh()).ownerId()).toBeNull();
   });
-  it('a success is cached; a failure is not', async () => {
-    const fail = app({}, 500);
-    vi.stubGlobal('fetch', fail);
-    const d = await fresh();
-    expect(await d.ownerId()).toBeNull();
-    expect(d.knownOwner()).toBeNull();
-    const ok = app({ owner: { id: '999999999999999999' } });
-    vi.stubGlobal('fetch', ok);
-    expect(await d.ownerId()).toBe('999999999999999999');
-    expect(await d.ownerId()).toBe('999999999999999999');
-    expect(d.knownOwner()).toBe('999999999999999999');
-    expect(ok).toHaveBeenCalledTimes(1);
+  it('a success is cached for the life of the instance; a failure only for a minute', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const fail = app({}, 500);
+      vi.stubGlobal('fetch', fail);
+      const d = await fresh();
+      expect(await d.ownerId()).toBeNull();
+      expect(d.knownOwner()).toBeNull();
+      const ok = app({ owner: { id: '999999999999999999' } });
+      vi.stubGlobal('fetch', ok);
+      vi.advanceTimersByTime(d.OWNER_RETRY_MS);
+      expect(await d.ownerId()).toBe('999999999999999999');
+      expect(await d.ownerId()).toBe('999999999999999999');
+      expect(d.knownOwner()).toBe('999999999999999999');
+      expect(ok).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('after a failed lookup, ownerId answers null for 60 s without asking Discord, then asks again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // A Discord outage: every call would wait for the 5 s timeout.
+      const down = vi.fn(async () => Promise.reject(new Error('timeout')));
+      vi.stubGlobal('fetch', down);
+      const d = await fresh();
+      expect(d.OWNER_RETRY_MS).toBe(60_000);
+      expect(await d.ownerId()).toBeNull();
+      expect(down).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(59_999);
+      expect(await d.ownerId()).toBeNull();
+      expect(await d.ownerId()).toBeNull();
+      expect(down).toHaveBeenCalledTimes(1);
+      // A reached answer with no usable id is remembered the same way.
+      vi.advanceTimersByTime(1);
+      const odd = app({ owner: { id: 'x' } });
+      vi.stubGlobal('fetch', odd);
+      expect(await d.ownerId()).toBeNull();
+      expect(odd).toHaveBeenCalledTimes(1);
+      expect(await d.ownerId()).toBeNull();
+      expect(odd).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a later success replaces the failure at once', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.stubGlobal('fetch', app({}, 503));
+      const d = await fresh();
+      expect(await d.ownerId()).toBeNull();
+      // /api/health asks Discord itself (lookupOwner is always live) and its success is used at once, within the minute.
+      const ok = app({ owner: { id: '999999999999999999' } });
+      vi.stubGlobal('fetch', ok);
+      vi.advanceTimersByTime(1_000);
+      expect(await d.lookupOwner()).toEqual({ reached: true, id: '999999999999999999' });
+      expect(await d.ownerId()).toBe('999999999999999999');
+      expect(ok).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -20,7 +20,6 @@ public sealed class BeguileDisplay : UserControl, ILookable, ILanguageAware
             row.Children.Add(monitors[i]);
         }
         Content = row;
-        SetLook(CodeLook.Dark);
     }
 
     /// <summary>The look the control is drawn in.</summary>
@@ -28,7 +27,8 @@ public sealed class BeguileDisplay : UserControl, ILookable, ILanguageAware
 
     /// <summary>
     /// <see cref="CodeLook.Dark"/>: the murder machine's plates, 24 px apart; <see cref="CodeLook.Paper"/>: ink boxes in
-    /// 128 px columns, 32 px apart. Changing the look keeps the shown code.
+    /// 128 px columns, 32 px apart; <see cref="CodeLook.Glass"/>: glass plates, 24 px apart. The monitors draw nothing before
+    /// the first call. Changing the look keeps the shown code.
     /// </summary>
     public void SetLook(CodeLook look)
     {

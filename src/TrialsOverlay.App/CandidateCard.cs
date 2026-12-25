@@ -25,7 +25,8 @@ public enum CandidateShape { Column, Row, Wide }
 /// are drawn in the text colour, the parts only the archive gives in amber. A Broadcast card that lists no code also shows
 /// the pieces as the three slots (the entry hides its slots under the card). <see cref="CodeSection"/> fills it
 /// (<see cref="Show"/>); a layout places it and gives it its width (<see cref="FrameworkElement.Width"/>) and
-/// <see cref="Shape"/>. Codes never wrap: a code wider than the card is drawn smaller.
+/// <see cref="Shape"/>. Codes never wrap: a code wider than the card is drawn smaller. Glass: the tiles' glass card instead of
+/// the art, the Glass inks and the stamp pill, at Dark's sizes.
 /// </summary>
 public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
 {
@@ -40,7 +41,8 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
     // showing through behind the text.
     readonly Rectangle darkBase = new() { Margin = new Thickness(8, 7, 8, 7), Fill = DarkBase };
     readonly Image art = new() { Stretch = Stretch.Fill };
-    readonly Border paperFrame = new() { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(3), BorderBrush = PaperInk.Line };
+    // The frame of the looks without art (<see cref="DrawFrame"/>).
+    readonly Border frame = new();
     readonly StackPanel body = new() { VerticalAlignment = VerticalAlignment.Center };
     string trialId = "";
     string? draft;
@@ -51,10 +53,9 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
     public CandidateCard()
     {
         SnapsToDevicePixels = true;
-        art.Source = Art.Image(ArtNames.BlackveilMedium);
         root.Children.Add(darkBase);
         root.Children.Add(art);
-        root.Children.Add(paperFrame);
+        root.Children.Add(frame);
         root.Children.Add(body);
         Content = root;
         Rebuild();
@@ -63,7 +64,7 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
     /// <summary>The look the card is drawn in.</summary>
     public CodeLook Look { get; private set; }
 
-    /// <summary>Dark (designs 5 and 6) or ink on paper (design 7). Keeps what the card shows.</summary>
+    /// <summary>Dark (designs 5 and 6), ink on paper (design 7) or Glass (Modern). Keeps what the card shows.</summary>
     public void SetLook(CodeLook look)
     {
         Look = look;
@@ -105,18 +106,25 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
 
     bool Paper => Look == CodeLook.Paper;
 
-    Brush TextInk => Paper ? PaperInk.Ink : Brushes.White;
+    Brush TextInk => LookTokens.Pick(Look, Brushes.White, PaperInk.Ink, GlassInk.Ink);
 
-    Brush SoftInk => Paper ? PaperInk.Soft : DarkMuted;
+    Brush SoftInk => LookTokens.Pick(Look, DarkMuted, PaperInk.Soft, GlassInk.Soft);
 
-    Brush AmberInk => Paper ? PaperInk.Amber : PuzzleKeypad.Amber;
+    Brush AmberInk => LookTokens.Pick(Look, PuzzleKeypad.Amber, PaperInk.Amber, GlassInk.Amber);
+
+    // The single candidate's code. Glass's digits run wider: four Decoder stations at 23 would be fitted to under 0.65.
+    double SingleSize => LookTokens.Pick(Look, 23, 25, 22);
 
     void Rebuild()
     {
         var framed = shape != CandidateShape.Row;
-        darkBase.Visibility = framed && !Paper ? Visibility.Visible : Visibility.Collapsed;
+        darkBase.Visibility = framed && Look == CodeLook.Dark ? Visibility.Visible : Visibility.Collapsed;
         art.Visibility = darkBase.Visibility;
-        paperFrame.Visibility = framed && Paper ? Visibility.Visible : Visibility.Collapsed;
+        // The plate's art is asked for only when the card draws it, and a collapsed image would still hold it under Glass.
+        if (art.Visibility == Visibility.Visible && candidates is not null) art.Source = Art.Image(ArtNames.BlackveilMedium);
+        else if (Look == CodeLook.Glass) art.Source = null;
+        frame.Visibility = framed && Look != CodeLook.Dark ? Visibility.Visible : Visibility.Collapsed;
+        DrawFrame();
         body.Margin = framed ? new Thickness(16, 13, 16, 15) : new Thickness(0);
         body.Children.Clear();
         if (candidates is not { } set) return;
@@ -134,7 +142,7 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
                 // The stamp beside the code and its REF line: the wide card is short.
                 var single = set.Candidates[0];
                 var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
-                text.Children.Add(Fit(CodeLine(single, Paper ? 25 : 23), new Thickness(0)));
+                text.Children.Add(Fit(CodeLine(single, SingleSize), new Thickness(0)));
                 text.Children.Add(SeedLine(single));
                 var line = new StackPanel { Orientation = Orientation.Horizontal };
                 line.Children.Add(FoundStamp());
@@ -146,7 +154,7 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
             {
                 var single = set.Candidates[0];
                 body.Children.Add(FoundStamp());
-                body.Children.Add(Fit(CodeLine(single, Paper ? 25 : 23), new Thickness(0, 4, 0, 0)));
+                body.Children.Add(Fit(CodeLine(single, SingleSize), new Thickness(0, 4, 0, 0)));
                 body.Children.Add(SeedLine(single));
                 break;
             }
@@ -161,6 +169,24 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
                 if (broadcast) body.Children.Add(Fit(Slots(), new Thickness(0, 2, 0, 0)));
                 body.Children.Add(Hint(WindowText.CandidatesMore));
                 break;
+        }
+    }
+
+    // Paper: the ink frame. Glass: the tiles' glass card (their radius, edge and the line inside the top edge), laid under the body
+    // so the card's padding stays Dark's.
+    void DrawFrame()
+    {
+        var glass = Look == CodeLook.Glass;
+        frame.Background = glass ? GlassInk.Plate : null;
+        frame.BorderBrush = glass ? GlassInk.PlateEdge : PaperInk.Line;
+        frame.BorderThickness = new Thickness(glass ? 1 : 2);
+        frame.CornerRadius = new CornerRadius(glass ? GlassInk.PlateRadius : 3);
+        if (!glass) frame.Child = null;
+        else if (frame.Child is null)
+        {
+            var top = new Border { BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(GlassInk.PlateRadius - 1) };
+            top.SetResourceReference(Border.BorderBrushProperty, "GlassTopLine");
+            frame.Child = top;
         }
     }
 
@@ -223,8 +249,8 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
     public static FrameworkElement CodeLine(string trialId, string? draft, string code, double size, CodeLook look)
     {
         var paper = look == CodeLook.Paper;
-        var textInk = paper ? PaperInk.Ink : Brushes.White;
-        var amberInk = paper ? PaperInk.Amber : PuzzleKeypad.Amber;
+        var textInk = LookTokens.Pick(look, Brushes.White, PaperInk.Ink, GlassInk.Ink);
+        var amberInk = LookTokens.Pick(look, PuzzleKeypad.Amber, PaperInk.Amber, GlassInk.Amber);
         var format = PuzzleCatalog.For(trialId);
         if (format == PuzzleFormat.Beguile && BeguileCode.TryParse(code, out var symbols))
         {
@@ -249,7 +275,7 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
         for (var g = 0; g < groups.Count; g++)
         {
             var (symbol, parts) = groups[g];
-            var text = CodeText(size, paper);
+            var text = CodeText(size, look);
             foreach (var (part, given) in parts) text.Inlines.Add(new Run(part) { Foreground = given ? textInk : amberInk });
             FrameworkElement shown = text;
             var gap = size * 0.5;
@@ -355,12 +381,12 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center };
         var slots = CodeDraft.TryParseBroadcast(draft, out var parsed) ? parsed : Array.Empty<BroadcastSlot>();
-        var found = Paper ? PaperInk.Red : BroadcastPanel.Red;
-        var missing = Paper ? PaperInk.Faint : DarkFaint;
+        var found = LookTokens.Pick(Look, BroadcastPanel.Red, PaperInk.Red, GlassInk.Red);
+        var missing = LookTokens.Pick(Look, DarkFaint, PaperInk.Faint, GlassInk.Faint);
         for (var i = 0; i < 3; i++)
         {
             var slot = i < slots.Length ? slots[i] : default;
-            var text = CodeText(Paper ? 22 : 20, Paper);
+            var text = CodeText(Paper ? 22 : 20, Look);
             text.Margin = new Thickness(i == 0 ? 0 : 12, 0, 0, 0);
             text.Inlines.Add(slot.Letter is { } letter ? new Run(letter.ToString()) { Foreground = found } : new Run("?") { Foreground = missing });
             text.Inlines.Add(slot.Number is { } number
@@ -371,11 +397,18 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
         return row;
     }
 
-    // A code's text in the code font: the mono font in bold on dark, the typewriter font on paper (as the entry's slots).
-    static TextBlock CodeText(double size, bool paper)
+    // A code's text in the code font: the mono font in bold on dark, the typewriter font on paper (as the entry's slots), Glass's
+    // digits in ink.
+    static TextBlock CodeText(double size, CodeLook look)
     {
+        var paper = look == CodeLook.Paper;
         var text = new TextBlock { FontSize = size, FontWeight = paper ? FontWeights.Normal : FontWeights.Bold, FlowDirection = FlowDirection.LeftToRight };
-        text.SetResourceReference(TextBlock.FontFamilyProperty, paper ? "TitleFont" : "MonoFont");
+        if (look == CodeLook.Glass)
+        {
+            GlassInk.Digits(text);
+            text.Foreground = GlassInk.Ink;
+        }
+        else text.SetResourceReference(TextBlock.FontFamilyProperty, paper ? "TitleFont" : "MonoFont");
         return text;
     }
 
@@ -422,9 +455,10 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
         return note;
     }
 
-    // The green BULUNDU stamp: the KAYITLI stamp's ink (the Ok brush) and label (CodeSection), smaller.
+    // The green BULUNDU stamp: the KAYITLI stamp's ink (the Ok brush) and label (CodeSection), smaller. Glass: its pill.
     FrameworkElement FoundStamp()
     {
+        if (Look == CodeLook.Glass) return CodeStamp.GlassPill(new TextBlock { Text = WindowText.CandidatesFound.ToUpper(Strings.Current.Culture) });
         var ink = new Rectangle { Width = 64, HorizontalAlignment = HorizontalAlignment.Center };
         ink.SetResourceReference(Rectangle.FillProperty, "Ok");
         if (StampMask() is { } mask) ink.OpacityMask = mask;
@@ -456,7 +490,7 @@ public sealed class CandidateCard : UserControl, ILookable, ILanguageAware
     // The stamp art as a mask, made once (null without the art: a solid green square would be worse than no ink).
     static ImageBrush? StampMask()
     {
-        if (stampMask is null && ArtBrush.Fill(ArtNames.LevekupStamp) is ImageBrush stampBrush)
+        if (stampMask is null && ArtBrush.Fill(ArtNames.LevekupStamp, ArtWidths.Stamp) is ImageBrush stampBrush)
         {
             stampMask = new ImageBrush(stampBrush.ImageSource) { Stretch = Stretch.Uniform };
             stampMask.Freeze();

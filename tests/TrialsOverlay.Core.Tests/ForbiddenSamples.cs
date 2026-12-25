@@ -80,6 +80,46 @@ public static class OtherCaller
         key.ImportSubjectPublicKeyInfo(spki, out _);
         return key.VerifyData(data, sig, System.Security.Cryptography.HashAlgorithmName.SHA256);
     }
+    // The Run value is StartupEntry's alone (the field Registry.CurrentUser included).
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static void RunValue()
+    {
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("x", true);
+        if (key is null) return;
+        if (key.GetValue("y") is string) key.DeleteValue("y", false);
+        key.SetValue("y", "z");
+    }
+}
+
+// Stand-in for the App's StartupEntry, the one type that may touch the registry: the current user's Run key and its one value, through the
+// five tied members (Registry.CurrentUser, OpenSubKey, GetValue, SetValue, DeleteValue), each in the one overload StartupEntry uses.
+public static class StartupEntryLike
+{
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static void Apply(bool on, string command)
+    {
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
+        if (key is null || key.GetValue("TrialsOverlay") as string == command) return;
+        if (on) key.SetValue("TrialsOverlay", command);
+        else key.DeleteValue("TrialsOverlay", false);
+    }
+}
+
+// Registry members StartupEntry may never use, even though it may use the two types (called from the allowed caller on purpose).
+public static class StartupEntryMisuse
+{
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static object Machine() => Microsoft.Win32.Registry.LocalMachine;
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static object? Create(Microsoft.Win32.RegistryKey key) => key.CreateSubKey("x");
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static void SetByPath() => Microsoft.Win32.Registry.SetValue(@"HKEY_CURRENT_USER\x", "y", "z");
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static object? OpenReadOnly(Microsoft.Win32.RegistryKey key) => key.OpenSubKey("x");
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static void SetWithKind(Microsoft.Win32.RegistryKey key) => key.SetValue("x", "y", Microsoft.Win32.RegistryValueKind.String);
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static object? GetWithDefault(Microsoft.Win32.RegistryKey key) => key.GetValue("x", "y");
 }
 
 // Stand-in for the App's AutoUpdater, the one type that may hash and verify the release signature (SHA256.HashData,

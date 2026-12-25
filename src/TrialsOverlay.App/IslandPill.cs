@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
@@ -13,18 +14,22 @@ namespace TrialsOverlay.App;
 /// redrawn in place and the size snaps. With the system's animations off, or when asked not to animate, every change is
 /// instant. The pill draws only: it never takes focus and no part of it is clickable.
 /// </summary>
-public sealed class IslandPill : UserControl
+public sealed class IslandPill : UserControl, IOverlayContent
 {
     static readonly Duration MorphTime = new(TimeSpan.FromMilliseconds(300));
     static readonly Duration FadeOut = new(TimeSpan.FromMilliseconds(110));
     static readonly Duration FadeIn = new(TimeSpan.FromMilliseconds(200));
     static readonly TimeSpan FadeInStart = TimeSpan.FromMilliseconds(100);
 
-    readonly Border body = new()
+    readonly PillBody body = new()
     {
         HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
         SnapsToDevicePixels = true,
     };
+    // The pixels per DIP the current content was measured at (0 before the first measure).
+    double measuredDpi;
+    // A redraw for a DPI change is posted and has not run yet.
+    bool dpiRedrawPending;
     readonly Grid host = new();
     readonly Border rim = new() { BorderThickness = new Thickness(1), IsHitTestVisible = false };
     FrameworkElement? current;
@@ -44,6 +49,7 @@ public sealed class IslandPill : UserControl
         Focusable = false;
         host.Children.Add(rim);
         body.Child = host;
+        body.DpiMoved = OnBodyDpiChanged;
         body.SizeChanged += (_, e) =>
         {
             var radius = skin.Radius(e.NewSize.Height);
@@ -55,7 +61,10 @@ public sealed class IslandPill : UserControl
         ApplyFlow();
     }
 
-    /// <summary>The widest the body may grow (its <c>MaxWidth</c>), in DIPs; <see cref="IslandFit.MaxWidth"/> gives it.</summary>
+    /// <summary>
+    /// The widest the body may grow (its <c>MaxWidth</c>), in DIPs; <see cref="IslandFit.MaxWidth"/> gives it. Setting it, even to the
+    /// same value, ends a running morph and redraws the current model (the render harness relies on this).
+    /// </summary>
     public double Cap
     {
         get => body.MaxWidth;
@@ -63,6 +72,56 @@ public sealed class IslandPill : UserControl
         {
             body.MaxWidth = value > 0 ? value : double.PositiveInfinity;
             if (Model is not null) Redraw();
+        }
+    }
+
+    double scale = 1;
+
+    /// <summary>
+    /// The widest the pill's own layout may grow: <see cref="Cap"/>, and never over <see cref="IslandFit.WidthLimit"/> as drawn (the
+    /// limit over the size, in the body's own DIPs). The skins limit what they lay out by it.
+    /// </summary>
+    public double Limit => Math.Min(Cap, IslandFit.WidthLimit / scale);
+
+    /// <summary>
+    /// The drawn size over the 100 % size (Ayarlar > Düzen); not finite or at most 0 gives 1. It is a frozen <c>LayoutTransform</c> on the
+    /// body, so the body keeps laying itself out in its own DIPs (<see cref="Cap"/> is in them too) and the window sees the drawn size.
+    /// Setting it, even to the same value, ends a running morph and redraws the current model, like <see cref="Cap"/>.
+    /// </summary>
+    public double Scale
+    {
+        get => scale;
+        set
+        {
+            ApplyScale(value);
+            if (Model is not null) Redraw();
+        }
+    }
+
+    /// <summary>
+    /// Sets <see cref="Scale"/> and <see cref="Cap"/> together and redraws the current model once (a running morph ends, as with either
+    /// setter). A size change moves both; set one after the other, each setter redraws, the first at the new scale under the old cap.
+    /// </summary>
+    public void SetSize(double scale, double cap)
+    {
+        ApplyScale(scale);
+        body.MaxWidth = cap > 0 ? cap : double.PositiveInfinity;
+        if (Model is not null) Redraw();
+    }
+
+    void ApplyScale(double value)
+    {
+        scale = double.IsFinite(value) && value > 0 ? value : 1;
+        // Rounding the own layout to device pixels is wrong once the drawing is scaled: it would round the body (and a title's width)
+        // down by a pixel's worth of the wrong grid and end a title in an ellipsis with room to spare.
+        UseLayoutRounding = scale == 1;
+        body.SnapsToDevicePixels = scale == 1;
+        if (scale == 1) body.LayoutTransform = null;
+        else
+        {
+            var transform = new ScaleTransform(scale, scale);
+            transform.Freeze();
+            body.LayoutTransform = transform;
         }
     }
 
@@ -289,11 +348,42 @@ public sealed class IslandPill : UserControl
     // The content's size under the cap: the size the body takes when it is sized to it.
     Size Measured(FrameworkElement content)
     {
+        measuredDpi = VisualTreeHelper.GetDpi(body).PixelsPerDip;
         content.Measure(new Size(double.IsInfinity(Cap) ? double.PositiveInfinity : Cap, double.PositiveInfinity));
         return content.DesiredSize;
     }
 
-    void RaiseExtent(Size extent) => ExtentChanged?.Invoke(extent);
+    // The content is measured, and the extent raised, at the DPI the body has then: before the window's first layout that is the DPI a
+    // detached element gets (the system's), not the screen's. WPF keeps a measured element's desired size, rounded to the old device
+    // pixels, when its DPI changes under an unchanged constraint, so on a screen at another DPI (the window's first layout there, or a
+    // move to it) widths came out on the wrong pixel grid: a window short of the body, a title in an ellipsis with room to spare, a digit
+    // clipped by part of a pixel, a gap a pixel wide of its siblings. When the body reaches a DPI its content was not measured at, the
+    // model is drawn again once the layout pass that brought the change is over (a running morph ends, as for a new Cap or Scale), and
+    // the new extent is raised; drawn inside that pass, the window's new size would be lost to the pass.
+    void OnBodyDpiChanged(DpiScale dpi)
+    {
+        if (Model is null || dpiRedrawPending || dpi.PixelsPerDip == measuredDpi) return;
+        dpiRedrawPending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
+        {
+            dpiRedrawPending = false;
+            if (Model is not null && VisualTreeHelper.GetDpi(body).PixelsPerDip != measuredDpi) Redraw();
+        });
+    }
+
+    // The pill's body: it tells the pill when its DPI changes (it joins a tree at another DPI, or the tree's DPI changes).
+    sealed class PillBody : Border
+    {
+        public Action<DpiScale>? DpiMoved { get; set; }
+
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            DpiMoved?.Invoke(newDpi);
+        }
+    }
+
+    void RaiseExtent(Size extent) => ExtentChanged?.Invoke(new Size(extent.Width * scale, extent.Height * scale));
 
     /// <summary>The air above and below every island kind, in DIPs (the owner, round 2: the pill looked cramped).</summary>
     public const double VerticalPadding = 4;

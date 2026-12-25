@@ -156,12 +156,36 @@ public class SafetyGuardTests
     [InlineData("src/TrialsOverlay.App/Other.cs", "using P = System.Security.Cryptography.ProtectedData;")]
     public void Scanner_FlagsDpapiOutsideDataFolder(string path, string code) => Assert.NotEmpty(SafetyScanner.Violations(path, code));
 
+    // Start with Windows (plan 2026-12-23 keys and background, Task 5): StartupEntry.cs is the one file that may name the registry, exempt
+    // from exactly the token Registry.
+    const string StartupEntryPath = "src/TrialsOverlay.App/StartupEntry.cs";
+    const string StartupEntryCode = "using Microsoft.Win32;\nusing var key = Registry.CurrentUser.OpenSubKey(RunKey, true);\n" +
+        "if (key is null) return null;\nvar current = key.GetValue(ValueName) as string;\nkey.SetValue(ValueName, StartupCommand.For(exePath));\n" +
+        "key.DeleteValue(ValueName, false);";
+    [Fact] public void Scanner_AllowsRegistryInStartupEntry() => Assert.Empty(SafetyScanner.Violations(StartupEntryPath, StartupEntryCode));
+    [Fact] public void Scanner_AllowsRegistryInStartupEntry_BackslashPath() =>
+        Assert.Empty(SafetyScanner.Violations(StartupEntryPath.Replace('/', (char)92), StartupEntryCode));
+    [Theory]
+    [InlineData("src/TrialsOverlay.App/App.xaml.cs")]
+    [InlineData("src/TrialsOverlay.App/Relauncher.cs")]
+    [InlineData("src/TrialsOverlay.Core/StartupCommand.cs")]
+    [InlineData("src/TrialsOverlay.App/startupentry.cs")]
+    [InlineData("src/TrialsOverlay.App/GeneralPage.xaml")]
+    public void Scanner_FlagsRegistryElsewhere(string path) =>
+        Assert.Contains(SafetyScanner.Violations(path, StartupEntryCode), v => v.EndsWith("banned token 'Registry'", StringComparison.Ordinal));
+    [Theory]
+    [InlineData("using (Process.Start(info)) { }")]
+    [InlineData("File.Delete(p);")]
+    [InlineData("var c = new HttpClient();")]
+    public void Scanner_StartupEntryStillFlagsEverythingElse(string code) => Assert.NotEmpty(SafetyScanner.Violations(StartupEntryPath, code));
+
     // Each exempt type stays in its one file.
     [Theory]
     [InlineData("ServiceClient")]
     [InlineData("LinkOpener")]
     [InlineData("Relauncher")]
     [InlineData("AutoUpdater")]
+    [InlineData("StartupEntry")]
     public void Scanner_ExemptTypeStaysInItsFile(string type)
     {
         var own = "src/TrialsOverlay.App/" + type + ".cs";
@@ -443,6 +467,26 @@ public class SafetyGuardTests
         }
         Assert.Contains("assets/art", script);
         Assert.DoesNotContain("Remove-Item", script); // the script only copies into assets/; the exe and server.txt are never touched
+    }
+
+    // The bundled release notes (spec goal 8): exactly notes/updates.json goes to assets/notes, after the locale files; nothing
+    // else from notes/ (no listing, no wildcard), and the script says how many it copied.
+    [Fact] public void PrepareAssets_CopiesTheReleaseNotes()
+    {
+        ArtListInScript(out var script);
+        Assert.Contains("$notesSrc = Join-Path $root 'notes/updates.json'", script);
+        Assert.Contains("$notesDst = Join-Path $Publish 'assets/notes'", script);
+        Assert.Contains("Copy-Item -LiteralPath $notesSrc -Destination $notesDst -Force", script);
+        Assert.Contains("Write-Host \"notes: 1 -> $notesDst\"", script);
+        Assert.Matches(@"New-Item -ItemType Directory -Force -Path [^\r\n]*\$notesDst", script);
+        var mentions = System.Text.RegularExpressions.Regex.Matches(script, "'[^'\\r\\n]*notes[^'\\r\\n]*'", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            .Select(m => m.Value).Distinct().OrderBy(m => m, StringComparer.Ordinal);
+        Assert.Equal(new[] { "'assets/notes'", "'notes/updates.json'" }, mentions);
+        Assert.DoesNotMatch(new System.Text.RegularExpressions.Regex(@"(Get-ChildItem|Copy-Item)[^\r\n]*\$notes(Src|Dst)?[^\r\n]*(\*|-Recurse|-Filter)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase), script);
+        Assert.True(script.IndexOf("$notesSrc -Destination", StringComparison.Ordinal) > script.IndexOf("-Destination $localeDst", StringComparison.Ordinal),
+            "the notes are copied after the locale files");
+        Assert.True(File.Exists(Path.Combine(RepoRoot(), "notes", "updates.json")));
     }
 
     [Fact] public void SourceTree_HasNoViolations()
@@ -867,6 +911,42 @@ public class SafetyGuardTests
     {
         var tag = char.ConvertFromUtf32(0xE0001);
         Assert.Contains(SafetyScanner.Violations("N.cs", "// hidden " + tag + " marker"), s => s.Contains("format character", StringComparison.Ordinal));
+    }
+
+    // Open access (G2, G6): RouteAsync is the one ServiceClient call whose relative path comes from its caller, so it must
+    // check the route (ServiceRoute.IsValid: api/<word> with an optional ?op=) before anything is sent.
+    [Fact] public void ServiceClient_RouteAsyncChecksTheRouteFirst()
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot(), "src", "TrialsOverlay.App", "ServiceClient.cs"));
+        var declaration = text.IndexOf("Task<(int Status, byte[] Body)> RouteAsync(SessionData session, string route, byte[]? json)", StringComparison.Ordinal);
+        Assert.True(declaration >= 0, "RouteAsync is declared with the contract's signature");
+        // One RouteAsync only: no second overload without the check.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, @"\bRouteAsync\s*\("));
+        var firstSend = text.IndexOf("SendAsync(", declaration, StringComparison.Ordinal);
+        var guard = text.IndexOf("if (!ServiceRoute.IsValid(route))", declaration, StringComparison.Ordinal);
+        Assert.True(firstSend > declaration, "RouteAsync sends through SendAsync");
+        Assert.True(guard > declaration && guard < firstSend, "the route check comes before the first SendAsync in RouteAsync");
+        // The check returns at once: nothing between it and its return.
+        Assert.StartsWith("if (!ServiceRoute.IsValid(route)) return (0, Array.Empty<byte>());", text[guard..], StringComparison.Ordinal);
+    }
+
+    // Open access (G3): every request with a session carries X-Version (the app's own version), next to the token and the
+    // device id; the profile id stays the session check's alone.
+    [Fact] public void ServiceClient_SendsTheVersionWithEverySession()
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot(), "src", "TrialsOverlay.App", "ServiceClient.cs"));
+        Assert.Contains("readonly string _version = App.OwnVersion.ToString();", text, StringComparison.Ordinal);
+        var block = text.IndexOf("if (auth is not null)", StringComparison.Ordinal);
+        Assert.True(block >= 0);
+        Assert.Equal(block, text.LastIndexOf("if (auth is not null)", StringComparison.Ordinal));
+        var open = text.IndexOf('{', block);
+        var close = text.IndexOf('}', open);
+        var body = text[open..close];
+        Assert.Contains("\"X-Device\", auth.DeviceId", body, StringComparison.Ordinal);
+        Assert.Contains("request.Headers.TryAddWithoutValidation(\"X-Version\", _version);", body, StringComparison.Ordinal);
+        Assert.True(body.IndexOf("\"X-Device\"", StringComparison.Ordinal) < body.IndexOf("\"X-Version\"", StringComparison.Ordinal), "X-Version follows X-Device");
+        // Named once: no other path sends or changes it.
+        Assert.Equal(text.IndexOf("\"X-Version\"", StringComparison.Ordinal), text.LastIndexOf("\"X-Version\"", StringComparison.Ordinal));
     }
 
     internal static string RepoRoot()

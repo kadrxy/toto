@@ -17,21 +17,15 @@ public enum IslandKind { Compact, Start, Found, Candidates, Saved, Lobby, Entry,
 /// <summary>One candidate row: the code, its compact seed label (or <see cref="WindowText.NoSeed"/>, then <see cref="LabelIsText"/>).</summary>
 public sealed record IslandRow(string Code, string Label, bool LabelIsText);
 
-/// <summary>One modifier of the info row: its id (the symbol follows it) and its label (the game term in the active language, upper case).</summary>
+/// <summary>One modifier of the trial: its id (the symbol follows it) and its label (the game term in the active language, upper case).</summary>
 public sealed record IslandModifier(string Id, string Label);
 
 /// <summary>
-/// The info row under the island (F2): the trial's map and difficulty (null where the card above already draws them) and its
-/// modifiers as the window's trial card labels them, and the end-of-trial result (grade and score; null before the game's scoring
-/// block). Compares by value.
+/// The info row under the island (the info key): the trial's map and difficulty and the end-of-trial result (grade and score; null before the
+/// game's scoring block). The modifiers are not part of it: they have their own panel. Compares by value.
 /// </summary>
-public sealed record IslandInfo(string? MapName, DifficultyBadge? Difficulty, IReadOnlyList<IslandModifier> Modifiers, TrialResult? Result = null)
+public sealed record IslandInfo(string? MapName, DifficultyBadge? Difficulty, TrialResult? Result = null)
 {
-    public bool Equals(IslandInfo? other) =>
-        other is not null && MapName == other.MapName && Equals(Difficulty, other.Difficulty) && Modifiers.SequenceEqual(other.Modifiers) && Equals(Result, other.Result);
-
-    public override int GetHashCode() => HashCode.Combine(MapName, Modifiers.Count, Result);
-
     /// <summary>A score for the result chip: no group separator (a grouped "10,150" reads as 10.15 in Turkish), a minus stays a minus, the same in every language (like the other counts), no invisible format characters.</summary>
     public static string ScoreText(int score) =>
         Locales.WithoutFormatCharacters(score.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -73,7 +67,7 @@ public sealed record IslandModel(IslandKind Kind, string Title)
     /// <summary>The Decoder box the next digit goes into, an index into <see cref="Tiles"/>; null when none is selected (every other format).</summary>
     public int? SelectedTile { get; init; }
 
-    /// <summary>The info row under the content (F2); null when it is off or there is nothing to show. Never set on Entry and RefEntry.</summary>
+    /// <summary>The info row under the content (the info key); null when it is off or there is nothing to show. Never set on Start, Entry and RefEntry.</summary>
     public IslandInfo? Info { get; init; }
 
     /// <summary>How the trial ended, on the Compact pill once the run has ended and on the Lobby (the last trial's); None everywhere else.</summary>
@@ -117,7 +111,7 @@ public sealed record IslandInput(TrialState State, NetworkInfo Network, LastTria
     /// <summary>True when the Found or Candidates card has been shown long enough: the island draws the Compact pill instead (with the code line or the count chip).</summary>
     public bool Folded { get; init; }
 
-    /// <summary>The info row is on (F2).</summary>
+    /// <summary>The info row is on (the info key).</summary>
     public bool Info { get; init; }
 }
 
@@ -129,7 +123,8 @@ public static class IslandView
         var model = Build(input);
         if (model is { Kind: IslandKind.Compact or IslandKind.Found or IslandKind.Candidates or IslandKind.Lobby })
             model = model with { OpenKey = input.OpenKey };
-        if (model is not null && input.Info && model.Kind is not (IslandKind.Entry or IslandKind.RefEntry))
+        // The row is drawn exactly where the info key has one to show or hide.
+        if (model is not null && input.Info && IslandKeys.InfoRowVisible(model.Kind))
             model = model with { Info = InfoOf(input, model) };
         return model is null ? null : model with { Outcome = OutcomeOf(input, model) };
     }
@@ -142,18 +137,15 @@ public static class IslandView
         _ => TrialOutcome.None,
     };
 
-    // The info row of the run on screen, else of the last trial (the lobby). The start card already draws the map and the
-    // difficulty, so it takes only the modifiers; nothing to show gives no row.
+    // The info row of the run on screen, else of the last trial (the lobby); nothing to show gives no row. (The start card has none: it
+    // already draws the map and the difficulty.)
     static IslandInfo? InfoOf(IslandInput input, IslandModel model)
     {
-        var source = input.State is { Active: true, TrialId: not null } ? input.State : input.Last?.State;
+        var source = ModifierPanelView.Source(input.State, input.Last);
         if (source?.TrialId is not { } trialId) return null;
         if (model.Kind == IslandKind.Saved && input.Saved is { } saved && !string.Equals(saved.Trial, trialId, StringComparison.OrdinalIgnoreCase)) return null;
-        var modifiers = source.Modifiers.Where(id => !ModifierNames.IsHidden(id)).Select(id => new IslandModifier(id, ModifierNames.Text(id))).ToArray();
-        var info = model.Kind == IslandKind.Start
-            ? new IslandInfo(null, null, modifiers, source.Result)
-            : new IslandInfo(MapNames.For(trialId), DifficultyBadge.For(source.Difficulty), modifiers, source.Result);
-        return info.MapName is null && info.Difficulty is null && modifiers.Length == 0 && info.Result is null ? null : info;
+        var info = new IslandInfo(MapNames.For(trialId), DifficultyBadge.For(source.Difficulty), source.Result);
+        return info.MapName is null && info.Difficulty is null && info.Result is null ? null : info;
     }
 
     static IslandModel? Build(IslandInput input)
@@ -292,12 +284,12 @@ public static class IslandView
         };
     }
 
-    // The chip follows the Son imtihan strip: a seeded last trial when its seed has a code, a seedless one when its REF seed
-    // has a code or the run's own saved entry is in the table. A trial with no code panel never has one.
+    // The chip follows the Son imtihan strip: a seeded last trial when its seed has a code (a Soon trial's read-only code too), a
+    // seedless one when its REF seed has a code or the run's own saved entry is in the table. A trial that shows the panel never has one.
     static bool LastIsSaved(IslandInput input, LastTrial last)
     {
         var trialId = last.State.TrialId!;
-        if (PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(trialId))) return false;
+        if (PuzzleCatalog.ShowsPanel(trialId, last.State.Seed, input.Table)) return false;
         if (last.State.Seed is { } seed) return input.Table.Find(trialId, seed) is not null;
         if (input.LastRefSeed is { } refSeed && input.Table.Find(trialId, refSeed) is not null) return true;
         return input.LastRunEntry is { } own && input.Table.Find(own) is not null;

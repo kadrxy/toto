@@ -5,9 +5,9 @@ namespace TrialsOverlay.Core;
 
 /// <summary>
 /// Reads a <c>locales/&lt;id&gt;.json</c> file:
-/// <c>{ "meta": { "language", "translators" }, "app": { ... }, "game": { "difficulties", "programs", "variators" }, "trials": { ... }, "maps": { ... } }</c>
-/// (<c>trials</c>: trial id to the trial's name in this language; <c>maps</c>: map code to the map's name, upper case; both kept at
-/// the root so the game-terms import never touches them).
+/// <c>{ "meta": { "language", "translators" }, "app": { ... }, "game": { "difficulties", "programs", "variators" }, "trials": { ... }, "maps": { ... }, "variators": { ... } }</c>
+/// (<c>trials</c>: trial id to the trial's name in this language; <c>maps</c>: map code to the map's name, upper case; the root
+/// <c>variators</c>: modifier terms the game's export lacks; all kept at the root so the game-terms import never touches them).
 /// </summary>
 public static class LocaleFile
 {
@@ -15,8 +15,9 @@ public static class LocaleFile
 
     /// <summary>
     /// Total: invalid UTF-8, bad JSON, a duplicate key anywhere, a wrong shape or more than <see cref="MaxBytes"/> bytes give null.
-    /// <c>game</c>, its groups, <c>trials</c> and <c>maps</c> are optional, <c>game.programs</c> and unknown members are ignored, a <c>null</c>
-    /// value is skipped.
+    /// <c>game</c>, its groups, <c>trials</c>, <c>maps</c> and the root <c>variators</c> are optional, <c>game.programs</c> and unknown
+    /// members are ignored, a <c>null</c> value is skipped. A root <c>variators</c> that is not an object of strings is left out (an
+    /// extra the rest of the file does not depend on).
     /// </summary>
     public static LocaleData? Parse(ReadOnlySpan<byte> bytes)
     {
@@ -56,7 +57,11 @@ public static class LocaleFile
             variators = v;
         }
         if (OptionalGroup(root, "trials") is not { } trials || OptionalGroup(root, "maps") is not { } maps) return null;
-        return new LocaleData(language.GetString()!, names.ToImmutable(), app, difficulties, variators) { Trials = trials, Maps = maps };
+        var extraVariators = root.TryGetProperty("variators", out var extra) && Group(extra) is { } e ? e : ImmutableDictionary<string, string>.Empty;
+        return new LocaleData(language.GetString()!, names.ToImmutable(), app, difficulties, variators)
+        {
+            Trials = trials, Maps = maps, ExtraVariators = extraVariators,
+        };
     }
 
     /// <summary>A missing group is empty; a present one must be valid.</summary>

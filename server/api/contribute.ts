@@ -4,6 +4,7 @@ import { sql } from '../lib/db.js';
 import { post } from '../lib/discord.js';
 import { json, readJson } from '../lib/http.js';
 import { msgAdded, msgConflict, msgVotedWrong, tick } from '../lib/messages.js';
+import { mayContribute, notContributor } from '../lib/permission.js';
 import { firstWrongMark, mergedCodes, recordConfirm, setVote, votesOn } from '../lib/store.js';
 import { withdrawPost } from '../lib/withdraw.js';
 import { validContribution, type Contribution } from '../lib/validate.js';
@@ -29,6 +30,7 @@ export async function POST(req: Request): Promise<Response> {
   if (new URL(req.url).searchParams.get('op') === 'withdraw') return withdrawPost(req);
   const auth = await authenticate(req);
   if (!auth.ok) return auth.response;
+  if (!(await mayContribute(auth.user))) return notContributor();
   const body = await readJson(req);
   const c = validContribution(body);
   if (!c) return json({ error: 'invalid' }, 400);

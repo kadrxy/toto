@@ -12,7 +12,7 @@ public sealed class DecoderDisplay : UserControl, ILookable, IShapeable, ILangua
 {
     readonly StackPanel row = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     readonly List<DecoderStation> stations = new();
-    CodeLook look;
+    CodeLook? look; // null until the first SetLook: the stations draw nothing before it
 
     public DecoderDisplay()
     {
@@ -20,7 +20,7 @@ public sealed class DecoderDisplay : UserControl, ILookable, IShapeable, ILangua
     }
 
     /// <summary>The look the control is drawn in.</summary>
-    public CodeLook Look => look;
+    public CodeLook Look => look ?? CodeLook.Dark;
 
     /// <summary>The Narrow shape is stored but drawn like Wide until design 6 arranges it.</summary>
     public CodeShape Shape { get; private set; }
@@ -30,7 +30,7 @@ public sealed class DecoderDisplay : UserControl, ILookable, IShapeable, ILangua
     public void SetLook(CodeLook newLook)
     {
         look = newLook;
-        foreach (var station in stations) station.SetLook(look);
+        foreach (var station in stations) station.SetLook(newLook);
     }
 
     public void ApplyLanguage()
@@ -51,7 +51,7 @@ public sealed class DecoderDisplay : UserControl, ILookable, IShapeable, ILangua
             var part = parts[i];
             var station = new DecoderStation(trial.Stations[i].Place, false) { Margin = new Thickness(i == 0 ? 0 : gap, 0, 0, 0) };
             station.Show(part.Symbol, part.Digits.Select(c => (int?)(c - '0')).ToArray(), false, null, false);
-            station.SetLook(look);
+            if (look is { } shown) station.SetLook(shown);
             stations.Add(station);
             row.Children.Add(station);
         }

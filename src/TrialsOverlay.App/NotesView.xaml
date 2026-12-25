@@ -1,0 +1,51 @@
+<UserControl x:Class="TrialsOverlay.App.NotesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <!-- The pages' scroll bar. -->
+            <Style TargetType="ScrollBar" BasedOn="{StaticResource PageScrollBar}"/>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- The page's name (Ayarlar's). -->
+        <local:PageTitle x:Name="Title" Grid.Row="0" Margin="0,12,0,0"/>
+
+        <!-- The segmented control: three tabs over one sliding fill (the theme's SegFill) (Ayarlar's). -->
+        <Grid x:Name="TabStrip" Grid.Row="1" Width="1000" Margin="0,16,0,0" Height="46" HorizontalAlignment="Center" VerticalAlignment="Top">
+            <local:SoftShadow Style="{StaticResource CardShade}" CornerRadius="9" Margin="6,8,6,-8"/>
+            <local:PageCard x:Name="SegBar" Style="{StaticResource SegBar}">
+                <Grid x:Name="SegHost">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="4"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="4"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="SegIndicator" Style="{StaticResource SegFill}" Grid.ColumnSpan="5" Width="0" HorizontalAlignment="Left"
+                            IsHitTestVisible="False" Visibility="Hidden"/>
+                    <RadioButton x:Name="SegUpdates" Grid.Column="0" Style="{StaticResource SegTab}" GroupName="NotesPages" Click="OnSegUpdates"/>
+                    <RadioButton x:Name="SegRoadmap" Grid.Column="2" Style="{StaticResource SegTab}" GroupName="NotesPages" Click="OnSegRoadmap"/>
+                    <RadioButton x:Name="SegMurkoff" Grid.Column="4" Style="{StaticResource SegTab}" GroupName="NotesPages" Click="OnSegMurkoff"/>
+                </Grid>
+            </local:PageCard>
+        </Grid>
+
+        <!-- The three pages share the room under the control, the whole width (each scrolls on its own, its scroll bar at the
+             window's edge, its content in the 1000 column); a pick switches them. -->
+        <Grid x:Name="PageHost" Grid.Row="2">
+            <local:UpdatesPage x:Name="UpdatesPageView"/>
+            <local:RoadmapPage x:Name="RoadmapPageView" Visibility="Collapsed"/>
+            <local:MurkoffPage x:Name="MurkoffPageView" Visibility="Collapsed"/>
+        </Grid>
+    </Grid>
+</UserControl>

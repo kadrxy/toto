@@ -1,0 +1,247 @@
+<UserControl x:Class="TrialsOverlay.App.ModernLayout"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App"
+             xmlns:core="clr-namespace:TrialsOverlay.Core;assembly=TrialsOverlay.Core"
+             Width="1120" Height="684">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <!-- The hero's edge lies over its photo, as in the picture: the edge's colour alone, not GlassBorder's sum over glass. -->
+            <SolidColorBrush x:Key="HeroEdgeLine" Color="#17FFFFFF"/>
+            <!-- A glass card (the tiles, the scene card): the theme's Glass, a 1 px GlassBorder, radius 14; its one child draws the
+                 GlassTopLine inside the top edge. -->
+            <Style x:Key="GlassCard" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource Glass}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="14"/>
+            </Style>
+            <Style x:Key="GlassTop" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{StaticResource GlassTopLine}"/>
+                <Setter Property="BorderThickness" Value="0,1,0,0"/>
+                <Setter Property="CornerRadius" Value="13"/>
+            </Style>
+            <!-- A tile's label: UiFont Medium 11 in the label colour, language text, cut with an ellipsis. -->
+            <Style x:Key="TileLabel" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
+                <Setter Property="FontSize" Value="11"/>
+                <Setter Property="FontWeight" Value="Medium"/>
+                <Setter Property="Foreground" Value="{StaticResource Dim}"/>
+                <Setter Property="FlowDirection" Value="{DynamicResource TextFlow}"/>
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Setter Property="HorizontalAlignment" Value="Left"/>
+            </Style>
+            <!-- A tile's value: UiFont Bold 17 in the text colour, tabular numerals, cut with an ellipsis. -->
+            <Style x:Key="TileValue" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
+                <Setter Property="FontSize" Value="17"/>
+                <Setter Property="FontWeight" Value="Bold"/>
+                <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Setter Property="HorizontalAlignment" Value="Left"/>
+            </Style>
+            <!-- The small text after a value (the ping): 11 in the label colour, 6 after the value and 2 above its bottom. -->
+            <Style x:Key="TileSmall" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
+                <Setter Property="FontSize" Value="11"/>
+                <Setter Property="FontWeight" Value="Medium"/>
+                <Setter Property="Foreground" Value="{StaticResource Dim}"/>
+                <Setter Property="Margin" Value="6,0,0,2"/>
+                <Setter Property="VerticalAlignment" Value="Bottom"/>
+            </Style>
+            <!-- A tile's line icon on the 24 grid, centred in its 34 x 34 box. -->
+            <Style x:Key="TileFigure" TargetType="Path">
+                <Setter Property="Width" Value="24"/>
+                <Setter Property="Height" Value="24"/>
+                <Setter Property="Stroke" Value="#D9FFFFFF"/>
+                <Setter Property="StrokeThickness" Value="1.8"/>
+                <Setter Property="StrokeStartLineCap" Value="Round"/>
+                <Setter Property="StrokeEndLineCap" Value="Round"/>
+                <Setter Property="StrokeLineJoin" Value="Round"/>
+                <Setter Property="HorizontalAlignment" Value="Center"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <!-- No page of its own: the shell's ambient light (or the plain window background) is the page. The content: 4 from the top, 8 from
+         the left, 20 from the right and the bottom (1092 x 660). -->
+    <Grid Margin="8,4,20,20">
+        <!-- The trial view: the hero, the four tiles, the code area. -->
+        <Grid x:Name="TrialRoot" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="220"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="68"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- The hero: the trial's photo (cropped and set in code; without one the theme's Glass), the shade over it, the glass cards'
+                 edge over both (ruling P17), the text block at its bottom left and, in the last trial view, the back bar at its top left. -->
+            <Border x:Name="Hero" CornerRadius="14"/>
+            <Border x:Name="HeroShade" CornerRadius="14"/>
+            <Border x:Name="HeroEdge" CornerRadius="14" BorderThickness="1" BorderBrush="{StaticResource HeroEdgeLine}" IsHitTestVisible="False">
+                <Border Style="{StaticResource GlassTop}"/>
+            </Border>
+            <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="20,0,0,18">
+                <!-- The run being played now: a broadcast sign and Canlı in a pill (its corner radius, half its height, is set in code). -->
+                <Border x:Name="LivePill" HorizontalAlignment="Left" Padding="10,3,10,3" BorderThickness="1"
+                        Background="#73000000" BorderBrush="#8C545454">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="13" Height="13" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="{x:Static local:LiveGlyphs.BroadcastDot}" Fill="{StaticResource Text}"/>
+                                <Path Data="{x:Static local:LiveGlyphs.BroadcastArcs}" Stroke="{StaticResource Text}" StrokeThickness="2.4"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="{x:Static core:WindowText.LivePill}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                   FontFamily="{DynamicResource UiFont}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Text}"
+                                   FlowDirection="{DynamicResource TextFlow}"/>
+                    </StackPanel>
+                </Border>
+                <!-- One line, left to right as in design 5 (Ruling); a name too long for the hero ends in an ellipsis, whole in its tooltip. -->
+                <TextBlock x:Name="TrialTitle" FontFamily="{DynamicResource TitleFont}" FontSize="26" FontWeight="Bold"
+                           Foreground="{StaticResource Text}" FlowDirection="LeftToRight" Margin="0,7,0,2" TextWrapping="NoWrap"
+                           TextTrimming="CharacterEllipsis" MaxWidth="1052" HorizontalAlignment="Left"/>
+                <StackPanel x:Name="MapName" HorizontalAlignment="Left"/>
+            </StackPanel>
+            <Border x:Name="BackHost" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,14,0,0"/>
+
+            <!-- The four tiles: a 34 x 34 icon box, 12 apart from a text column of a label and a value. -->
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Zorluk: the game's difficulty icon, the level's name and its four-segment meter (built in code). -->
+                <Border x:Name="DifficultyTile" Grid.Column="0" Style="{StaticResource GlassCard}">
+                    <Border Style="{StaticResource GlassTop}">
+                        <Grid Margin="14,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="34"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Image x:Name="DifficultyIcon" Width="34" Height="34" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock x:Name="DifficultyLabel" Style="{StaticResource TileLabel}"/>
+                                <TextBlock x:Name="DifficultyText" Style="{StaticResource TileValue}" FlowDirection="{DynamicResource TextFlow}"/>
+                                <StackPanel x:Name="DifficultyMeter" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Border>
+
+                <!-- Bölge: four signal bars lit by the ping (built in code), the region and the ping. -->
+                <Border x:Name="RegionTile" Grid.Column="2" Style="{StaticResource GlassCard}">
+                    <Border Style="{StaticResource GlassTop}">
+                        <Grid Margin="14,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="34"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="34" Height="34" VerticalAlignment="Center">
+                                <Canvas x:Name="RegionIcon" Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock x:Name="RegionLabel" Style="{StaticResource TileLabel}"/>
+                                <!-- The region takes what the ping leaves and ends in an ellipsis, whole in its tooltip (Ruling). -->
+                                <Grid HorizontalAlignment="Left">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="RegionText" Style="{StaticResource TileValue}" FlowDirection="{DynamicResource TextFlow}"/>
+                                    <TextBlock x:Name="PingText" Grid.Column="1" Style="{StaticResource TileSmall}" FlowDirection="LeftToRight"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Border>
+
+                <!-- Süre: a stopwatch and the elapsed time. -->
+                <Border x:Name="TimeTile" Grid.Column="4" Style="{StaticResource GlassCard}">
+                    <Border Style="{StaticResource GlassTop}">
+                        <Grid Margin="14,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="34"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="34" Height="34" VerticalAlignment="Center">
+                                <Path x:Name="TimeIcon" Style="{StaticResource TileFigure}" Data="{x:Static local:LiveGlyphs.Stopwatch}"/>
+                            </Grid>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock x:Name="TimeLabel" Style="{StaticResource TileLabel}"/>
+                                <TextBlock x:Name="TimeText" Style="{StaticResource TileValue}" FlowDirection="LeftToRight"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Border>
+
+                <!-- Seed: a key and the seed row (SeedRow: the label and the value row; the REF entry stands in SeedText's place). -->
+                <Border x:Name="SeedTile" Grid.Column="6" Style="{StaticResource GlassCard}">
+                    <Border Style="{StaticResource GlassTop}">
+                        <Grid Margin="14,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="34"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="34" Height="34" VerticalAlignment="Center">
+                                <Path x:Name="SeedIcon" Style="{StaticResource TileFigure}" Data="{x:Static local:LiveGlyphs.Key}"/>
+                            </Grid>
+                            <StackPanel x:Name="SeedRow" Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock x:Name="SeedLabel" Style="{StaticResource TileLabel}"/>
+                                <Grid x:Name="SeedValueRow" HorizontalAlignment="Left">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border x:Name="RefHost" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="SeedText" Grid.Column="1" Style="{StaticResource TileValue}" FlowDirection="LeftToRight"/>
+                                    <TextBlock x:Name="SeedShort" Grid.Column="2" Style="{StaticResource TileSmall}" FlowDirection="LeftToRight"
+                                               TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Border>
+            </Grid>
+
+            <local:ModernCodeLayout x:Name="CodeArea" Grid.Row="4"/>
+        </Grid>
+
+        <!-- A scene (lobby, menu, game closed): the scene text on a glass card in the hero's place and, with a last trial, its strip in
+             the tiles' place and, under it, the last match's summary. -->
+        <Grid x:Name="SceneRoot" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="220"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Border x:Name="SceneCard" Style="{StaticResource GlassCard}">
+                <Border Style="{StaticResource GlassTop}">
+                    <TextBlock x:Name="SceneLabel" FontFamily="{DynamicResource TitleFont}" FontSize="26" FontWeight="Bold"
+                               Foreground="{StaticResource Text}" FlowDirection="{DynamicResource TextFlow}" TextWrapping="Wrap"
+                               TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"/>
+                </Border>
+            </Border>
+            <Border x:Name="StripHost" Grid.Row="2" VerticalAlignment="Top"/>
+            <!-- The match summary under the strip (spec 2026-12-25, section 3): built in code, only while there is one. -->
+            <Border x:Name="SummaryHost" Grid.Row="3" VerticalAlignment="Top" Margin="0,12,0,0"/>
+        </Grid>
+    </Grid>
+</UserControl>

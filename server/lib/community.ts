@@ -85,8 +85,6 @@ export interface CodesAnswer {
   version: string;
   entries: CodesListEntry[];
   contributors: Contributor[];
-  /** The app owner's card; absent when the owner has no `users` row (or is not known). */
-  owner?: PlayerCard;
 }
 
 const UNKNOWN_NAME = 'bilinmeyen';
@@ -277,7 +275,7 @@ export function contributorsOf(rows: AddedRow[], limit = MAX_CONTRIBUTORS): Cont
 }
 
 /**
- * The `/api/codes` answer for one caller; `version` hashes everything returned (entries, contributors, owner), so it is
+ * The `/api/codes` answer for one caller; `version` hashes everything returned (entries, contributors), so it is
  * per caller. `confirmed` is every `added` and `same` row (the contributors list); `added` alone gives `by` and `own`. `owner` is the app owner's `users` row, null when there is none.
  * An archive entry with a `by` is that person's (`credited` gives their card; one not given shows as unknown); with the
  * owner's `discord_id` the rest of the base archive is the owner's. Either way: `by` that person's card, `own` for them,
@@ -321,6 +319,5 @@ export function buildCodes(
     return [{ ...people.get(id), trial: e.trial, seed: e.seed, code: e.code, discord_id: id }];
   });
   const contributors = contributorsOf([...archiveRows, ...confirmed]);
-  const ownerCard = owner ? { owner: cardOf(owner) } : {};
-  return { version: codesVersion({ entries, contributors, ...ownerCard }), entries, contributors, ...ownerCard };
+  return { version: codesVersion({ entries, contributors }), entries, contributors };
 }

@@ -6,8 +6,10 @@ using TrialsOverlay.Core;
 namespace TrialsOverlay.App;
 
 /// <summary>
-/// The click-through window the floating island is drawn in: it holds one <see cref="IslandPill"/>, is sized to the pill's
-/// extent, centred on the game's area (<see cref="IslandFit.Place"/>) and never takes focus or a click.
+/// A click-through overlay window (the floating island's, the modifier panel's): it holds one <see cref="IOverlayContent"/>, is sized
+/// to the content's extent, sits on the game's area where its <see cref="Place"/> puts it (<see cref="FrameOf"/>) and never takes focus
+/// or a click. The content's body hangs from the place's anchor inside the window (<see cref="Align"/>), so a content that changes size
+/// grows from that anchor: a left anchor keeps its left edge, a right anchor its right edge, a bottom anchor its bottom edge.
 /// </summary>
 public partial class OverlayWindow : Window
 {
@@ -17,24 +19,71 @@ public partial class OverlayWindow : Window
     ScreenRect? _area;
     double _scale = 1;
     Size _extent;
+    HudPlace _place = HudPlace.IslandDefault;
 
-    public OverlayWindow()
+    public OverlayWindow(IOverlayContent content)
     {
         InitializeComponent();
         Opacity = 0;
-        Island = new IslandPill();
-        // The window is as wide as the larger of the old and new pill while it morphs; the pill stays in its middle.
-        Island.Body.HorizontalAlignment = HorizontalAlignment.Center;
-        Island.ExtentChanged += extent =>
+        Element = content;
+        Align(content.Body, _place);
+        content.ExtentChanged += extent =>
         {
             _extent = extent;
             Resize();
         };
-        Content = Island;
+        Content = content;
     }
 
-    /// <summary>The pill this window draws.</summary>
-    public IslandPill Island { get; }
+    /// <summary>What this window draws.</summary>
+    public IOverlayContent Element { get; }
+
+    /// <summary>
+    /// Where the window sits on the game's area (the island's default until set). A change aligns the body to the new anchor and moves
+    /// a shown window at once.
+    /// </summary>
+    public HudPlace Place
+    {
+        get => _place;
+        set
+        {
+            if (value == _place) return;
+            _place = value;
+            Align(Element.Body, value);
+            Resize();
+        }
+    }
+
+    /// <summary>
+    /// The window's frame in DIPs for a content <paramref name="extent"/> on <paramref name="areaPx"/> (the game's area, device pixels;
+    /// <paramref name="scale"/> pixels per DIP): its size whole device pixels with two to spare (<see cref="IslandFit.WindowSize"/>), its
+    /// left and top <see cref="HudFit.Place(ScreenRect, double, HudPlace, double, double)"/>'s for that size. The one placement of an
+    /// overlay window (the render harness lays its windows out through it too).
+    /// </summary>
+    public static Rect FrameOf(ScreenRect areaPx, double scale, HudPlace place, Size extent)
+    {
+        var width = IslandFit.WindowSize(extent.Width, scale);
+        var height = IslandFit.WindowSize(extent.Height, scale);
+        var (left, top) = HudFit.Place(areaPx, scale, place, width, height);
+        return new Rect(left, top, width, height);
+    }
+
+    /// <summary>The body's alignment in its window by the place's anchors: Start is left or top, Center the centre, End right or bottom.</summary>
+    public static void Align(FrameworkElement body, HudPlace place)
+    {
+        body.HorizontalAlignment = place.Horizontal switch
+        {
+            HudAnchor.Start => HorizontalAlignment.Left,
+            HudAnchor.End => HorizontalAlignment.Right,
+            _ => HorizontalAlignment.Center,
+        };
+        body.VerticalAlignment = place.Vertical switch
+        {
+            HudAnchor.Start => VerticalAlignment.Top,
+            HudAnchor.End => VerticalAlignment.Bottom,
+            _ => VerticalAlignment.Center,
+        };
+    }
 
     public IntPtr EnsureHwnd() => new WindowInteropHelper(this).EnsureHandle();
 
@@ -52,8 +101,8 @@ public partial class OverlayWindow : Window
     }
 
     /// <summary>
-    /// Sizes the window to the pill's extent and centres it on <paramref name="areaPx"/> (the game's area on its monitor, in
-    /// device pixels); <paramref name="scale"/> is the pixels per DIP. Fades in when it was hidden.
+    /// Sizes the window to the content's extent and places it on <paramref name="areaPx"/> (the game's area on its monitor, in device
+    /// pixels) by <see cref="Place"/>; <paramref name="scale"/> is the pixels per DIP. Fades in when it was hidden.
     /// </summary>
     public void ShowIn(ScreenRect areaPx, double scale)
     {
@@ -72,17 +121,21 @@ public partial class OverlayWindow : Window
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, FadeDuration) { EasingFunction = FadeEase });
     }
 
-    // The window is its pill's extent (R14), re-centred on the last area whenever the extent changes.
+    // The window is its content's extent (R14), placed again on the last area whenever the extent or the place changes.
     void Resize()
     {
         if (_extent.Width <= 0 || _extent.Height <= 0) return;
-        var width = IslandFit.WindowSize(_extent.Width, _scale);
-        Width = width;
-        Height = IslandFit.WindowSize(_extent.Height, _scale);
-        if (_area is not { } area) return;
-        var (left, top) = IslandFit.Place(area, _scale, width);
-        Left = left;
-        Top = top;
+        if (_area is not { } area)
+        {
+            Width = IslandFit.WindowSize(_extent.Width, _scale);
+            Height = IslandFit.WindowSize(_extent.Height, _scale);
+            return;
+        }
+        var frame = FrameOf(area, _scale, _place, _extent);
+        Width = frame.Width;
+        Height = frame.Height;
+        Left = frame.Left;
+        Top = frame.Top;
     }
 
     public void HideOverlay()

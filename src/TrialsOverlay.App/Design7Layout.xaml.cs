@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using TrialsOverlay.Core;
 
@@ -60,9 +61,9 @@ public partial class Design7Layout : UserControl, ILiveLayout
 
     public void ShowPage(bool shown) => PageHost.Visibility = shown ? Visibility.Visible : Visibility.Hidden;
 
-    // The desk again, for the live view to draw over the whole page under a bar; without the grain art the page is the
-    // shell's page art, which shows there already.
-    public FrameworkElement? CreateFullPage() => Desk();
+    // The desk again, for the live view to draw over the whole live page where the own page is hidden (FullDesk); without the
+    // grain art the page is the shell's page art, which shows there already.
+    public FrameworkElement? CreateFullPage() => FullDesk();
 
     // Nothing of this design runs to the page's edge (the desk is the full page).
     public void ReachLeft(double width) { }
@@ -207,16 +208,47 @@ public partial class Design7Layout : UserControl, ILiveLayout
     // Dark grainy desk with a vignette; without the grain art the stage 1 page.
     static FrameworkElement BuildPage() => Desk() ?? LayoutArt.StagePage();
 
-    // The dark grainy desk with a vignette, filling its box; null without the grain art.
-    static FrameworkElement? Desk()
+    // The dark grainy desk with a vignette, the grain covering its box (the layout's own 1120 x 684 page); null without the grain art.
+    static FrameworkElement? Desk() =>
+        Art.Image(ArtNames.Grain) is { } grain ? DeskPage(new Image { Source = grain, Stretch = Stretch.UniformToFill }) : null;
+
+    // The desk over a whole live page (the live feedback of 2026-12-24, ruling L21): blown up to cover a maximized page about twice
+    // as wide as the layout, the grain would be drawn about 1.8 times larger than on the layout's own page. So it keeps that size
+    // (the grain covering 1120 x 684: 1216 x 684 for the 1920 x 1080 art) and that place (centred on the layout, at the live page's
+    // top, where the layout sits) and is tiled outward mirror-wise (no hard seam between tiles); the shade and the vignette span the
+    // whole page. A grain with no pixel size to tile by is the own page's covering desk (Desk), so the two stay one picture; null
+    // without the grain art.
+    static FrameworkElement? FullDesk()
     {
-        if (Art.Image(ArtNames.Grain) is not { } grain) return null;
+        if (Art.Image(ArtNames.Grain) is not BitmapSource grain || grain.PixelWidth <= 0 || grain.PixelHeight <= 0) return Desk();
+        var cover = Math.Max(ShellFrame.PageWidth / grain.PixelWidth, ShellFrame.PageHeight / grain.PixelHeight);
+        var tile = new Size(grain.PixelWidth * cover, grain.PixelHeight * cover);
+        var fill = new Rectangle();
+        var page = DeskPage(fill);
+        page.SizeChanged += (_, e) =>
+        {
+            var brush = new ImageBrush(grain)
+            {
+                TileMode = TileMode.FlipXY,
+                Stretch = Stretch.Fill,
+                ViewportUnits = BrushMappingMode.Absolute,
+                Viewport = new Rect((e.NewSize.Width - tile.Width) / 2, (ShellFrame.PageHeight - tile.Height) / 2, tile.Width, tile.Height),
+            };
+            brush.Freeze();
+            fill.Fill = brush;
+        };
+        return page;
+    }
+
+    // The desk's layers over <grain>: the page colour under it, a 72 % black shade and the vignette over it, clipped to the box.
+    static Grid DeskPage(UIElement grain)
+    {
         var vignette = new RadialGradientBrush { Center = new Point(0.5, 0.45), GradientOrigin = new Point(0.5, 0.45), RadiusX = 0.75, RadiusY = 0.75 };
         vignette.GradientStops.Add(new GradientStop(Colors.Transparent, 0.35));
         vignette.GradientStops.Add(new GradientStop(Color.FromArgb(0xC0, 0, 0, 0), 1));
         vignette.Freeze();
         var page = new Grid { Background = SpacedText.Hex("#0D0E12"), ClipToBounds = true, IsHitTestVisible = false };
-        page.Children.Add(new Image { Source = grain, Stretch = Stretch.UniformToFill });
+        page.Children.Add(grain);
         page.Children.Add(new Rectangle { Fill = SpacedText.Hex("#B8000000") });
         page.Children.Add(new Rectangle { Fill = vignette });
         return page;

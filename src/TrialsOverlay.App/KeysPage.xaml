@@ -1,0 +1,66 @@
+<UserControl x:Class="TrialsOverlay.App.KeysPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App">
+    <!-- The theme's flow (KeysFlow: Outlast mirrors each row in Arabic, Modern keeps the rows and only the texts flow): three rows 10
+         apart, each a glass card with the action's name and its keycap and the row's error line under it, then Varsayılana dön at the
+         rows' trailing edge. No heading, no caption. The keycaps' texts are set in code (a chord is data: it flows left to right in every
+         language), centred in the width the code holds them at. -->
+    <StackPanel Margin="0,10,0,0" Style="{StaticResource KeysFlow}">
+        <local:PageCard x:Name="HideCard" Background="{StaticResource Glass}" BorderBrush="{StaticResource GlassBorder}" BorderThickness="1"
+                CornerRadius="{StaticResource GlassRadius}" Padding="16,12" TopLine="{StaticResource GlassTopLine}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="HideName" FlowDirection="{DynamicResource TextFlow}" FontFamily="{DynamicResource UiFont}" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button x:Name="HideKeyButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" MinWidth="120" Margin="16,0,0,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="HideKeyText" FlowDirection="{DynamicResource TextFlow}" FontFamily="{DynamicResource UiFont}" FontSize="14" FontWeight="SemiBold" TextAlignment="Center"/>
+                </Button>
+            </Grid>
+        </local:PageCard>
+        <TextBlock x:Name="HideError" FlowDirection="{DynamicResource TextFlow}" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}" TextWrapping="Wrap"
+                   Margin="{StaticResource KeysErrorGap}" Visibility="Collapsed"/>
+
+        <local:PageCard x:Name="InfoCard" Margin="0,10,0,0" Background="{StaticResource Glass}" BorderBrush="{StaticResource GlassBorder}"
+                BorderThickness="1" CornerRadius="{StaticResource GlassRadius}" Padding="16,12" TopLine="{StaticResource GlassTopLine}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="InfoName" FlowDirection="{DynamicResource TextFlow}" FontFamily="{DynamicResource UiFont}" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button x:Name="InfoKeyButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" MinWidth="120" Margin="16,0,0,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="InfoKeyText" FlowDirection="{DynamicResource TextFlow}" FontFamily="{DynamicResource UiFont}" FontSize="14" FontWeight="SemiBold" TextAlignment="Center"/>
+                </Button>
+            </Grid>
+        </local:PageCard>
+        <TextBlock x:Name="InfoError" FlowDirection="{DynamicResource TextFlow}" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}" TextWrapping="Wrap"
+                   Margin="{StaticResource KeysErrorGap}" Visibility="Collapsed"/>
+
+        <local:PageCard x:Name="QuickCard" Margin="0,10,0,0" Background="{StaticResource Glass}" BorderBrush="{StaticResource GlassBorder}"
+                BorderThickness="1" CornerRadius="{StaticResource GlassRadius}" Padding="16,12" TopLine="{StaticResource GlassTopLine}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="QuickName" FlowDirection="{DynamicResource TextFlow}" FontFamily="{DynamicResource UiFont}" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button x:Name="QuickKeyButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" MinWidth="120" Margin="16,0,0,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="QuickKeyText" FlowDirection="{DynamicResource TextFlow}" FontFamily="{DynamicResource UiFont}" FontSize="14" FontWeight="SemiBold" TextAlignment="Center"/>
+                </Button>
+            </Grid>
+        </local:PageCard>
+        <TextBlock x:Name="QuickError" FlowDirection="{DynamicResource TextFlow}" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}" TextWrapping="Wrap"
+                   Margin="{StaticResource KeysErrorGap}" Visibility="Collapsed"/>
+
+        <Button x:Name="Reset" FlowDirection="{DynamicResource TextFlow}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" Margin="0,16,0,0" Click="OnReset"/>
+    </StackPanel>
+</UserControl>

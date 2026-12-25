@@ -18,13 +18,14 @@ public static class CodeRole
     public static string? Of(DependencyObject element) =>
         AutomationProperties.GetAutomationId(element) is { Length: > 0 } role ? role : null;
 
-    static Style? pickKey;
-
-    /// <summary>A new button in the Theme's <c>PickKey</c> style (not focusable) with the live Motion feedback of the look.</summary>
+    /// <summary>
+    /// A new button in the active theme's <c>PickKey</c> style (a resource reference, found up the tree or in the
+    /// application's resources) that is not focusable, with the live Motion feedback of the look.
+    /// </summary>
     internal static Button NewKey(Feedback feedback)
     {
-        pickKey ??= (Style)new ResourceDictionary { Source = new Uri("/TrialsOverlay;component/Theme.xaml", UriKind.Relative) }["PickKey"];
-        var button = new Button { Style = pickKey, Focusable = false };
+        var button = new Button { Focusable = false };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "PickKey");
         Motion.SetFeedback(button, feedback);
         return button;
     }

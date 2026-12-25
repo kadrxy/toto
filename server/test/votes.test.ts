@@ -12,7 +12,7 @@ import { GET as codesGET } from '../api/codes.js';
 import { POST as contributePOST } from '../api/contribute.js';
 import { GET as sessionGET } from '../api/session.js';
 import { authenticate } from '../lib/auth.js';
-import { buildCodes, cardOf, codesVersion, contributorsOf, creditedIds, pickBaseEntries, pickCredits, tally, type AddedRow, type CodesAnswer, type CodesEntry, type Person, type VoteRow } from '../lib/community.js';
+import { buildCodes, cardOf, codesVersion, contributorsOf, creditedIds, pickBaseEntries, pickCredits, tally, type AddedRow, type CodesAnswer, type CodesEntry, type OwnerPerson, type Person, type VoteRow } from '../lib/community.js';
 import archive from '../data/community.json' with { type: 'json' };
 import { sql } from '../lib/db.js';
 import { knownOwner, ownerId, post } from '../lib/discord.js';
@@ -129,16 +129,22 @@ describe('buildCodes', () => {
     expect(named.map((c) => c.name)).toEqual(['Able', 'Bob']);
   });
 
-  it('owner: the owner card, absent without a users row; the version covers it', () => {
+  it('the answer has no owner; the version hashes entries and contributors only', () => {
+    const owner: OwnerPerson = { discord_id: OWNER, name: 'Kadrxy', game_name: 'Kadrxy 620km/h', game_icon: 38, game_prestige: 12, game_level: 45 };
     const none = buildCodes(base, [], [], ME);
-    expect('owner' in none).toBe(false);
-    const owner: Person = { name: 'Kadrxy', game_name: 'Kadrxy 620km/h', game_icon: 38, game_prestige: 12, game_level: 45 };
     const out = buildCodes(base, [], [], ME, owner);
-    expect(Object.keys(out)).toEqual(['version', 'entries', 'contributors', 'owner']);
-    expect(out.owner).toEqual({ name: 'Kadrxy 620km/h', icon: 38, prestige: 12, level: 45 });
-    expect(out.version).toBe(codesVersion({ entries: out.entries, contributors: out.contributors, owner: out.owner }));
-    expect(out.version).not.toBe(none.version);
-    expect(buildCodes(base, [], [], ME, { ...owner, game_level: 46 }).version).not.toBe(out.version);
+    expect(Object.keys(none)).toEqual(['version', 'entries', 'contributors']);
+    expect(Object.keys(out)).toEqual(['version', 'entries', 'contributors']);
+    expect(out.version).toBe(codesVersion({ entries: out.entries, contributors: out.contributors }));
+  });
+
+  it('the owner row credits the archive: by is the owner card, own for the owner', () => {
+    const owner: OwnerPerson = { discord_id: OWNER, name: 'Kadrxy', game_name: 'Kadrxy 620km/h', game_icon: 38, game_prestige: 12, game_level: 45 };
+    const card = { name: 'Kadrxy 620km/h', icon: 38, prestige: 12, level: 45 };
+    expect((buildCodes(base, [], [], ME, owner).entries[0] as CodesEntry).by).toEqual(card);
+    expect('own' in buildCodes(base, [], [], OWNER, owner).entries[0]).toBe(true);
+    expect('by' in buildCodes(base, [], [], ME).entries[0]).toBe(false);
+    expect(buildCodes(base, [], [], ME, { ...owner, game_level: 46 }).version).not.toBe(buildCodes(base, [], [], ME, owner).version);
   });
 
   it('the base archive belongs to the owner: by, own for the owner and the contributors count, when the owner has a users row', () => {
@@ -311,7 +317,7 @@ function install() {
   return fake;
 }
 
-const as = (id: string) => vi.mocked(authenticate).mockResolvedValue({ ok: true, user: { id, name: 'n' } });
+const as = (id: string) => vi.mocked(authenticate).mockResolvedValue({ ok: true, user: { id, name: 'n', allowed: true } });
 const send = async (body: unknown) => {
   const res = await contributePOST(new Request('https://x.test/api/contribute', { method: 'POST', body: JSON.stringify(body) }));
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
@@ -573,49 +579,51 @@ describe('GET /api/codes', () => {
     expect('own' in buildCodes([], rows, [], OTHER).entries[0]).toBe(false);
   });
 
-  it('cards from the stored preview, and the owner card', async () => {
-    db.games.set(ME, { game_name: 'Ben 620km/h', game_icon: 7, game_prestige: 0, game_level: 3 });
-    await send({ ...FREE, code: 'A1' });
+  // The first archive code nobody is credited for: the owner's, so its `by` is the owner card.
+  const OWNED_CODE = pickBaseEntries(archive).find((e) => e.by === undefined && e.seed !== '')!;
+  const archiveBy = (a: CodesAnswer) => entryOf(a, OWNED_CODE.trial, OWNED_CODE.seed).by;
+
+  it('the owner row credits the archive; /api/codes has no owner and the version matches the session', async () => {
     const plain = await codes();
-    expect(entryOf(plain, 'PF_Trial', '999999').by).toEqual({ name: 'Ben 620km/h', icon: 7, prestige: 0, level: 3 });
-    expect(plain.contributors).toEqual([CREDITED_ROW, { name: 'Ben 620km/h', count: 1, icon: 7, prestige: 0, level: 3 }]);
-    expect('owner' in plain).toBe(false);
+    expect(Object.keys(plain)).toEqual(['version', 'entries', 'contributors']);
+    expect(archiveBy(plain)).toBeUndefined();
 
     db.users.set(OWNER, 'Kadrxy');
     const withOwner = await codes();
-    expect(withOwner.owner).toEqual({ name: 'Kadrxy' });
+    expect(Object.keys(withOwner)).toEqual(['version', 'entries', 'contributors']);
+    expect(archiveBy(withOwner)).toEqual({ name: 'Kadrxy' });
     expect(withOwner.version).not.toBe(plain.version);
     db.games.set(OWNER, { game_name: 'Kadrxy 620km/h', game_icon: 38, game_prestige: 12, game_level: 45 });
     const session = (await (await sessionGET(new Request('https://x.test/api/session'))).json()) as { codesVersion: string };
     const later = await codes();
-    expect(later.owner).toEqual({ name: 'Kadrxy 620km/h', icon: 38, prestige: 12, level: 45 });
+    expect(archiveBy(later)).toEqual({ name: 'Kadrxy 620km/h', icon: 38, prestige: 12, level: 45 });
     expect(session.codesVersion).toBe(later.version);
   });
 
-  it('no owner card when the owner lookup fails or hangs', async () => {
+  it('no archive credit when the owner lookup fails or hangs', async () => {
     db.users.set(OWNER, 'Kadrxy');
     vi.mocked(ownerId).mockResolvedValue(null);
-    expect('owner' in (await codes())).toBe(false);
+    expect(archiveBy(await codes())).toBeUndefined();
     vi.mocked(ownerId).mockRejectedValue(new Error('discord down'));
-    expect('owner' in (await codes())).toBe(false);
+    expect(archiveBy(await codes())).toBeUndefined();
     vi.useFakeTimers();
     try {
       vi.mocked(ownerId).mockReturnValue(new Promise(() => {}));
       const pending = codes();
       await vi.advanceTimersByTimeAsync(2000);
-      expect('owner' in (await pending)).toBe(false);
+      expect(archiveBy(await pending)).toBeUndefined();
     } finally {
       vi.useRealTimers();
     }
   });
 
   // Each test below uses its own owner id: the store writes meta once per instance and owner.
-  it('the owner id is kept in meta, so the card and the version stay while Discord is slow or down', async () => {
+  it('the owner id is kept in meta, so the archive credit and the version stay while Discord is slow or down', async () => {
     const BOSS = '888888888888888888';
     db.users.set(BOSS, 'Boss');
     vi.mocked(ownerId).mockResolvedValue(BOSS);
     const first = await codes();
-    expect(first.owner).toEqual({ name: 'Boss' });
+    expect(archiveBy(first)).toEqual({ name: 'Boss' });
     expect(db.meta.get('owner_id')).toBe(BOSS);
 
     // A cold instance while Discord hangs: the kept id answers at once, and the lookup only warms up in the background.
@@ -624,7 +632,7 @@ describe('GET /api/codes', () => {
     const t = performance.now();
     const down = await codes();
     expect(performance.now() - t).toBeLessThan(1000);
-    expect(down.owner).toEqual({ name: 'Boss' });
+    expect(archiveBy(down)).toEqual({ name: 'Boss' });
     expect(down.version).toBe(first.version);
     expect(ownerId).toHaveBeenCalledTimes(1);
     vi.mocked(ownerId).mockResolvedValue(null);
@@ -640,19 +648,19 @@ describe('GET /api/codes', () => {
     db.users.set(NEW, 'New');
     db.meta.set('owner_id', OLD);
     vi.mocked(knownOwner).mockReturnValue(NEW);
-    expect((await codes()).owner).toEqual({ name: 'New' });
+    expect(archiveBy(await codes())).toEqual({ name: 'New' });
     expect(db.meta.get('owner_id')).toBe(NEW);
     await codes();
     expect(db.metaWrites).toBe(1);
     expect(ownerId).not.toHaveBeenCalled();
   });
 
-  it('a failed meta write still answers with the card, and is tried again', async () => {
+  it('a failed meta write still answers with the archive credit, and is tried again', async () => {
     const SOLO = '444444444444444444';
     db.users.set(SOLO, 'Solo');
     vi.mocked(knownOwner).mockReturnValue(SOLO);
     db.metaDown = true;
-    expect((await codes()).owner).toEqual({ name: 'Solo' });
+    expect(archiveBy(await codes())).toEqual({ name: 'Solo' });
     db.metaDown = false;
     await codes();
     expect(db.meta.get('owner_id')).toBe(SOLO);
@@ -663,8 +671,16 @@ describe('GET /api/codes', () => {
     db.users.set(LIVE, 'Live');
     db.meta.set('owner_id', 'x');
     vi.mocked(ownerId).mockResolvedValue(LIVE);
-    expect((await codes()).owner).toEqual({ name: 'Live' });
+    expect(archiveBy(await codes())).toEqual({ name: 'Live' });
     expect(db.meta.get('owner_id')).toBe(LIVE);
+  });
+
+  it('cards from the stored preview', async () => {
+    db.games.set(ME, { game_name: 'Ben 620km/h', game_icon: 7, game_prestige: 0, game_level: 3 });
+    await send({ ...FREE, code: 'A1' });
+    const plain = await codes();
+    expect(entryOf(plain, 'PF_Trial', '999999').by).toEqual({ name: 'Ben 620km/h', icon: 7, prestige: 0, level: 3 });
+    expect(plain.contributors).toEqual([CREDITED_ROW, { name: 'Ben 620km/h', count: 1, icon: 7, prestige: 0, level: 3 }]);
   });
 
   it('the version changes with a vote and matches the session codesVersion', async () => {
@@ -679,8 +695,8 @@ describe('GET /api/codes', () => {
   });
 
   it('the auth answer passes through', async () => {
-    vi.mocked(authenticate).mockResolvedValue({ ok: false, response: new Response('{"ok":false,"reason":"no-role"}', { status: 403 }) });
-    expect((await codesGET(new Request('https://x.test/api/codes'))).status).toBe(403);
+    vi.mocked(authenticate).mockResolvedValue({ ok: false, response: new Response('{"ok":false,"reason":"signed-out"}', { status: 401 }) });
+    expect((await codesGET(new Request('https://x.test/api/codes'))).status).toBe(401);
   });
 });
 
@@ -823,8 +839,6 @@ describe('POST /api/contribute?op=withdraw', () => {
 
   it('the auth answer passes through and nothing is deleted', async () => {
     seedRows();
-    vi.mocked(authenticate).mockResolvedValue({ ok: false, response: new Response('{"ok":false,"reason":"no-role"}', { status: 403 }) });
-    expect((await wd({ all: true })).status).toBe(403);
     vi.mocked(authenticate).mockResolvedValue({ ok: false, response: new Response('{"ok":false,"reason":"signed-out"}', { status: 401 }) });
     expect((await wd({ all: true })).status).toBe(401);
     expect(db.contributions).toHaveLength(5);

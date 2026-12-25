@@ -72,23 +72,31 @@ public class TrialNamesTests
     }
 
     [Fact]
-    public void Turkish_file_names_every_catalog_trial_and_nothing_else()
+    public void Turkish_file_names_every_catalog_trial_and_level_and_nothing_else()
     {
         var trials = TestLanguage.Load(Locales.Turkish)!.Trials;
-        Assert.Equal(TrialCatalog.Ids.OrderBy(i => i, StringComparer.Ordinal), trials.Keys.OrderBy(i => i, StringComparer.Ordinal));
+        Assert.Equal(TrialCatalog.Ids.Concat(MapNames.LevelNames).OrderBy(i => i, StringComparer.Ordinal), trials.Keys.OrderBy(i => i, StringComparer.Ordinal));
+        Assert.Equal("Malikâne", trials["release2_havana"]);
         Assert.All(trials.Values, name => Assert.False(string.IsNullOrWhiteSpace(name)));
         Assert.Equal("Cinayeti Çöz", trials["RES_MT01"]);
         Assert.Equal("Yayını İptal Et", trials["TSR_MT01"]);
     }
 
+    [Theory]
+    [InlineData("PFC_MT01", "Hapishaneden Kaç")]
+    [InlineData("RES_MT03", "Sevilenlerden Kaç")]
+    [InlineData("BL_Trial", "Kan Torbasını Kirlet")]
+    public void Turkish_file_gives_the_season8_trials_the_games_own_names(string id, string name)
+        => Assert.Equal(name, TestLanguage.Load(Locales.Turkish)!.Trials[id]);
+
     [Fact]
-    public void Other_files_name_only_catalog_trials()
+    public void Other_files_name_only_catalog_trials_and_levels()
     {
         foreach (var id in Locales.All)
         {
             var data = TestLanguage.Load(id);
             Assert.NotNull(data);
-            Assert.All(data.Trials.Keys, key => Assert.Contains(key, TrialCatalog.Ids));
+            Assert.All(data.Trials.Keys, key => Assert.Contains(key, TrialCatalog.Ids.Concat(MapNames.LevelNames)));
         }
     }
 }

@@ -12,7 +12,8 @@ namespace TrialsOverlay.App;
 /// The İstatistik tab: how many codes are saved in total and per trial (a bar per trial against its 1000 seeds), the
 /// code trials that still have none, and under them the Katkı verenler card (release 1.3.0: the server's first ten
 /// contributors with their badges and code counts; hidden without any). It reads the store's current table each time it
-/// is shown; the card also follows the store's community changes.
+/// is shown, and while it is the shown page it redraws at once on every change of the store (a record saved, changed or
+/// removed, new community codes); the card also follows the store's community changes.
 /// </summary>
 public partial class StatsView : UserControl
 {
@@ -22,9 +23,10 @@ public partial class StatsView : UserControl
     /// <summary>How many of the server's contributors the Katkı verenler card shows (most codes first).</summary>
     public const int ContributorsShown = 10;
 
-    static readonly Brush RankInk = SpacedText.Hex("#66FFFFFF");
-    static readonly Brush CountInk = SpacedText.Hex("#80FFFFFF");
-    static readonly Brush RowLine = SpacedText.Hex("#0FFFFFFF");
+    static readonly Brush NoPhoto = SpacedText.Hex("#0DFFFFFF");
+
+    // Each trial's picture, made once for this page: the grey one of a chip and the colour one of a row.
+    readonly Dictionary<(string Name, bool Grey), ImageBrush?> _photos = new();
 
     AnswerStore? _store;
     // The list the Katkı verenler card was built from: a vote keeps the store's list, so it does not rebuild the card.
@@ -33,28 +35,58 @@ public partial class StatsView : UserControl
     public StatsView()
     {
         InitializeComponent();
-        PlateImage.Source = Art.Image(ArtNames.BlackveilMedium);
-        TotalIcon.Source = Art.Image(ArtNames.TagSave);
-        TrialsIcon.Source = Art.Image(ArtNames.ObjectifTargetPractice);
+        TotalIcon.Source = PageGlyphs.Icon(ArtNames.TagSave, PageGlyphs.Save);
+        TrialsIcon.Source = PageGlyphs.Icon(ArtNames.ObjectifTargetPractice, PageGlyphs.Bundled("crosshair"));
+        if (!PageGlyphs.DrawsArt) HoldColumn();
         ApplyLanguage();
     }
 
+    // Modern: the column stands under the page's title, where the pages that do not scroll have theirs, so it is placed from the
+    // scroller's whole width and the scroll bar takes only the margin beside it. Centred in what the bar leaves, it would move.
+    void HoldColumn()
+    {
+        Column.HorizontalAlignment = HorizontalAlignment.Left;
+        Scroll.SizeChanged += (_, e) => Column.Margin = new Thickness(Math.Max(0, (e.NewSize.Width - Column.Width) / 2), 0, 0, 20);
+    }
+
     /// <summary>
-    /// Hands the page the saved-codes store; it is read at each <see cref="Refresh"/>. The Katkı verenler card also follows
-    /// the store's community changes at once (a codes sync, a sign-out), shown or not.
+    /// Hands the page the saved-codes store; it is read at each <see cref="Refresh"/>. While the page is the shown one it
+    /// follows the store's changes at once (<see cref="AnswerStore.Changed"/>); the Katkı verenler card also follows the
+    /// store's community changes at once (a codes sync, a sign-out), shown or not.
     /// </summary>
     public void Bind(AnswerStore store)
     {
-        if (_store is { } old) old.CommunityChanged -= FollowContributors;
+        if (_store is { } old)
+        {
+            old.Changed -= FollowCodes;
+            old.CommunityChanged -= FollowContributors;
+        }
         _store = store;
+        store.Changed += FollowCodes;
         store.CommunityChanged += FollowContributors;
         Refresh(false);
+    }
+
+    /// <summary>Stops following the store (the shell is being replaced, <see cref="ShellView.Release"/>).</summary>
+    public void Release()
+    {
+        if (_store is not { } store) return;
+        store.Changed -= FollowCodes;
+        store.CommunityChanged -= FollowContributors;
+    }
+
+    // A record saved, changed or removed, or new community codes. The page that is shown (its own Visibility: ShellView shows one
+    // page at a time) redraws at once, also while the window is hidden or minimized, so it is current when the window shows again;
+    // a page that is not shown is read again when it is next shown (ShellView.Show).
+    void FollowCodes()
+    {
+        if (Visibility == Visibility.Visible) Refresh(false);
     }
 
     /// <summary>Re-texts the page in the active language and rebuilds it without animation.</summary>
     public void ApplyLanguage()
     {
-        PlateTitle.Text = WindowText.TabStats;
+        Title.Text = WindowText.TabStats;
         TotalCaption.Text = WindowText.StatsSavedCodes;
         TrialsCaption.Text = WindowText.StatsTrialsWithCodes;
         SettingsView.SetLabel(MissingLabel, WindowText.StatsNoCodesYet);
@@ -78,14 +110,13 @@ public partial class StatsView : UserControl
     /// </summary>
     public void Refresh(bool animate)
     {
-        var stats = CodeStats.For(_store?.Table ?? AnswerTable.Empty);
+        var stats = CodeStats.For(_store?.Table ?? AnswerTable.Empty, _store?.Own);
         TotalNumber.Text = stats.Total.ToString(CultureInfo.InvariantCulture);
         TrialsNumber.Inlines.Clear();
         TrialsNumber.Inlines.Add(new System.Windows.Documents.Run(stats.WithCodes.ToString(CultureInfo.InvariantCulture)));
         TrialsNumber.Inlines.Add(new System.Windows.Documents.Run(" / " + stats.CodeTrials.ToString(CultureInfo.InvariantCulture))
         {
-            FontSize = 18,
-            Foreground = new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF)),
+            Style = (Style)FindResource("StatOf"),
         });
 
         Rows.Children.Clear();
@@ -125,7 +156,7 @@ public partial class StatsView : UserControl
     }
 
     // One row: the rank, the avatar badge (its chip hangs below it), the name (trimmed) and "{n} kod" at the right.
-    static UIElement ContributorRow(int rank, Contributor entry, bool first)
+    UIElement ContributorRow(int rank, Contributor entry, bool first)
     {
         var row = new Grid();
         foreach (var width in new[] { 26.0, 14, 34, 14, 0, 12, -1 })
@@ -137,7 +168,7 @@ public partial class StatsView : UserControl
         {
             Text = rank.ToString(CultureInfo.InvariantCulture),
             FontSize = 15,
-            Foreground = RankInk,
+            Foreground = InkScale.Active.At(0x66),
             FlowDirection = FlowDirection.LeftToRight,
             TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
@@ -150,7 +181,7 @@ public partial class StatsView : UserControl
             Text = entry.Player.Name,
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
-            Foreground = Brushes.White,
+            Foreground = (Brush)FindResource("Text"),
             FlowDirection = FlowDirection.LeftToRight,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
@@ -162,7 +193,7 @@ public partial class StatsView : UserControl
             Text = WindowText.CreditsCodeCount(entry.Count),
             FontSize = 13,
             FontWeight = FontWeights.Medium,
-            Foreground = CountInk,
+            Foreground = InkScale.Active.At(0x80),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -173,7 +204,7 @@ public partial class StatsView : UserControl
         {
             Child = row,
             Padding = new Thickness(14, 9, 20, 15),
-            BorderBrush = RowLine,
+            BorderBrush = (Brush)FindResource("CardLine"),
             BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0),
         };
     }
@@ -184,10 +215,9 @@ public partial class StatsView : UserControl
         foreach (var width in new[] { 66.0, 250, 0, 104, 72 })
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = width == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(width) });
 
-        var photo = Photo(stat.TrialId, 66, 40, 4, grey: false);
+        // The 66 px column cuts a 66 px photo at 10 to 56; Modern's photo is that wide itself, so its right corners stay round.
+        var photo = Photo(stat.TrialId, PageGlyphs.DrawsArt ? 66 : 56, 40, "StatThumb", grey: false);
         photo.Margin = new Thickness(10, 0, 0, 0);
-        photo.BorderBrush = new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
-        photo.BorderThickness = new Thickness(1);
         Place(row, photo, 0);
 
         Place(row, new TextBlock
@@ -210,7 +240,7 @@ public partial class StatsView : UserControl
             FlowDirection = FlowDirection.LeftToRight,
             FontSize = 14,
             FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)),
+            Foreground = InkScale.Active.At(0xCC),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             TextAlignment = TextAlignment.Right,
@@ -221,17 +251,15 @@ public partial class StatsView : UserControl
         count.Inlines.Add(new System.Windows.Documents.Run(text[cut..])
         {
             FontSize = 13,
-            Foreground = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)),
+            Foreground = InkScale.Active.At(0x66),
         });
         Place(row, count, 3);
 
         Place(row, new TextBlock
         {
-            Style = (Style)FindResource("BodyText"),
+            Style = (Style)FindResource("StatPercent"),
             FlowDirection = FlowDirection.LeftToRight,
             Text = CodeStats.PercentText(stat.Count, Strings.Current.Culture),
-            FontSize = 17,
-            FontWeight = FontWeights.Bold,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             TextAlignment = TextAlignment.Right,
@@ -241,29 +269,36 @@ public partial class StatsView : UserControl
         {
             Child = row,
             Padding = new Thickness(0, 0, 18, 0),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = (Brush)FindResource("CardLine"),
             BorderThickness = new Thickness(0, index == 0 ? 0 : 1, 0, 0),
         };
     }
 
-    // The track and the red fill. The fill is Share of the track wide (at least 3 px when there is a code) and grows
-    // from the left edge through ScaleX.
+    // The track and the red fill (the theme's StatTrack and StatFill). The fill is Share of the track wide (at least 3 px when
+    // there is a code) and grows from the left edge through ScaleX.
     UIElement BuildBar(TrialStat stat, int index, bool animate)
     {
-        var track = new Grid();
         var scale = new ScaleTransform(animate ? 0 : 1, 1);
         var fill = new Border
         {
-            CornerRadius = new CornerRadius(4),
+            Style = (Style)FindResource("StatFill"),
             HorizontalAlignment = HorizontalAlignment.Left,
-            Background = new LinearGradientBrush(Color.FromRgb(0xD9, 0x36, 0x36), Color.FromRgb(0xF4, 0x5B, 0x5B), 0),
             RenderTransform = scale,
             RenderTransformOrigin = new Point(0, 0.5),
         };
-        var shell = new Border { Height = 8, Margin = new Thickness(16, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)), ClipToBounds = true, Child = track };
-        track.Children.Add(fill);
+        // The fill is never wider than the track and both have rounded ends, so Modern sets no clip. Outlast keeps the one its
+        // pixels were drawn with (it snaps the bar's edges).
+        var track = new Border
+        {
+            Style = (Style)FindResource("StatTrack"),
+            Height = 8,
+            Margin = new Thickness(16, 0, 16, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = fill,
+            ClipToBounds = PageGlyphs.DrawsArt,
+        };
         track.SizeChanged += (_, e) =>
-            fill.Width = stat.Count > 0 ? Math.Max(3, Math.Round(stat.Share * e.NewSize.Width)) : 0;
+            fill.Width = stat.Count > 0 ? Math.Min(e.NewSize.Width, Math.Max(3, Math.Round(stat.Share * e.NewSize.Width))) : 0;
         if (animate)
         {
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(BarMs)))
@@ -272,7 +307,7 @@ public partial class StatsView : UserControl
                 EasingFunction = Motion.OutCurve,
             });
         }
-        return shell;
+        return track;
     }
 
     UIElement BuildChip(string id)
@@ -283,48 +318,72 @@ public partial class StatsView : UserControl
             Text = TrialCatalog.TrialName(id),
             FontSize = 13,
             FontWeight = FontWeights.Medium,
-            Foreground = new SolidColorBrush(Color.FromArgb(0xA6, 0xFF, 0xFF, 0xFF)),
+            Foreground = InkScale.Active.At(0xA6),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0),
         };
         var content = new StackPanel { Orientation = Orientation.Horizontal };
-        content.Children.Add(Photo(id, 38, 24, 3, grey: true));
+        content.Children.Add(Photo(id, 38, 24, "StatChipThumb", grey: true));
         content.Children.Add(name);
         return new Border
         {
+            Style = (Style)FindResource("StatChip"),
             Height = 34,
-            CornerRadius = new CornerRadius(7),
             Padding = new Thickness(5, 0, 12, 0),
             Margin = new Thickness(0, 0, 8, 8),
-            Background = new SolidColorBrush(Color.FromArgb(0xD9, 0x16, 0x17, 0x1C)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(1),
             Child = content,
         };
     }
 
-    // The trial photo cropped to the box, or a plain dark box when the trial has no photo. A chip's photo is grey and dimmed.
-    static Border Photo(string trialId, double width, double height, double radius, bool grey)
+    // The trial photo cropped to the box (its look is the theme's), or a plain dark box when the trial has no photo. A chip's photo
+    // is grey and dimmed.
+    Border Photo(string trialId, double width, double height, string style, bool grey)
     {
         var box = new Border
         {
+            Style = (Style)FindResource(style),
             Width = width,
             Height = height,
-            CornerRadius = new CornerRadius(radius),
-            Background = new SolidColorBrush(Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF)),
+            Background = NoPhoto,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var name = ArtNames.Photo(trialId);
-        if (name is null || Art.Image(name) is not { } image) return box;
-        if (grey && image is BitmapSource bitmap)
-        {
-            var gray = new FormatConvertedBitmap(bitmap, PixelFormats.Gray8, null, 0);
-            gray.Freeze();
-            image = gray;
-        }
-        box.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        if (ArtNames.Photo(trialId) is not { } name || PhotoBrush(name, grey) is not { } brush) return box;
+        box.Background = brush;
         if (grey) box.Opacity = 0.55;
         return box;
+    }
+
+    ImageBrush? PhotoBrush(string name, bool grey)
+    {
+        if (_photos.TryGetValue((name, grey), out var made)) return made;
+        if (Art.Image(name, ArtWidths.ListPhoto) is { } image)
+        {
+            if (grey && image is BitmapSource bitmap) image = Grey(bitmap);
+            made = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+            made.Freeze();
+        }
+        return _photos[(name, grey)] = made;
+    }
+
+    // <photo> in grey, frozen. The art's clear rim has #646464 under it, which shows as the thin frame of a chip's photo; a photo decoded
+    // small has lost that colour (its clear pixels are black), so it goes under the photo again.
+    static BitmapSource Grey(BitmapSource photo)
+    {
+        const int Rim = 0x64;
+        int width = photo.PixelWidth, height = photo.PixelHeight;
+        var pixels = new byte[width * height * 4];
+        new FormatConvertedBitmap(photo, PixelFormats.Pbgra32, null, 0).CopyPixels(pixels, width * 4, 0);
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            var under = Rim * (255 - pixels[i + 3]) / 255;
+            for (var c = 0; c < 3; c++) pixels[i + c] = (byte)Math.Min(255, pixels[i + c] + under);
+        }
+        // The grey pixels are copied out: the converted picture would hold the coloured one too.
+        var shades = new byte[width * height];
+        new FormatConvertedBitmap(Art.Opaque(pixels, width, height), PixelFormats.Gray8, null, 0).CopyPixels(shades, width, 0);
+        var grey = BitmapSource.Create(width, height, 96, 96, PixelFormats.Gray8, null, shades, width);
+        grey.Freeze();
+        return grey;
     }
 
     static void Place(Grid grid, UIElement child, int column)

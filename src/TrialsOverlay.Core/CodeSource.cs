@@ -27,13 +27,14 @@ public sealed record CodeSource(SourceKind Kind, PlayerCard? By, CodeMeta? Votes
     /// community code (<see cref="AnswerStore.ShowsCommunity"/>); a community code with <c>by</c> is
     /// <see cref="SourceKind.Added"/>, without it (or without metadata) <see cref="SourceKind.Archive"/>. The vote row shows
     /// only under a community code with metadata that the caller did not contribute (<see cref="CodeMeta.Own"/>), while
-    /// <paramref name="gateOpen"/> and for a real seed (<see cref="OnlineFlow.MayVote"/>).
+    /// <paramref name="votesShow"/> (the gate is open and the session is a contributor, <see cref="OnlineFlow.ShowsVotes"/>)
+    /// and for a real seed (<see cref="OnlineFlow.MayVote"/>).
     /// </summary>
-    public static CodeSource For(AnswerStore store, string trial, string seed, bool gateOpen)
+    public static CodeSource For(AnswerStore store, string trial, string seed, bool votesShow)
     {
         if (!store.ShowsCommunity(trial, seed)) return OwnRecord;
         var meta = store.MetaFor(trial, seed);
-        var votes = gateOpen && OnlineFlow.MayVote(seed) && meta is { Own: false } ? meta : null;
+        var votes = votesShow && OnlineFlow.MayVote(seed) && meta is { Own: false } ? meta : null;
         return meta?.By is { } by ? new CodeSource(SourceKind.Added, by, votes) : new CodeSource(SourceKind.Archive, null, votes);
     }
 

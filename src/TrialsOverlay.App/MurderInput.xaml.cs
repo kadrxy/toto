@@ -12,7 +12,10 @@ public partial class MurderInput : UserControl, ICodeInput, ILookable
     static readonly double[] PaperTilt = { -0.8, 0.9, -0.4 };
 
     readonly MurderMachine[] machines = new MurderMachine[3];
-    readonly List<(Border Key, TextBlock Text)> padKeys = new();
+    // A key is its hit area (the outer border) and its face, which draws the key in every look: as wide as the hit area in Dark and
+    // Paper, 46 wide inside its 50 in Glass. The digit lies directly in the bordered element, as before: with the border one level
+    // further out it moves a device pixel at 150 %.
+    readonly List<(Border Key, Border Face, TextBlock Text)> padKeys = new();
     readonly SlotCursor<int?> cursor = new(3);
     static readonly Brush DarkInk = SpacedText.Hex("#16171B");
 
@@ -36,16 +39,14 @@ public partial class MurderInput : UserControl, ICodeInput, ILookable
             var text = new TextBlock
             {
                 Text = d.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                FontSize = 23, FontWeight = FontWeights.Bold,
-                Foreground = DarkInk,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             };
-            text.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
-            var key = new Border { Width = 50, Height = 42, Margin = new Thickness(1, 0, 1, 0), Background = ArtBrush.Fill(ArtNames.TagBase), Child = text };
+            var face = new Border { Child = text };
+            var key = new Border { Width = 50, Height = 42, Margin = new Thickness(1, 0, 1, 0), Child = face };
             key.SetResourceReference(FrameworkElement.CursorProperty, "PointerCursor");
             System.Windows.Automation.AutomationProperties.SetName(key, text.Text);
             key.MouseLeftButtonDown += (_, _) => EnterDigit(value);
-            padKeys.Add((key, text));
+            padKeys.Add((key, face, text));
             PadPanel.Children.Add(key);
         }
         Refresh();
@@ -58,27 +59,43 @@ public partial class MurderInput : UserControl, ICodeInput, ILookable
 
     /// <summary>
     /// <see cref="CodeLook.Dark"/> is the stage 1 drawing; <see cref="CodeLook.Paper"/> draws ink boxes on paper and
-    /// boxed typewriter digits. Sizes and hit areas are the same in both. Changing the look keeps the control's state.
+    /// boxed typewriter digits; <see cref="CodeLook.Glass"/> glass plates and narrower key faces. Hit areas are the same in
+    /// all. The machines and keys draw nothing before the first call. Changing the look keeps the control's state.
     /// </summary>
     public void SetLook(CodeLook look)
     {
         Look = look;
-        var paper = look == CodeLook.Paper;
+        var glass = look == CodeLook.Glass;
         for (var i = 0; i < 3; i++)
         {
             machines[i].SetLook(look);
-            if (i > 0) machines[i].Margin = new Thickness(paper ? 40 : 24, 0, 0, 0);
+            if (i > 0) machines[i].Margin = new Thickness(LookTokens.Pick<double>(look, 24, 40, 24), 0, 0, 0);
         }
-        foreach (var (key, text) in padKeys)
+        // The tag art is Dark's alone, so it is not an argument of Pick (which would load it in every look).
+        var background = look switch
         {
-            key.Background = paper ? Brushes.Transparent : ArtBrush.Fill(ArtNames.TagBase);
-            key.BorderBrush = paper ? PaperInk.Ink : null;
-            key.BorderThickness = new Thickness(paper ? 2 : 0);
-            key.CornerRadius = new CornerRadius(paper ? 3 : 0);
-            text.Foreground = paper ? PaperInk.Ink : DarkInk;
-            text.FontWeight = paper ? FontWeights.Normal : FontWeights.Bold;
-            text.FontSize = paper ? 25 : 23;
-            text.SetResourceReference(TextBlock.FontFamilyProperty, paper ? "TitleFont" : "MonoFont");
+            CodeLook.Paper => Brushes.Transparent,
+            CodeLook.Glass => GlassInk.KeyFace,
+            _ => ArtBrush.Fill(ArtNames.TagBase),
+        };
+        var border = LookTokens.Pick<Brush?>(look, null, PaperInk.Ink, GlassInk.KeyBorder);
+        var thickness = new Thickness(LookTokens.Pick<double>(look, 0, 2, 1));
+        var radius = new CornerRadius(LookTokens.Pick<double>(look, 0, 3, GlassInk.KeyRadius));
+        foreach (var (key, face, text) in padKeys)
+        {
+            // Glass: the hit area around the face is clear but still takes the click.
+            key.Background = glass ? Brushes.Transparent : null;
+            face.Background = background;
+            face.BorderBrush = border;
+            face.BorderThickness = thickness;
+            face.CornerRadius = radius;
+            face.Width = glass ? 46 : double.NaN;
+            text.ClearValue(System.Windows.Documents.Typography.NumeralAlignmentProperty);
+            if (glass) GlassInk.Digits(text);
+            else text.SetResourceReference(TextBlock.FontFamilyProperty, look == CodeLook.Paper ? "TitleFont" : "MonoFont");
+            text.Foreground = LookTokens.Pick<Brush>(look, DarkInk, PaperInk.Ink, GlassInk.Ink);
+            text.FontWeight = LookTokens.Pick(look, FontWeights.Bold, FontWeights.Normal, FontWeights.SemiBold);
+            text.FontSize = LookTokens.Pick<double>(look, 23, 25, 23);
         }
     }
 

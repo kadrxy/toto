@@ -8,10 +8,11 @@ using TrialsOverlay.Core;
 namespace TrialsOverlay.App;
 
 /// <summary>
-/// The broadcast panel's 30 keys (letters A-O, numbers 01-05 / 11-15 / 21-25) in the dark look (designs 5 and 6) or the
-/// paper look (design 7): the one drawing of the panel, shared by the entry (<see cref="BroadcastInput"/>, whose keys
+/// The broadcast panel's 30 keys (letters A-O, numbers 01-05 / 11-15 / 21-25) in the dark look (designs 5 and 6), the
+/// paper look (design 7) or the Glass look (Modern): the one drawing of the panel, shared by the entry (<see cref="BroadcastInput"/>, whose keys
 /// press) and the stored code (<see cref="BroadcastDisplay"/>, read-only: no key takes a click, the mouse passes through,
 /// no hand cursor, nothing takes focus). <see cref="Mark"/> tells which keys are selected (the pressed red) and dimmed.
+/// The frame and the keys draw nothing before the first <see cref="SetLook"/>.
 /// </summary>
 public partial class BroadcastPanel : UserControl
 {
@@ -21,8 +22,20 @@ public partial class BroadcastPanel : UserControl
     /// <summary>The pressed red of the dark look (a selected key's ring; the entry's slot cursor too).</summary>
     internal static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44));
 
-    sealed record KeyView(Border Cell, TextBlock Label, Ellipse Button, UIElement DarkFace, Border PaperBox, TextBlock PaperLabel,
-        Rectangle PaperHint, UIElement PaperFace);
+    // One key: the clickable cell and the face of each look, built when that look is first drawn (a hidden face would still
+    // hold its pictures).
+    sealed class KeyView(Border cell, string text)
+    {
+        public Border Cell { get; } = cell;
+        public string Text { get; } = text;
+        public DarkKey? Dark { get; set; }
+        public PaperKey? Paper { get; set; }
+        public GlassKey? Glass { get; set; }
+    }
+
+    sealed record DarkKey(UIElement Face, TextBlock Label, Ellipse Button);
+    sealed record PaperKey(UIElement Face, Border Box, TextBlock Label, Rectangle Hint);
+    sealed record GlassKey(UIElement Face, Border Box, TextBlock Label, Rectangle Hint);
 
     // The piece candidates' hints (spec 2026-12-18-piece-candidates): a dashed ring around a key that tells the candidates
     // apart, a solid ring around a key the one candidate has. The tag of such a key takes a darker amber on its light paper.
@@ -31,12 +44,26 @@ public partial class BroadcastPanel : UserControl
     static readonly DoubleCollection PaperHintSolid = new DoubleCollection().Frozen();
     static readonly Brush TagAmber = SpacedText.Hex("#A35F00");
 
+    // A dimmed Glass key: each brush at 0.4 of its alpha (the key itself stays opaque: no group opacity in the Glass look).
+    static readonly Dictionary<Brush, Brush> DimmedGlass = new[]
+    {
+        GlassInk.KeyFace, GlassInk.KeyBorder, GlassInk.Ink, GlassInk.Accent, GlassInk.OnAccent, GlassInk.Amber,
+    }.ToDictionary(brush => brush, Dim);
+
+    static Brush Dim(Brush brush)
+    {
+        var colour = ((SolidColorBrush)brush).Color;
+        colour.A = (byte)Math.Round(colour.A * 0.4);
+        return new SolidColorBrush(colour).Frozen();
+    }
+
     readonly Dictionary<char, KeyView> letterKeys = new();
     readonly Dictionary<int, KeyView> numberKeys = new();
     readonly Brush? darkDividerFill;
     Func<bool, int, bool> selected = (_, _) => false;
     Func<bool, int, bool> dimmed = (_, _) => false;
     Func<bool, int, KeyHint>? hinted;
+    bool drawn; // false until the first SetLook
 
     /// <param name="press">Called with (isLetter, value) when a key is clicked (a letter as its char code, a number as
     /// 1-25); null makes the panel read-only.</param>
@@ -66,7 +93,6 @@ public partial class BroadcastPanel : UserControl
             IsHitTestVisible = false;
             Focusable = false;
         }
-        ApplyLook();
     }
 
     /// <summary>The look the panel is drawn in.</summary>
@@ -74,11 +100,13 @@ public partial class BroadcastPanel : UserControl
 
     /// <summary>
     /// <see cref="CodeLook.Dark"/> is the stage 1 drawing; <see cref="CodeLook.Paper"/> draws the keys as boxed typewriter
-    /// letters and numbers. The keys, rows, sizes and hit areas are the same in both. Changing the look keeps the marks.
+    /// letters and numbers; <see cref="CodeLook.Glass"/> glass keys on a glass plate. The keys, rows, sizes and hit areas are
+    /// the same in all. Changing the look keeps the marks.
     /// </summary>
     public void SetLook(CodeLook look)
     {
         Look = look;
+        drawn = true;
         ApplyLook();
     }
 
@@ -97,11 +125,26 @@ public partial class BroadcastPanel : UserControl
         Refresh();
     }
 
-    bool Paper => Look == CodeLook.Paper;
-
     void ApplyLook()
     {
-        if (Paper)
+        var glass = Look == CodeLook.Glass;
+        // The divider is 1 px in the middle of Dark's 2 px slot. The frame keeps Dark's padding, so Glass keeps Dark's 660 x 230:
+        // its keys lie 25,15 inside the 1 px edge.
+        PanelEdge.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
+        Divider.Width = glass ? 1 : 2;
+        Divider.Margin = new Thickness(glass ? 13.5 : 13, 0, glass ? 13.5 : 13, 0);
+        if (glass)
+        {
+            PanelFrame.Background = GlassInk.Plate;
+            PanelFrame.Effect = null;
+            PanelFrame.BorderBrush = null;
+            PanelFrame.BorderThickness = new Thickness(0);
+            PanelFrame.CornerRadius = new CornerRadius(GlassInk.PlateRadius);
+            PanelEdge.BorderBrush = GlassInk.PlateLine;
+            PanelEdge.CornerRadius = new CornerRadius(GlassInk.PlateRadius);
+            Divider.Fill = GlassInk.Lines;
+        }
+        else if (Look == CodeLook.Paper)
         {
             PanelFrame.Background = Brushes.Transparent;
             PanelFrame.Effect = null;
@@ -112,7 +155,7 @@ public partial class BroadcastPanel : UserControl
         }
         else
         {
-            PanelFrame.Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble);
+            PanelFrame.Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate);
             PanelFrame.Effect = new DropShadowEffect { Color = Colors.Black, Opacity = 0.65, BlurRadius = 18, ShadowDepth = 12, Direction = 270 };
             PanelFrame.BorderBrush = null;
             PanelFrame.BorderThickness = new Thickness(0);
@@ -120,18 +163,40 @@ public partial class BroadcastPanel : UserControl
             Divider.Fill = darkDividerFill;
         }
         foreach (var view in letterKeys.Values.Concat(numberKeys.Values))
-            view.Cell.Child = Paper ? view.PaperFace : view.DarkFace;
+            view.Cell.Child = Look switch
+            {
+                CodeLook.Paper => (view.Paper ??= PaperFace(view.Text)).Face,
+                CodeLook.Glass => (view.Glass ??= GlassFace(view.Text)).Face,
+                _ => (view.Dark ??= DarkFace(view.Text)).Face,
+            };
         Refresh();
     }
 
     void Refresh()
     {
-        foreach (var (letter, view) in letterKeys) MarkKey(view, selected(true, letter), dimmed(true, letter), hinted?.Invoke(true, letter) ?? KeyHint.None);
-        foreach (var (number, view) in numberKeys) MarkKey(view, selected(false, number), dimmed(false, number), hinted?.Invoke(false, number) ?? KeyHint.None);
+        if (!drawn) return;
+        foreach (var (letter, view) in letterKeys) MarkKey(view, Look, selected(true, letter), dimmed(true, letter), hinted?.Invoke(true, letter) ?? KeyHint.None);
+        foreach (var (number, view) in numberKeys) MarkKey(view, Look, selected(false, number), dimmed(false, number), hinted?.Invoke(false, number) ?? KeyHint.None);
     }
 
     // A key without press is drawn exactly the same, but takes no click and keeps the window's own cursor.
     static KeyView AddKey(Panel parent, string label, Action? pressed)
+    {
+        var cell = new Border
+        {
+            Width = 44, Margin = new Thickness(7, 4, 7, 4), Background = Brushes.Transparent,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(cell, label);
+        if (pressed is not null)
+        {
+            cell.SetResourceReference(FrameworkElement.CursorProperty, "PointerCursor");
+            cell.MouseLeftButtonDown += (_, _) => pressed();
+        }
+        parent.Children.Add(cell);
+        return new KeyView(cell, label);
+    }
+
+    static DarkKey DarkFace(string label)
     {
         var tag = new TextBlock
         {
@@ -154,7 +219,11 @@ public partial class BroadcastPanel : UserControl
                 },
             },
         };
-        var darkFace = new StackPanel { Children = { tagBox, ball } };
+        return new DarkKey(new StackPanel { Children = { tagBox, ball } }, tag, ball);
+    }
+
+    static PaperKey PaperFace(string label)
+    {
         // The paper key is one boxed typewriter character with the same footprint as the dark key (40 x 58).
         var typed = new TextBlock
         {
@@ -173,49 +242,75 @@ public partial class BroadcastPanel : UserControl
             Margin = new Thickness(-4), RadiusX = 5, RadiusY = 5, StrokeThickness = 2.5, Stroke = PaperInk.Amber,
             IsHitTestVisible = false, Visibility = Visibility.Collapsed,
         };
-        var paperFace = new Grid { Children = { paperBox, paperHint } };
-        var cell = new Border
-        {
-            Width = 44, Margin = new Thickness(7, 4, 7, 4), Background = Brushes.Transparent,
-            Child = darkFace,
-        };
-        System.Windows.Automation.AutomationProperties.SetName(cell, label);
-        if (pressed is not null)
-        {
-            cell.SetResourceReference(FrameworkElement.CursorProperty, "PointerCursor");
-            cell.MouseLeftButtonDown += (_, _) => pressed();
-        }
-        parent.Children.Add(cell);
-        return new KeyView(cell, tag, ball, darkFace, paperBox, typed, paperHint, paperFace);
+        return new PaperKey(new Grid { Children = { paperBox, paperHint } }, paperBox, typed, paperHint);
     }
 
-    static void MarkKey(KeyView view, bool selected, bool dimmed, KeyHint hint)
+    // The Glass key: a 40 x 58 glass face with its label, and the hint's amber ring just outside it.
+    static GlassKey GlassFace(string label)
+    {
+        var text = new TextBlock
+        {
+            Text = label, FontSize = label.Length > 1 ? 18 : 22,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        GlassInk.Digits(text);
+        var box = new Border
+        {
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(GlassInk.KeyRadius), Child = text,
+        };
+        var ring = new Rectangle
+        {
+            Margin = new Thickness(-4), RadiusX = 10, RadiusY = 10, StrokeThickness = 2,
+            IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+        };
+        return new GlassKey(new Grid { Width = 40, Height = 58, Children = { box, ring } }, box, text, ring);
+    }
+
+    static void MarkKey(KeyView view, CodeLook look, bool selected, bool dimmed, KeyHint hint)
     {
         var ring = selected ? KeyHint.None : hint is KeyHint.Distinguishing or KeyHint.Filled ? hint : KeyHint.None;
-        view.PaperLabel.Foreground = selected ? PaperInk.Red : PaperInk.Ink;
-        view.PaperBox.BorderBrush = selected ? PaperInk.Red : PaperInk.Ink;
-        view.PaperBox.BorderThickness = new Thickness(selected ? 3 : 2);
-        view.PaperBox.Background = selected ? PaperInk.RedWash : Brushes.Transparent;
-        view.Label.Foreground = selected ? InkSelected : Ink;
-        view.Button.Stroke = selected ? Red : Brushes.Transparent;
-        view.Button.Effect = selected ? new DropShadowEffect { Color = Color.FromRgb(0xEF, 0x44, 0x44), Opacity = 0.45, BlurRadius = 14, ShadowDepth = 0 } : null;
-        view.Cell.Opacity = dimmed ? 0.4 : 1;
-        if (ring == KeyHint.None)
+        view.Cell.Opacity = dimmed && look != CodeLook.Glass ? 0.4 : 1;
+        switch (look)
         {
-            view.PaperHint.Visibility = Visibility.Collapsed;
-            if (view.Button.ReadLocalValue(Shape.StrokeDashArrayProperty) != DependencyProperty.UnsetValue) view.Button.ClearValue(Shape.StrokeDashArrayProperty);
-            return;
+            case CodeLook.Paper:
+                MarkPaper(view.Paper!, selected, ring);
+                break;
+            case CodeLook.Glass:
+                MarkGlass(view.Glass!, selected, dimmed, ring);
+                break;
+            default:
+                MarkDark(view.Dark!, selected, ring);
+                break;
         }
-        var dashed = ring == KeyHint.Distinguishing;
-        view.Button.Stroke = PuzzleKeypad.Amber;
-        if (dashed) view.Button.StrokeDashArray = HintDashes;
-        else view.Button.ClearValue(Shape.StrokeDashArrayProperty);
-        view.PaperHint.Visibility = Visibility.Visible;
-        view.PaperHint.StrokeDashArray = dashed ? PaperHintDashes : PaperHintSolid;
-        if (!dashed)
-        {
-            view.Label.Foreground = TagAmber;
-            view.PaperLabel.Foreground = PaperInk.Amber;
-        }
+    }
+
+    static void MarkDark(DarkKey key, bool selected, KeyHint ring)
+    {
+        key.Label.Foreground = selected ? InkSelected : ring == KeyHint.Filled ? TagAmber : Ink;
+        key.Button.Stroke = selected ? Red : ring == KeyHint.None ? Brushes.Transparent : PuzzleKeypad.Amber;
+        key.Button.Effect = selected ? new DropShadowEffect { Color = Color.FromRgb(0xEF, 0x44, 0x44), Opacity = 0.45, BlurRadius = 14, ShadowDepth = 0 } : null;
+        if (ring == KeyHint.Distinguishing) key.Button.StrokeDashArray = HintDashes;
+        else if (key.Button.ReadLocalValue(Shape.StrokeDashArrayProperty) != DependencyProperty.UnsetValue) key.Button.ClearValue(Shape.StrokeDashArrayProperty);
+    }
+
+    static void MarkPaper(PaperKey key, bool selected, KeyHint ring)
+    {
+        key.Label.Foreground = selected ? PaperInk.Red : ring == KeyHint.Filled ? PaperInk.Amber : PaperInk.Ink;
+        key.Box.BorderBrush = selected ? PaperInk.Red : PaperInk.Ink;
+        key.Box.BorderThickness = new Thickness(selected ? 3 : 2);
+        key.Box.Background = selected ? PaperInk.RedWash : Brushes.Transparent;
+        key.Hint.Visibility = ring == KeyHint.None ? Visibility.Collapsed : Visibility.Visible;
+        if (ring != KeyHint.None) key.Hint.StrokeDashArray = ring == KeyHint.Distinguishing ? PaperHintDashes : PaperHintSolid;
+    }
+
+    static void MarkGlass(GlassKey key, bool selected, bool dimmed, KeyHint ring)
+    {
+        Brush At(Brush brush) => dimmed ? DimmedGlass[brush] : brush;
+        key.Label.Foreground = At(selected ? GlassInk.OnAccent : ring == KeyHint.Filled ? GlassInk.Amber : GlassInk.Ink);
+        key.Box.Background = At(selected ? GlassInk.Accent : GlassInk.KeyFace);
+        key.Box.BorderBrush = At(selected ? GlassInk.Accent : GlassInk.KeyBorder);
+        key.Hint.Visibility = ring == KeyHint.None ? Visibility.Collapsed : Visibility.Visible;
+        key.Hint.Stroke = At(GlassInk.Amber);
+        key.Hint.StrokeDashArray = ring == KeyHint.Distinguishing ? PaperHintDashes : PaperHintSolid;
     }
 }

@@ -20,8 +20,10 @@ public static class TrialCatalog
         "TFW_MT01 Shutdown the Factory", "TFW_MT02 Flatten the Foreman", "TFW_MT03 Sanitize the Factory",
         "DT_Trial Pleasure the Prosecutor", "DTS_MT01 Kidnap the Mistress", "DTS_MT02 Spread the Disease", "DTS_MT03 Traffick the Product",
         "SM_Trial Kill the Politician", "SMC_MT01 Investigate the Minotaur", "SMC_MT02 Fabricate the Scandal", "SMC_MT03 Fund the Campaign",
-        "RE_Trial Despoil the Auction", "RES_MT01 Solve The Murder", "RES_MT02 Incinerate The Relic", "PF_Trial Locksock The Warden",
+        "RE_Trial Despoil the Auction", "RES_MT01 Solve The Murder", "RES_MT02 Incinerate The Relic", "RES_MT03 Escape the Beloved", "PF_Trial Locksock The Warden",
+        "PFC_MT01 Exfiltrate the Prison",
         "TS_Trial Silence the Idol", "TSR_MT01 Cancel the Broadcast", "TSR_MT02 Change the Program", "AET_MT01 Escape the Lies", "AET_MT02 ESCAPE!",
+        "BL_Trial Defile the Blood Bag",
     };
 
     static readonly Dictionary<string, string> Names = Build();
@@ -47,10 +49,10 @@ public static class TrialCatalog
 
     /// <summary>
     /// The display name of a trial in the active language (<see cref="Strings.Current"/>: the locale file's <c>trials</c> group),
-    /// else its English name; an unknown id is returned unchanged.
+    /// else its English name; a known level name (<see cref="MapNames.LevelTitle"/>) gives the level's title, any other id is returned unchanged.
     /// </summary>
     public static string TrialName(string trialId) =>
-        Names.TryGetValue(trialId, out var name) ? Strings.Current.Trial(CanonicalId(trialId)!) ?? name : trialId;
+        Names.TryGetValue(trialId, out var name) ? Strings.Current.Trial(CanonicalId(trialId)!) ?? name : MapNames.LevelTitle(trialId) ?? trialId;
 
     /// <summary>The in-game name of a difficulty, or null when it is not one of the four known values.</summary>
     public static string? DifficultyName(string? difficulty) => difficulty switch

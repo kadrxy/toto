@@ -5,9 +5,6 @@
              Width="1120" Height="684">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
             <DropShadowEffect x:Key="CardShadow" Color="Black" Opacity="0.7" BlurRadius="18" ShadowDepth="12" Direction="270"/>
         </ResourceDictionary>
     </UserControl.Resources>

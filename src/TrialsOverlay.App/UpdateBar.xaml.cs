@@ -25,7 +25,11 @@ public partial class UpdateBar : UserControl
     /// <summary>The bar was shown or hidden: the consent bar shares its slot and waits while it shows (one bar at a time).</summary>
     public event Action? SlotChanged;
 
-    public UpdateBar() => InitializeComponent();
+    public UpdateBar()
+    {
+        InitializeComponent();
+        NoticeMark.Source = RailGlyphs.Icon(PageGlyphs.Download);
+    }
 
     /// <summary>A newer release to download in the browser.</summary>
     public void Show(string version) => Present(version, BarState.Download);
@@ -43,6 +47,13 @@ public partial class UpdateBar : UserControl
         Visibility = Visibility.Visible;
         ApplyLanguage();
         SlotChanged?.Invoke();
+    }
+
+    /// <summary>Gives <paramref name="other"/> this bar's state: the same release and step, or hidden (a theme switch, <see cref="ShellSetup.Carry"/>).</summary>
+    public void CopyTo(UpdateBar other)
+    {
+        if (_version is { } version) other.Present(version, _state);
+        else other.HideBar();
     }
 
     public void HideBar()

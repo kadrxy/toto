@@ -3,12 +3,16 @@ import { post } from '../lib/discord.js';
 import { assetRange, assetSignature, latestRelease } from '../lib/github.js';
 import { json } from '../lib/http.js';
 import { msgAutoDownload } from '../lib/messages.js';
+import { UPDATE_READ, lastChunk, throttle } from '../lib/throttle.js';
 
 const CHUNK_SIZE = 4 * 1024 * 1024;
 
 export async function GET(req: Request): Promise<Response> {
   const auth = await authenticate(req);
   if (!auth.ok) return auth.response;
+  // Every read (the info and each chunk) counts before any GitHub read.
+  const limited = await throttle(auth.user.id, UPDATE_READ);
+  if (limited) return limited;
   const release = await latestRelease();
   if (!release || !release.sha256 || !(release.size > 0) || release.sigAssetId === null) return json({ ok: false, reason: 'none' }, 404);
   const chunks = Math.ceil(release.size / CHUNK_SIZE);
@@ -26,6 +30,12 @@ export async function GET(req: Request): Promise<Response> {
   if (!/^[0-9]{1,3}$/.test(i) || Number(i) >= chunks) return json({ ok: false, reason: 'bad-request' }, 400);
 
   const k = Number(i);
+  // The last chunk posts to #log: it has its own count per version, taken before the range read and the post. Only the
+  // release (read above, cached per instance) tells which chunk is last, so this is a second count, not part of the first.
+  if (k === chunks - 1) {
+    const again = await throttle(auth.user.id, lastChunk(release.version));
+    if (again) return again;
+  }
   const start = k * CHUNK_SIZE;
   const end = Math.min(release.size, (k + 1) * CHUNK_SIZE) - 1;
   const bytes = await assetRange(release.assetId, start, end);

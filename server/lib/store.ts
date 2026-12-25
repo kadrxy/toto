@@ -92,9 +92,9 @@ async function rememberOwner(id: string): Promise<void> {
 }
 
 /**
- * The owner id for the owner card: the one this instance already looked up; else the one kept in `meta` (no wait for
+ * The owner id for the archive credit: the one this instance already looked up; else the one kept in `meta` (no wait for
  * Discord, whose lookup then runs in the background for the next answer); else a lookup capped at OWNER_WAIT_MS. So the
- * card, and the codes version with it, stays the same while Discord is slow or down. Display only: access never reads it.
+ * credit, and the codes version with it, stays the same while Discord is slow or down. Display only: access never reads it.
  */
 async function ownerForCard(): Promise<string | null> {
   const known = knownOwner();
@@ -109,7 +109,7 @@ async function ownerForCard(): Promise<string | null> {
   return ownerSoon();
 }
 
-/** The app owner's `users` row and id for the owner card and the archive, or null (no row, or the owner not known). */
+/** The app owner's `users` row and id for the archive credit, or null (no row, or the owner not known). */
 async function ownerRow(): Promise<OwnerPerson | null> {
   const id = await ownerForCard();
   if (id === null) return null;

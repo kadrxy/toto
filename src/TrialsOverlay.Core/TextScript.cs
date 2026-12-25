@@ -30,4 +30,26 @@ public static class TextScript
         }
         return false;
     }
+
+    // The Arabic blocks, as UTF-16 code unit ranges (inclusive): Arabic, Arabic Supplement, Arabic Extended-B and -A, and the two
+    // presentation form blocks.
+    static readonly (int First, int Last)[] ArabicRanges =
+    {
+        (0x0600, 0x06FF), (0x0750, 0x077F), (0x0870, 0x08FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF),
+    };
+
+    /// <summary>
+    /// True when <paramref name="text"/> holds a letter of the Arabic script (not an Arabic digit or punctuation mark). A text without
+    /// one, such as an English fallback name in the Arabic language, reads left to right.
+    /// </summary>
+    public static bool HasArabicLetter(string text)
+    {
+        foreach (var c in text)
+        {
+            if (!char.IsLetter(c)) continue;
+            foreach (var (first, last) in ArabicRanges)
+                if (c >= first && c <= last) return true;
+        }
+        return false;
+    }
 }

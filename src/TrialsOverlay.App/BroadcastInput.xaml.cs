@@ -20,6 +20,7 @@ public partial class BroadcastInput : UserControl, ICodeInput, ILookable
     readonly BroadcastPanel panel;
     readonly BroadcastNotes notes = new();
     readonly Border[] slots = new Border[3];
+    bool drawn; // false until the first SetLook: the slots' art is Dark's alone
     UIElement? belowSlots;
     BroadcastHints? hints;
 
@@ -33,7 +34,6 @@ public partial class BroadcastInput : UserControl, ICodeInput, ILookable
             slots[i] = new Border { Height = 38, Margin = new Thickness(0, i == 0 ? 0 : 7, 0, 0) };
             SlotsPanel.Children.Add(slots[i]);
         }
-        ApplyLook();
     }
 
     public event EventHandler? Changed;
@@ -43,26 +43,35 @@ public partial class BroadcastInput : UserControl, ICodeInput, ILookable
 
     /// <summary>
     /// <see cref="CodeLook.Dark"/> is the stage 1 drawing; <see cref="CodeLook.Paper"/> draws the panel keys as boxed
-    /// typewriter letters and numbers and the slots as ruled boxes. The keys, rows, sizes and hit areas are the same
-    /// in both. Changing the look keeps the control's state.
+    /// typewriter letters and numbers and the slots as ruled boxes; <see cref="CodeLook.Glass"/> glass keys and inset slots.
+    /// The keys, rows, sizes and hit areas are the same in all. The panel and the slots draw nothing before the first call.
+    /// Changing the look keeps the control's state.
     /// </summary>
     public void SetLook(CodeLook look)
     {
         Look = look;
+        drawn = true;
         ApplyLook();
     }
 
     bool Paper => Look == CodeLook.Paper;
+
+    bool Glass => Look == CodeLook.Glass;
 
     void ApplyLook()
     {
         panel.SetLook(Look);
         foreach (var slot in slots)
         {
-            slot.Background = Paper ? Brushes.Transparent : ArtBrush.Fill(ArtNames.StateDigitBase);
-            slot.BorderBrush = Paper ? PaperInk.Ink : null;
-            slot.BorderThickness = new Thickness(Paper ? 2 : 0);
-            slot.CornerRadius = new CornerRadius(Paper ? 3 : 0);
+            slot.Background = Look switch
+            {
+                CodeLook.Paper => Brushes.Transparent,
+                CodeLook.Glass => GlassInk.Inset,
+                _ => ArtBrush.Fill(ArtNames.StateDigitBase),
+            };
+            slot.BorderBrush = LookTokens.Pick<Brush?>(Look, null, PaperInk.Ink, GlassInk.ScreenEdge);
+            slot.BorderThickness = new Thickness(LookTokens.Pick<double>(Look, 0, 2, 1));
+            slot.CornerRadius = new CornerRadius(LookTokens.Pick<double>(Look, 0, 3, GlassInk.KeyRadius));
         }
         Refresh();
     }
@@ -141,6 +150,7 @@ public partial class BroadcastInput : UserControl, ICodeInput, ILookable
 
     void Refresh()
     {
+        if (!drawn) return;
         var shown = hints;
         panel.Mark(notes.IsUsed, (isLetter, value) => !notes.CanPress(isLetter, value) || shown?.Hint(isLetter, value) == KeyHint.Impossible,
             shown is null ? null : shown.Hint);
@@ -167,21 +177,24 @@ public partial class BroadcastInput : UserControl, ICodeInput, ILookable
         {
             grid.Children.Add(new Rectangle
             {
-                Width = 4, RadiusX = 2, RadiusY = 2, Fill = Paper ? PaperInk.Red : BroadcastPanel.Red, Margin = new Thickness(18, 9, 0, 9), HorizontalAlignment = HorizontalAlignment.Left,
-                Effect = Paper ? null : new DropShadowEffect { Color = Color.FromRgb(0xEF, 0x44, 0x44), Opacity = 0.65, BlurRadius = 8, ShadowDepth = 0 },
+                Width = 4, RadiusX = 2, RadiusY = 2, Fill = LookTokens.Pick<Brush>(Look, BroadcastPanel.Red, PaperInk.Red, GlassInk.Accent),
+                // Glass: 1 px less on each side, inside the slot's edge, so the 4 x 20 cursor stays 18 from the slot's left.
+                Margin = Glass ? new Thickness(17, 8, 0, 8) : new Thickness(18, 9, 0, 9), HorizontalAlignment = HorizontalAlignment.Left,
+                Effect = Look == CodeLook.Dark ? new DropShadowEffect { Color = Color.FromRgb(0xEF, 0x44, 0x44), Opacity = 0.65, BlurRadius = 8, ShadowDepth = 0 } : null,
             });
         }
         return grid;
     }
 
-    Brush Typed => Paper ? PaperInk.Ink : Brushes.White;
+    Brush Typed => LookTokens.Pick<Brush>(Look, Brushes.White, PaperInk.Ink, GlassInk.Ink);
 
-    Brush Hollow => Paper ? PaperInk.Faint : Faint;
+    Brush Hollow => LookTokens.Pick(Look, Faint, PaperInk.Faint, GlassInk.Faint);
 
     void AddChar(StackPanel parent, char ch, Brush brush)
     {
         var t = new TextBlock { Text = ch.ToString(), FontSize = Paper ? 24 : 21, FontWeight = Paper ? FontWeights.Normal : FontWeights.Bold, Foreground = brush, Margin = new Thickness(2, 0, 2, 0) };
-        t.SetResourceReference(TextBlock.FontFamilyProperty, Paper ? "TitleFont" : "MonoFont");
+        if (Glass) GlassInk.Digits(t);
+        else t.SetResourceReference(TextBlock.FontFamilyProperty, Paper ? "TitleFont" : "MonoFont");
         parent.Children.Add(t);
     }
 }

@@ -1,4 +1,4 @@
-Modifier symbols: Lucide (lucide-static 1.85.0), ISC License
+Modifier symbols, the window's rail icons, its pages' icons and the rival panel's role icons: Lucide (lucide-static 1.85.0), ISC License
 
 ISC License
 

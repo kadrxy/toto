@@ -7,7 +7,7 @@ public static class IslandModels
 {
     /// <summary>
     /// The island's model for one tick's facts, the code section's snapshot, the saved card, the lobby's REF facts and quick entry's
-    /// state (its mode, and the F1 keycap while the key is held and the mode is closed).
+    /// state (its mode, and the quick key's keycap while the key is held and the mode is closed).
     /// </summary>
     public static IslandModel? Build(LiveView live, AnswerStore store, IslandTimers timers, QuickEntry? quick, TrialState state,
         NetworkInfo network, LastTrial? last, DateTime now, bool showsStart, bool info = false)
@@ -21,7 +21,7 @@ public static class IslandModels
             LastRefSeed = facts.RefSeed,
             LastRunEntry = facts.Saved,
             Quick = view,
-            OpenKey = quick is { OpenKeyHeld: true } && view is null ? IslandKeys.OpenKeyName : null,
+            OpenKey = quick is { OpenKeyHeld: true } && view is null ? quick.OpenChord.Text : null,
             Info = info,
         };
         var model = IslandView.For(input);

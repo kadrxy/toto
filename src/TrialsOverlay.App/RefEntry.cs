@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -12,7 +13,7 @@ namespace TrialsOverlay.App;
 /// The optional REF number of a seedless run (spec 2026-12-18-seedless-codes): the seed row's value as a button (the seed
 /// text, <c>???</c> while none is known; its accessible name is <see cref="WindowText.RefPrompt"/>) that opens a small field for the
 /// number on the trial's end screen. The field is a display fed by the window's keys, like the Murder keypad (R10): digits
-/// without Shift (at most three), Backspace, Enter, Esc; it is no TextBox, so it never fights a free-text box for the focus.
+/// without Shift (at most three), Backspace, Enter, Esc; it is no TextBox and takes no focus of its own: the window keeps it.
 /// While it is open every key is taken. Enter with a number from 1 to 999 (<see cref="RefNumber.TryParse"/>) closes it and
 /// calls <c>accepted</c>; any other text shows <see cref="WindowText.RefInvalid"/> in red and the field stays open.
 /// Built in code like <see cref="LastTrialButtons"/>; the live view owns it and lends <see cref="View"/> to the layout.
@@ -72,8 +73,6 @@ public sealed class RefEntry
         content.Children.Add(placeholder);
         content.Children.Add(inner);
         field.Child = content;
-        field.CornerRadius = new CornerRadius(3);
-        field.BorderThickness = new Thickness(1.5);
         AutomationProperties.SetLiveSetting(line, AutomationLiveSetting.Assertive);
 
         line.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
@@ -126,7 +125,7 @@ public sealed class RefEntry
     /// <summary>The text of the button: the seed the card shows (<c>???</c> until a REF number gives one).</summary>
     public void SetSeed(string seedText) => promptText.Text = seedText;
 
-    /// <summary>The ink of the field: light on the dark page, dark on design 7's paper. Keeps what is typed.</summary>
+    /// <summary>The ink of the field: light on the dark page, dark on design 7's paper, the Glass tokens under Modern. Keeps what is typed.</summary>
     public void SetLook(CodeLook next)
     {
         if (looked && look == next) return;
@@ -138,7 +137,7 @@ public sealed class RefEntry
         promptText.FontSize = size;
         digits.FontSize = size;
         placeholder.FontSize = paper ? 15 : 16;
-        // Dark (designs 5 and 6): the red line under the field, at most two lines in the seed column. Paper (design 7): one line
+        // Dark (designs 5 and 6) and Glass: the red line under the field, at most two lines in the seed column. Paper (design 7): one line
         // left of the field in the row's leader room (its row is a single line high).
         view.Orientation = paper ? Orientation.Horizontal : Orientation.Vertical;
         view.Children.Clear();
@@ -151,13 +150,25 @@ public sealed class RefEntry
         line.FontSize = paper ? 13 : 11;
         line.Margin = paper ? new Thickness(0, 0, 12, 0) : new Thickness(0, 3, 0, 0);
         line.VerticalAlignment = VerticalAlignment.Center;
-        Brush ink = paper ? PaperInk.Ink : Brushes.White;
+        var ink = LookTokens.Pick(next, Brushes.White, PaperInk.Ink, GlassInk.Ink);
         promptText.Foreground = ink;
         digits.Foreground = ink;
         caret.Fill = ink;
-        prompt.BorderBrush = paper ? PaperInk.Line : SpacedText.Hex("#80FFFFFF");
-        placeholder.Foreground = paper ? PaperInk.Faint : SpacedText.Hex("#73FFFFFF");
-        line.Foreground = paper ? PaperInk.Red : (Brush)resources.FindResource("Red");
+        foreach (var number in new[] { promptText, digits })
+        {
+            if (next == CodeLook.Glass) GlassInk.Digits(number);
+            else
+            {
+                number.FontWeight = FontWeights.Bold;
+                number.ClearValue(Typography.NumeralAlignmentProperty);
+            }
+        }
+        prompt.BorderBrush = LookTokens.Pick(next, SpacedText.Hex("#80FFFFFF"), PaperInk.Line, GlassInk.Lines);
+        prompt.BorderThickness = new Thickness(0, 0, 0, next == CodeLook.Glass ? 1 : 2);
+        placeholder.Foreground = LookTokens.Pick(next, SpacedText.Hex("#73FFFFFF"), PaperInk.Faint, GlassInk.Faint);
+        line.Foreground = LookTokens.Pick(next, (Brush)resources.FindResource("Red"), PaperInk.Red, GlassInk.Red);
+        field.CornerRadius = new CornerRadius(next == CodeLook.Glass ? GlassInk.KeyRadius : 3);
+        field.BorderThickness = new Thickness(next == CodeLook.Glass ? 1 : 1.5);
         Refresh(false);
     }
 
@@ -172,8 +183,8 @@ public sealed class RefEntry
     }
 
     /// <summary>
-    /// Shows the empty field and moves the keyboard focus from any box to the window itself: the digits then never reach a
-    /// free-text box (R10), and the window's key path (<c>PreviewKeyDown</c>) stays alive. Clearing the focus instead would leave
+    /// Shows the empty field and moves the keyboard focus from any control to the window itself: the digits then go through the
+    /// window's key path (<c>PreviewKeyDown</c>, R10), which stays alive. Clearing the focus instead would leave
     /// the window with no keyboard target and no key event at all (owner's live test, 2026-12-19).
     /// </summary>
     public void Open(bool focusWindow = true)
@@ -249,10 +260,10 @@ public sealed class RefEntry
         placeholder.Visibility = text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         line.Visibility = open && invalid ? Visibility.Visible : Visibility.Collapsed;
         view.SetValue(OpenProperty, open);
-        var paper = look == CodeLook.Paper;
-        var edge = open && invalid ? (paper ? PaperInk.Red : (Brush)resources.FindResource("Red")) : paper ? PaperInk.Line : SpacedText.Hex("#B3FFFFFF");
-        field.BorderBrush = edge;
-        field.Background = paper ? SpacedText.Hex("#14000000") : SpacedText.Hex("#4D000000");
+        field.BorderBrush = open && invalid
+            ? LookTokens.Pick(look, (Brush)resources.FindResource("Red"), PaperInk.Red, GlassInk.Red)
+            : LookTokens.Pick(look, SpacedText.Hex("#B3FFFFFF"), PaperInk.Line, GlassInk.KeyBorder);
+        field.Background = LookTokens.Pick(look, SpacedText.Hex("#4D000000"), SpacedText.Hex("#14000000"), GlassInk.KeyFace);
         if (notify) Changed?.Invoke();
     }
 
@@ -261,7 +272,7 @@ public sealed class RefEntry
     {
         var border = new FrameworkElementFactory(typeof(Border), "Rule");
         border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        border.SetValue(Border.BorderThicknessProperty, new Thickness(0, 0, 0, 2));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
         border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
         border.SetValue(Border.PaddingProperty, new Thickness(0, 0, 0, 1));
         border.SetValue(UIElement.OpacityProperty, 0.85);

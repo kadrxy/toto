@@ -2,6 +2,7 @@ import { authenticate } from './auth.js';
 import { post } from './discord.js';
 import { json, readJson } from './http.js';
 import { msgWithdrew, msgWithdrewAll, tick } from './messages.js';
+import { mayContribute, notContributor } from './permission.js';
 import { withdrawOwn } from './store.js';
 import { validWithdrawal } from './validate.js';
 
@@ -9,6 +10,7 @@ import { validWithdrawal } from './validate.js';
 export async function withdrawPost(req: Request): Promise<Response> {
   const auth = await authenticate(req);
   if (!auth.ok) return auth.response;
+  if (!(await mayContribute(auth.user))) return notContributor();
   const w = validWithdrawal(await readJson(req));
   if (!w) return json({ error: 'invalid' }, 400);
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using TrialsOverlay.Core;
@@ -13,7 +14,8 @@ namespace TrialsOverlay.App;
 /// vector paths. The caller's vote is drawn selected: the check filled with the KAYITLI stamp's green and ink, the cross
 /// with the app red. A press raises <see cref="Pressed"/> with the button's vote; the owner applies it (pressing the
 /// selected one clears it) and shows the new state through <see cref="Show"/>. Drawn in the live design's look
-/// (<see cref="ILookable"/>: dark for designs 5 and 6, ink on paper for 7), left to right in every language, never
+/// (<see cref="ILookable"/>: dark for designs 5 and 6, ink on paper for 7, Glass under Modern, where the selected button is
+/// outlined and washed in its colour instead of filled), left to right in every language, never
 /// focusable (like every live view button). Accessible names <see cref="WindowText.VoteUp"/> / <see cref="WindowText.VoteDown"/>.
 /// </summary>
 public sealed class VoteRow : StackPanel, ILookable
@@ -93,11 +95,10 @@ public sealed class VoteRow : StackPanel, ILookable
 
     void Redraw()
     {
-        var paper = look == CodeLook.Paper;
         foreach (var button in new[] { up.Button, down.Button })
-            Motion.SetFeedback(button, paper ? Feedback.LivePaper : Feedback.LiveDark);
-        up.Draw(shown.Up, shown.Mine == CodeVote.Up, paper, StampGreen, StampInk);
-        down.Draw(shown.Down, shown.Mine == CodeVote.Down, paper, AppRed, White);
+            Motion.SetFeedback(button, LookTokens.Feedback(look));
+        up.Draw(shown.Up, shown.Mine == CodeVote.Up, look, StampGreen, StampInk, GlassInk.StampFill, GlassInk.Good);
+        down.Draw(shown.Down, shown.Mine == CodeVote.Down, look, AppRed, White, GlassInk.RedWash, GlassInk.Red);
     }
 
     static Geometry Frozen(Geometry geometry)
@@ -127,7 +128,7 @@ public sealed class VoteRow : StackPanel, ILookable
             content.Children.Add(count);
             pill = new Border
             {
-                Height = ButtonHeight, MinWidth = 58, CornerRadius = new CornerRadius(ButtonHeight / 2), BorderThickness = new Thickness(1.5),
+                Height = ButtonHeight, MinWidth = 58, CornerRadius = new CornerRadius(ButtonHeight / 2),
                 Padding = new Thickness(12, 0, 14, 0), Child = content,
             };
             Button = new Button { Style = style, Content = pill, VerticalAlignment = VerticalAlignment.Center };
@@ -136,23 +137,30 @@ public sealed class VoteRow : StackPanel, ILookable
 
         public Button Button { get; }
 
-        public void Draw(int value, bool selected, bool paper, Brush fill, Brush ink)
+        // A selected button: Dark and Paper fill it with <fill> and ink on it; Glass washes it and draws edge, icon and count in <mark>.
+        public void Draw(int value, bool selected, CodeLook look, Brush fill, Brush ink, Brush wash, Brush mark)
         {
+            var paper = look == CodeLook.Paper;
+            var glass = look == CodeLook.Glass;
             count.Text = value.ToString(CultureInfo.InvariantCulture);
             count.SetResourceReference(TextBlock.FontFamilyProperty, paper ? "MonoFont" : "UiFont");
             count.FontSize = paper ? 17 : 14; // the typewriter face draws its digits smaller
+            count.FontWeight = glass ? FontWeights.SemiBold : FontWeights.Bold;
+            if (glass) Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
+            else count.ClearValue(Typography.NumeralAlignmentProperty);
+            pill.BorderThickness = new Thickness(glass ? 1 : 1.5);
             if (selected)
             {
-                pill.Background = fill;
-                pill.BorderBrush = fill;
-                icon.Stroke = ink;
-                count.Foreground = ink;
+                pill.Background = LookTokens.Pick(look, fill, fill, wash);
+                pill.BorderBrush = LookTokens.Pick(look, fill, fill, mark);
+                icon.Stroke = LookTokens.Pick(look, ink, ink, mark);
+                count.Foreground = LookTokens.Pick(look, ink, ink, mark);
                 return;
             }
-            pill.Background = paper ? Brushes.Transparent : DarkFill;
-            pill.BorderBrush = paper ? PaperInk.Line : DarkEdge;
-            icon.Stroke = paper ? PaperInk.Ink : DarkIcon;
-            count.Foreground = paper ? PaperInk.Soft : DarkCount;
+            pill.Background = LookTokens.Pick(look, DarkFill, Brushes.Transparent, GlassInk.KeyFace);
+            pill.BorderBrush = LookTokens.Pick(look, DarkEdge, PaperInk.Line, GlassInk.KeyBorder);
+            icon.Stroke = LookTokens.Pick(look, DarkIcon, PaperInk.Ink, GlassInk.Ink);
+            count.Foreground = LookTokens.Pick(look, DarkCount, PaperInk.Soft, GlassInk.Soft);
         }
     }
 }

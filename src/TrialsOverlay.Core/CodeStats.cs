@@ -10,16 +10,23 @@ public sealed record CodeStats(int Total, int CodeTrials, int WithCodes, IReadOn
     /// <summary>The log seed is n x 1001 with n = 0..999.</summary>
     public const int SeedsPerTrial = 1000;
 
-    public static CodeStats For(AnswerTable table)
+    /// <summary>
+    /// Counts every seeded code of <paramref name="table"/>, then the codes without a seed of <paramref name="own"/> (the whole
+    /// table when null): one counts when no counted code of its trial is equal to it, compared without case.
+    /// </summary>
+    public static CodeStats For(AnswerTable table, AnswerTable? own = null)
     {
         var ids = TrialCatalog.Ids;
         var position = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < ids.Count; i++) position[ids[i]] = i;
 
-        // Coverage counts seeds: a seedless code has none, so it is not counted.
-        var seeded = table.Entries.Where(e => !e.IsSeedless).ToArray();
-        var rows = seeded
-            .GroupBy(e => TrialCatalog.CanonicalId(e.Trial) ?? e.Trial, StringComparer.OrdinalIgnoreCase)
+        // The owner's seedless code is one code of its trial (2026-12-24: "seed girilmese bile sen kaydet"). A stranger's one is
+        // not: the page shows how many of a trial's seeds have a code, and a code without a seed names none of them.
+        var counted = table.Entries.Where(e => !e.IsSeedless).ToList();
+        var codes = counted.Select(CodeOf).ToHashSet();
+        counted.AddRange((own ?? table).Entries.Where(e => e.IsSeedless && codes.Add(CodeOf(e))));
+        var rows = counted
+            .GroupBy(TrialOf, StringComparer.OrdinalIgnoreCase)
             .Select(g =>
             {
                 var id = g.Key;
@@ -34,8 +41,12 @@ public sealed record CodeStats(int Total, int CodeTrials, int WithCodes, IReadOn
         var codeTrials = ids.Where(id => !PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(id))).ToArray();
         var have = new HashSet<string>(rows.Select(r => r.TrialId), StringComparer.OrdinalIgnoreCase);
         var missing = codeTrials.Where(id => !have.Contains(id)).ToArray();
-        return new CodeStats(seeded.Length, codeTrials.Length, codeTrials.Length - missing.Length, rows, missing);
+        return new CodeStats(counted.Count, codeTrials.Length, codeTrials.Length - missing.Length, rows, missing);
     }
+
+    static string TrialOf(AnswerEntry e) => TrialCatalog.CanonicalId(e.Trial) ?? e.Trial;
+
+    static (string Trial, string Code) CodeOf(AnswerEntry e) => (TrialOf(e).ToUpperInvariant(), e.Code.ToUpperInvariant());
 
     /// <summary>The share of a trial's seeds, one decimal, in the given culture's percent format, without its invisible
     /// format characters (ar's percent carries the Arabic letter mark, drawn as a box; the text flow sets the direction).</summary>

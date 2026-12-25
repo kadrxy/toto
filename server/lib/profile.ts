@@ -19,6 +19,11 @@ const MAX_TAG = 2048;
 const HEAD_END = /<\/head[\s>]/i;
 const MAX_HOPS = 3;
 const NAME_MAX = 32;
+/**
+ * A page change by the user (the app's X-Profile header, the player's own link) makes the page due for a read at once only
+ * when the last read is at least this old, so a user causes at most one stats-site fetch per this interval.
+ */
+const FETCH_COOLDOWN = '10 minutes';
 const USER_AGENT = 'Mozilla/5.0 (compatible; TrialsOverlay)';
 
 export interface Preview {
@@ -239,16 +244,18 @@ export async function fetchPreview(url: string): Promise<Preview | null> {
 }
 
 /**
- * Reads the stored stats page again when it changed or its preview is older than 24 h. The check time is claimed first in
- * one statement, so one instance fetches and a failure is not retried before 24 h; a failure keeps the stored preview.
- * Never throws.
+ * Reads the stored stats page again when it changed or its preview is older than 24 h, and a page the player changed inside
+ * FETCH_COOLDOWN (`game_pending`) once the cooldown is over. The check time is claimed first in one statement (which also
+ * clears the marker), so one instance fetches, a user's reads are at least FETCH_COOLDOWN apart and a failure is not
+ * retried before 24 h; a failure keeps the stored preview. Never throws.
  */
 export async function refreshProfile(id: string): Promise<void> {
   try {
     const q = sql();
-    const claimed = (await q`UPDATE users SET game_checked_at = now()
+    const claimed = (await q`UPDATE users SET game_checked_at = now(), game_pending = false
       WHERE discord_id = ${id} AND profile_url IS NOT NULL
-        AND (game_checked_at IS NULL OR game_checked_at < now() - interval '24 hours')
+        AND (game_checked_at IS NULL OR game_checked_at < now() - interval '24 hours'
+          OR (game_pending AND game_checked_at < now() - ${FETCH_COOLDOWN}::interval))
       RETURNING profile_url`) as { profile_url: string }[];
     const url = claimed[0]?.profile_url;
     if (!isProfileUrl(url)) return;
@@ -262,7 +269,7 @@ export async function refreshProfile(id: string): Promise<void> {
 }
 
 /**
- * A session check: an X-Profile GUID becomes the caller's stats page unless the owner locked one (a change makes the
+ * A session check: an X-Profile GUID becomes the caller's stats page unless one is locked (a change makes the
  * preview due), then the preview is refreshed when due. A header change lands only when the last check is at least 10
  * minutes old, so a header that keeps changing gives at most one fetch per user per 10 minutes (the app re-sends it every
  * 5 minutes, so a real switch waits at most 10). Never throws.
@@ -275,7 +282,7 @@ export async function noteProfile(id: string, header: string | null): Promise<vo
       await sql()`UPDATE users SET profile_url = ${url}, game_checked_at = NULL,
           game_name = NULL, game_icon = NULL, game_prestige = NULL, game_level = NULL
         WHERE discord_id = ${id} AND NOT profile_locked AND profile_url IS DISTINCT FROM ${url}
-          AND (game_checked_at IS NULL OR game_checked_at < now() - interval '10 minutes')`;
+          AND (game_checked_at IS NULL OR game_checked_at < now() - ${FETCH_COOLDOWN}::interval)`;
     }
   } catch {
     return;
@@ -284,9 +291,10 @@ export async function noteProfile(id: string, header: string | null): Promise<vo
 }
 
 /**
- * The owner's link for a user: it wins over what the app sends (locked) and makes the preview due. Another page than the
- * stored one clears the stored card (it was the old page's); the same page keeps it until the re-read. A user who has never
- * signed in gets a users row named from Discord.
+ * A link the owner sets from the bot for any Discord account (the player's own, from the app, is setProfileLink): it wins
+ * over what the app's header sends (locked) and makes the preview due. Another page than the stored one clears the stored
+ * card (it was the old page's); the same page keeps it until the re-read. A user who has never signed in gets a users row
+ * named from Discord.
  */
 export async function lockProfile(id: string, url: string, name: string): Promise<void> {
   await sql()`INSERT INTO users (discord_id, name, profile_url, profile_locked) VALUES (${id}, ${name}, ${url}, true)
@@ -295,4 +303,47 @@ export async function lockProfile(id: string, url: string, name: string): Promis
       game_icon = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url THEN NULL ELSE users.game_icon END,
       game_prestige = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url THEN NULL ELSE users.game_prestige END,
       game_level = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url THEN NULL ELSE users.game_level END`;
+}
+
+/**
+ * The player's own link (Ayarlar), locked like the owner's but never a fetch trigger: the same page as the stored one
+ * changes nothing (a page the header set is only locked); another page clears the old card and is due for a read at once
+ * only when the last read is older than FETCH_COOLDOWN, else it is marked `game_pending` and the first refresh after the
+ * cooldown reads it. The caller is signed in, so the users row exists; the insert only covers a row removed meanwhile.
+ * True when the page is due now (the caller reads it after the answer).
+ */
+export async function setProfileLink(id: string, url: string, name: string): Promise<boolean> {
+  const rows = (await sql()`INSERT INTO users (discord_id, name, profile_url, profile_locked) VALUES (${id}, ${name}, ${url}, true)
+    ON CONFLICT (discord_id) DO UPDATE SET profile_url = EXCLUDED.profile_url, profile_locked = true,
+      game_checked_at = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url
+        AND (users.game_checked_at IS NULL OR users.game_checked_at < now() - ${FETCH_COOLDOWN}::interval) THEN NULL ELSE users.game_checked_at END,
+      game_pending = users.game_pending OR users.profile_url IS DISTINCT FROM EXCLUDED.profile_url,
+      game_name = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url THEN NULL ELSE users.game_name END,
+      game_icon = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url THEN NULL ELSE users.game_icon END,
+      game_prestige = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url THEN NULL ELSE users.game_prestige END,
+      game_level = CASE WHEN users.profile_url IS DISTINCT FROM EXCLUDED.profile_url THEN NULL ELSE users.game_level END
+    WHERE users.profile_url IS DISTINCT FROM EXCLUDED.profile_url OR NOT users.profile_locked
+    RETURNING game_checked_at IS NULL AS due`) as { due: boolean }[];
+  return rows[0]?.due === true;
+}
+
+/**
+ * The player cleared their link: no stats page, no card, unlocked (the X-Profile header may set a page again). The last
+ * read time stays, so clearing and setting again cannot skip FETCH_COOLDOWN.
+ */
+export async function unlockProfile(id: string): Promise<void> {
+  await sql()`UPDATE users SET profile_url = NULL, profile_locked = false, game_pending = false,
+      game_name = NULL, game_icon = NULL, game_prestige = NULL, game_level = NULL
+    WHERE discord_id = ${id}`;
+}
+
+/** The user's stored stats page, or null (none, not a normalised page, or the read failed). Never throws. */
+export async function profileOf(id: string): Promise<string | null> {
+  try {
+    const rows = (await sql()`SELECT profile_url FROM users WHERE discord_id = ${id}`) as { profile_url: unknown }[];
+    const url = rows[0]?.profile_url;
+    return isProfileUrl(url) ? url : null;
+  } catch {
+    return null;
+  }
 }

@@ -6,12 +6,13 @@ namespace TrialsOverlay.App;
 /// <summary>
 /// The online gate and what follows it (spec "App behaviour"): the session check at the start and every 5 minutes
 /// (with the local player's profile id, release 1.3.0), the Discord sign-in, the community codes sync (with their
-/// metadata, the contributors and the owner), the update notice, contributions, votes and sign-out. It drives the window
+/// metadata and the contributors), the update notice, contributions, votes and sign-out. It drives the window
 /// once <see cref="Attach"/> hands it over; the island shows only while <see cref="IsOpen"/> says the gate is open. Everything runs on the
 /// UI thread with await (ServiceClient resumes there), and no exception leaves it for the dispatcher. The network is
-/// reached only through <see cref="ServiceClient"/>, the browser only through <see cref="LinkOpener"/>.
+/// reached only through <see cref="ServiceClient"/>, the browser only through <see cref="LinkOpener"/>. Anyone signs in;
+/// contributions, withdrawals and votes are for contributors (<see cref="OnlineFlow.Writes"/>, <see cref="ShowsVotes"/>).
 /// </summary>
-internal sealed class OnlineAccess : IDisposable
+internal sealed partial class OnlineAccess : IDisposable
 {
     readonly ServiceClient? _client;
     readonly DispatcherTimer _recheck = new() { Interval = OnlineFlow.CheckInterval };
@@ -42,6 +43,29 @@ internal sealed class OnlineAccess : IDisposable
     VoteQueue _votes = new();
     // Sonra on the consent bar: hidden for the rest of this run (review I1).
     bool _consentLater;
+    // The contributor flag of the session's last ok answer; null until the session's first ok answer and again after a
+    // sign-out (OnlineFlow.Writes lets an unknown flag through: the server decides).
+    bool? _contributor;
+    // The profile link the field last took from the server (null link or not known yet), so a session check puts it in
+    // the field only when it changed and never replaces what the player is typing every 5 minutes.
+    bool _profileKnown;
+    string? _profileShown;
+    // The token of the session whose profile save is in flight (null: none). It belongs to that session: a sign-out
+    // clears it, so a quick re-sign-in saves and takes the session's profile at once while the old answer is dropped.
+    string? _profileSendingFor;
+    // The server notes of Notlar (Yakında, Murkoff notları): when the last fetch for this session succeeded and its notes were
+    // shown (Environment.TickCount64; null: none yet) and the session token of the fetch in flight (null: none). Memory only.
+    long? _notesAt;
+    string? _notesFetching;
+    static readonly TimeSpan NotesFresh = TimeSpan.FromSeconds(60);
+
+    // The neutral hooks of the build (the same names in every build; without a part that implements them the calls compile
+    // away): the window just got its pages, a shell replaced the attached one (the end of UseShell), a session answer was
+    // applied, the session was forgotten.
+    partial void ExtendShell(ShellView shell);
+    partial void ShellReplaced(ShellView shell);
+    partial void AfterCheck(SessionData session, SessionResult result);
+    partial void AfterForget();
 
     /// <summary>Reads server.txt through <see cref="ServiceClient.Create"/>; without a valid address the gate stays closed
     /// on the no-server text.</summary>
@@ -62,6 +86,9 @@ internal sealed class OnlineAccess : IDisposable
     /// <summary>True while the app may be used.</summary>
     public bool IsOpen => _open;
 
+    /// <summary>True while the vote row may show: the gate is open and the session is known to be a contributor.</summary>
+    public bool ShowsVotes => OnlineFlow.ShowsVotes(_open, _contributor);
+
     /// <summary>
     /// Hands over the window: the gate shows on it from now on, the cached community codes go into the store (so the
     /// grace period works offline), new own codes are contributed, and the access view, the update bar and Çıkış yap work.
@@ -79,17 +106,47 @@ internal sealed class OnlineAccess : IDisposable
         store.Saved += Contribute;
         store.Removed += Withdraw;
         store.Cleared += WithdrawAll;
+        WireShell(shell);
+        // An unstamped dev build (1.0.0) never updates itself and shows no update bar (ShowUpdate).
+        if (_client is not null && App.SelfUpdates) _updater ??= new AutoUpdater(_client, shell.Update, App.OwnVersion, () => _open && !_disposed);
+        Render();
+        Hook(() => ExtendShell(shell));
+    }
+
+    /// <summary>
+    /// Hands over the shell that replaced the attached one (a theme switch, <see cref="ShellSetup.Rebuild"/>; the store stays the same): the
+    /// gate shows on it, its access view, update bar, consent bar, Çıkış yap and profile row work, the self-update drives its bar, the
+    /// profile field shows the link the old one last took, and Notlar fetches the server notes again when it opens. The extra item was
+    /// already moved by <see cref="ShellSetup.Carry"/>. Before <see cref="Attach"/> nothing happens.
+    /// </summary>
+    public void UseShell(ShellView shell)
+    {
+        if (_disposed || _shell is null || ReferenceEquals(_shell, shell)) return;
+        _shell = shell;
+        WireShell(shell);
+        _updater?.UseBar(shell.Update);
+        shell.Settings.ShowProfile(_profileShown);
+        // A profile save on the way keeps the row off on the new shell too; its answer comes back to the shell shown then.
+        if (_profileSendingFor is not null) shell.Settings.SetProfileBusy(true);
+        _notesAt = null;
+        Render();
+        Hook(() => ShellReplaced(shell));
+    }
+
+    // The shell's own controls that reach the server: the access view, the update bar's İndir, Çıkış yap, the profile row, the consent
+    // bar and Notlar.
+    void WireShell(ShellView shell)
+    {
         shell.Access.LoginRequested += StartLogin;
-        shell.Access.OtherAccountRequested += StartLogin;
         shell.Access.CancelRequested += CancelLogin;
         shell.Access.RetryRequested += Retry;
         shell.Update.DownloadRequested += Download;
         shell.Settings.SignOutRequested += SignOut;
+        shell.Settings.ProfileSaveRequested += SaveProfile;
+        shell.Settings.ProfileClearRequested += ClearProfile;
         shell.Consent.AcceptRequested += AcceptConsent;
         shell.Consent.LaterRequested += ConsentLater;
-        // An unstamped dev build (1.0.0) never updates itself and shows no update bar (ShowUpdate).
-        if (_client is not null && App.SelfUpdates) _updater ??= new AutoUpdater(_client, shell.Update, App.OwnVersion, () => _open && !_disposed);
-        Render();
+        shell.NotesOpened += () => FetchNotes(false);
     }
 
     /// <summary>The local player's game profile id (spec D) for every session check from now on, read when the check
@@ -98,19 +155,21 @@ internal sealed class OnlineAccess : IDisposable
     public void UseProfile(Func<string?> profileId) => _profile = profileId;
 
     /// <summary>
-    /// The vote row (spec B): <paramref name="pressed"/> on the code of (trial, seed). Only while the gate is open, for a
-    /// real seed and for the community code the store shows (<paramref name="code"/>, any case). The store changes the
-    /// row at once (<see cref="AnswerStore.ApplyVote"/>), then the vote goes to the server, one request at a time per
-    /// (trial, seed) (<see cref="VoteQueue"/>, review M2): a press while one is in flight only changes the row, and the
-    /// latest wanted vote follows when the answer arrives. The answer to the last request puts the server's counts in
-    /// (<see cref="AnswerStore.ApplyVoteCounts"/>; refused, because a codes sync replaced the row, it forces a codes sync).
-    /// A stale, no-code or failed answer puts the row back as it was before the presses, or as the server last counted it
-    /// (<see cref="AnswerStore.RestoreMeta"/>, review M3), and forces a codes sync, started now; a stale answer for an old
-    /// code sends the press made on the new code instead. An own contribution (<see cref="CodeMeta.Own"/>) takes no vote. Nothing, a store handler's exception included, leaves it for the dispatcher (review M4).
+    /// The vote row (spec B): <paramref name="pressed"/> on the code of (trial, seed). Only while votes show (the gate
+    /// is open and the session is a contributor, <see cref="ShowsVotes"/>), for a real seed and for the community code
+    /// the store shows (<paramref name="code"/>, any case). The store changes the row at once (<see
+    /// cref="AnswerStore.ApplyVote"/>), then the vote goes to the server, one request at a time per (trial, seed) (<see
+    /// cref="VoteQueue"/>, review M2): a press while one is in flight only changes the row, and the latest wanted vote
+    /// follows when the answer arrives. The answer to the last request puts the server's counts in (<see
+    /// cref="AnswerStore.ApplyVoteCounts"/>; refused, because a codes sync replaced the row, it forces a codes sync). A
+    /// stale, no-code or failed answer puts the row back as it was before the presses, or as the server last counted it
+    /// (<see cref="AnswerStore.RestoreMeta"/>, review M3), and forces a codes sync, started now; a stale answer for an
+    /// old code sends the press made on the new code instead. An own contribution (<see cref="CodeMeta.Own"/>) takes no
+    /// vote. Nothing, a store handler's exception included, leaves it for the dispatcher (review M4).
     /// </summary>
     public async void Vote(string trial, string seed, string code, CodeVote pressed)
     {
-        if (!_open || _client is null || _store is not { } store || _session is null || _disposed) return;
+        if (!OnlineFlow.ShowsVotes(_open, _contributor) || _client is null || _store is not { } store || _session is null || _disposed) return;
         // Set while this call owns the request in flight for the key; a way out that did not end the burst drops it.
         (string Trial, string Seed)? owned = null;
         var votes = _votes;
@@ -261,19 +320,17 @@ internal sealed class OnlineAccess : IDisposable
             if (result.Status == SessionStatus.Ok)
             {
                 _session = OnlineFlow.AfterOk(session, result, now);
+                _contributor = result.Contributor;
                 DataFolder.SaveSession(_session);
+                NoteProfileAnswer(result.Profile);
+                FetchNotes(true);
             }
             else if (result.Status == SessionStatus.SignedOut)
             {
                 Forget();
             }
-            else if (result.Status == SessionStatus.NoRole)
-            {
-                // A definite "no role" ends the offline grace: only a new ok answer opens the app again.
-                _session = OnlineFlow.AfterNoRole(session);
-                DataFolder.SaveSession(_session);
-            }
             SetGate(gate);
+            Hook(() => AfterCheck(session, result));
             if (gate == GateState.Open && result.Status == SessionStatus.Ok)
             {
                 ShowUpdate(result.Latest);
@@ -304,8 +361,58 @@ internal sealed class OnlineAccess : IDisposable
         _codesVersion = codes.Version;
         // A failed save only means the next start fetches them again.
         DataFolder.SaveCommunity(codes);
-        // The metadata, the contributors and the owner come along (an optimistic vote is replaced).
+        // The metadata and the contributors come along (an optimistic vote is replaced).
         _store.SetCommunity(codes);
+    }
+
+    // The server notes of Notlar (Yakında, Murkoff notları) into the page: forced after every ok session answer, and when
+    // the page opens only when the last success is older than a minute (or there is none). One fetch per session runs at a
+    // time; an answer for a session that is gone (signed out, signed in again, closing) is dropped. A failed fetch keeps the
+    // notes this session already shows; with none shown yet both pages say offline. Nothing is kept on disk. Without a server
+    // address the pages say offline at once.
+    async void FetchNotes(bool force)
+    {
+        if (_disposed || _shell is not { } shell) return;
+        try
+        {
+            if (_client is null)
+            {
+                shell.Notes.ShowServer(null);
+                return;
+            }
+            if (_session is not { } session || _notesFetching == session.Token) return;
+            if (!force && _notesAt is { } at && Environment.TickCount64 - at < (long)NotesFresh.TotalMilliseconds) return;
+            _notesFetching = session.Token;
+            NoteList? notes;
+            try
+            {
+                notes = await _client.NotesAsync(session);
+            }
+            catch (Exception)
+            {
+                notes = null;
+            }
+            finally
+            {
+                if (_notesFetching == session.Token) _notesFetching = null;
+            }
+            // A theme switch meanwhile replaced the shell: the notes go to the one shown now.
+            if (_shell is { } shown) shell = shown;
+            if (_disposed || _session is not { } now || now.Token != session.Token) return;
+            if (notes is not null)
+            {
+                _notesAt = Environment.TickCount64;
+                shell.Notes.ShowServer(notes);
+            }
+            else if (_notesAt is null)
+            {
+                shell.Notes.ShowServer(null);
+            }
+        }
+        catch (Exception)
+        {
+            // A page that failed to draw never reaches the dispatcher; the next open tries again.
+        }
     }
 
     // The update bar and the self-update (AutoUpdater) after an ok answer with the gate open: the one place they start.
@@ -348,8 +455,8 @@ internal sealed class OnlineAccess : IDisposable
         else Check();
     }
 
-    // Discord ile giriş (the view enforces the consent) and Başka hesapla giriş: the stable device id, the server's Discord page
-    // in the browser, then a poll every 1 s for at most 10 minutes. Cancelled by Vazgeç, Escape or the window closing.
+    // Discord ile giriş (the view enforces the consent): the stable device id, the server's Discord page in the browser, then
+    // a poll every 1 s for at most 10 minutes. Cancelled by Vazgeç, Escape or the window closing.
     async void StartLogin()
     {
         if (_client is null || _login is not null || _disposed) return;
@@ -382,7 +489,6 @@ internal sealed class OnlineAccess : IDisposable
                 else
                     EndLogin(login, step switch
                     {
-                        LoginStep.NoRole => AccessState.NoRole,
                         LoginStep.Cancelled => AccessState.Login,
                         LoginStep.Expired => AccessState.Expired,
                         _ => AccessState.Offline,
@@ -431,7 +537,7 @@ internal sealed class OnlineAccess : IDisposable
     // answer is ignored and nothing is queued offline.
     async void Contribute(AnswerEntry entry)
     {
-        if (!_open || _client is null || _session is not { } session || !OnlineFlow.Contributes(entry)) return;
+        if (!_open || !OnlineFlow.Writes(_contributor) || _client is null || _session is not { } session || !OnlineFlow.Contributes(entry)) return;
         try
         {
             await _client.ContributeAsync(session, entry);
@@ -454,7 +560,7 @@ internal sealed class OnlineAccess : IDisposable
 
     async void WithdrawCore(Func<ServiceClient, SessionData, Task<WithdrawResult>> send)
     {
-        if (!_open || _client is null || _session is not { } session || _disposed) return;
+        if (!_open || !OnlineFlow.Writes(_contributor) || _client is null || _session is not { } session || _disposed) return;
         try
         {
             var result = await send(_client, session);
@@ -496,11 +602,17 @@ internal sealed class OnlineAccess : IDisposable
         Close(AccessState.Login);
     }
 
-    // Forgets the session (session.bin emptied) and the community codes with their metadata, contributors and owner
-    // (the store and community.bin).
+    // Forgets the session (session.bin emptied) and the community codes with their metadata and contributors (the store and
+    // community.bin).
     void Forget()
     {
         _session = null;
+        _contributor = null;
+        _profileKnown = false;
+        _profileShown = null;
+        _profileSendingFor = null;
+        Hook(() => _shell?.Settings.ShowProfile(null));
+        Hook(() => _shell?.Settings.SetProfileBusy(false));
         _votes = new VoteQueue();
         // A failed save of the empty session must not keep the gate open: the caller still closes it.
         try { DataFolder.SaveSession(null); } catch (Exception) { }
@@ -508,6 +620,102 @@ internal sealed class OnlineAccess : IDisposable
         _store?.SetCommunity(CommunityCodes.Empty);
         // An empty version reads back as no cache (CommunityFile), so community.bin keeps no codes.
         DataFolder.SaveCommunity(CommunityCodes.Empty);
+        _notesAt = null;
+        _notesFetching = null;
+        Hook(() => AfterForget());
+    }
+
+    // The neutral hooks are implemented by code this build cannot see: one that throws never takes the app down.
+    static void Hook(Action call)
+    {
+        try { call(); }
+        catch (Exception) { }
+    }
+
+    // A session answer's saved profile link goes into the field when it differs from what the field last took from the
+    // server, so a link the player is typing is not replaced by the same answer every 5 minutes. A save in flight sets it itself.
+    void NoteProfileAnswer(string? profile)
+    {
+        // Skip only while a save of the current session is in flight (one of an ended session can no longer fill the field).
+        if (_profileSendingFor is { } sending && sending == _session?.Token) return;
+        if (_profileKnown && string.Equals(_profileShown, profile, StringComparison.Ordinal)) return;
+        _profileKnown = true;
+        _profileShown = profile;
+        _shell?.Settings.ShowProfile(profile);
+    }
+
+    // Kaydet (or Enter) on the profile field: its text as typed.
+    void SaveProfile(string text) => SendProfile(OnlineFlow.ReadProfileInput(text));
+
+    // Temizle on the profile field: an empty link removes the saved one.
+    void ClearProfile() => SendProfile(OnlineFlow.ReadProfileInput(""));
+
+    // The save: a text that is no profile link is refused here and sends nothing; no client or session reads as offline
+    // (both refusals go through Hook, so nothing reaches the dispatcher);
+    // else one request at a time, and its answer is dropped when the session it was sent for is gone.
+    async void SendProfile(ProfileInput input)
+    {
+        if (_disposed || _profileSendingFor is not null || _shell?.Settings is not { } settings) return;
+        if (input.Kind == ProfileInputKind.Invalid)
+        {
+            Hook(() => settings.ShowProfileError(ProfileProblem.Invalid));
+            return;
+        }
+        if (_client is null || _session is not { } session)
+        {
+            Hook(() => settings.ShowProfileError(ProfileProblem.Offline));
+            return;
+        }
+        _profileSendingFor = session.Token;
+        try
+        {
+            settings.SetProfileBusy(true);
+            settings.ShowProfileError(null);
+            ProfileSave result;
+            try
+            {
+                result = await _client.SetProfileAsync(session, input.Send);
+            }
+            catch (Exception)
+            {
+                result = new ProfileSave(ProfileSaveStatus.Offline, null);
+            }
+            // A theme switch meanwhile replaced the shell: the answer goes to the one shown now.
+            if (_shell?.Settings is { } shown) settings = shown;
+            // Closing, or signed out (or in as another account) meanwhile: the answer is for a session that is gone.
+            if (_disposed || _session is not { } now || now.Token != session.Token) return;
+            switch (result.Status)
+            {
+                case ProfileSaveStatus.Saved:
+                    _profileKnown = true;
+                    _profileShown = result.Profile;
+                    settings.ShowProfile(result.Profile);
+                    break;
+                case ProfileSaveStatus.Invalid:
+                    settings.ShowProfileError(ProfileProblem.Invalid);
+                    break;
+                case ProfileSaveStatus.SignedOut:
+                    Forget();
+                    SetGate(GateState.Login);
+                    break;
+                default:
+                    settings.ShowProfileError(ProfileProblem.Offline);
+                    break;
+            }
+        }
+        catch (Exception)
+        {
+            // A store handler, a hook or the window threw: nothing reaches the dispatcher.
+        }
+        finally
+        {
+            // Only this save's own marker: a sign-out has cleared it (and the busy state), and a save of a newer session may own it.
+            if (_profileSendingFor == session.Token)
+            {
+                _profileSendingFor = null;
+                if (!_disposed) Hook(() => settings.SetProfileBusy(false));
+            }
+        }
     }
 
     void SetGate(GateState gate)
@@ -516,7 +724,6 @@ internal sealed class OnlineAccess : IDisposable
         {
             Close(gate switch
             {
-                GateState.NoRole => AccessState.NoRole,
                 GateState.Offline => AccessState.Offline,
                 _ => AccessState.Login,
             });

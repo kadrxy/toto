@@ -2,70 +2,9 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:TrialsOverlay.App"
-             Width="1120" Height="720" UseLayoutRounding="True" SnapsToDevicePixels="True">
+             Width="1184" Height="720" UseLayoutRounding="True" SnapsToDevicePixels="True">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-
-            <Style x:Key="TabButton" TargetType="RadioButton">
-                <Setter Property="Foreground" Value="#A1FFFFFF"/>
-                <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
-                <Setter Property="FontSize" Value="13"/>
-                <Setter Property="FontWeight" Value="Medium"/>
-                <Setter Property="Cursor" Value="{DynamicResource PointerCursor}"/>
-                <Setter Property="Focusable" Value="False"/>
-                <Setter Property="Margin" Value="0,0,2,0"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="RadioButton">
-                            <Grid Background="Transparent">
-                                <Rectangle x:Name="PickGlow" Height="22" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
-                                    <Rectangle.Fill>
-                                        <RadialGradientBrush Center="0.5,1" GradientOrigin="0.5,1" RadiusX="0.55" RadiusY="1">
-                                            <GradientStop Color="#EF444438" Offset="0"/>
-                                            <GradientStop Color="#00EF4444" Offset="1"/>
-                                        </RadialGradientBrush>
-                                    </Rectangle.Fill>
-                                </Rectangle>
-                                <StackPanel Orientation="Horizontal" Margin="10,0,12,0" VerticalAlignment="Center">
-                                    <Image x:Name="Icon" Source="{TemplateBinding Tag}" Width="20" Height="20" Opacity="0.72" Margin="0,0,6,0"/>
-                                    <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
-                                               FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center"/>
-                                </StackPanel>
-                                <Rectangle x:Name="HoverLine" Height="2" Fill="#FFFFFF38" Margin="10,0" VerticalAlignment="Bottom"
-                                           RenderTransform="1,0,0,1,0,1" IsHitTestVisible="False" Visibility="Collapsed"/>
-                            </Grid>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="Tag" Value="{x:Null}">
-                                    <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
-                                </Trigger>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="Foreground" Value="#EBFFFFFF"/>
-                                    <Setter TargetName="Icon" Property="Opacity" Value="0.85"/>
-                                    <Setter TargetName="HoverLine" Property="Visibility" Value="Visible"/>
-                                </Trigger>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter Property="Foreground" Value="White"/>
-                                    <Setter TargetName="Icon" Property="Opacity" Value="1"/>
-                                    <Setter TargetName="PickGlow" Property="Visibility" Value="Visible"/>
-                                    <Setter TargetName="HoverLine" Property="Visibility" Value="Collapsed"/>
-                                </Trigger>
-                                <!-- Locked behind the access view: every tab dim and unmarked. Last, so it wins over the picked look. -->
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter Property="Opacity" Value="0.4"/>
-                                    <Setter Property="Foreground" Value="#A1FFFFFF"/>
-                                    <Setter Property="Cursor" Value="{DynamicResource IdleCursor}"/>
-                                    <Setter TargetName="Icon" Property="Opacity" Value="0.72"/>
-                                    <Setter TargetName="PickGlow" Property="Visibility" Value="Collapsed"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
             <Style x:Key="CaptionButton" TargetType="Button">
                 <Setter Property="Width" Value="46"/>
                 <Setter Property="Height" Value="40"/>
@@ -89,20 +28,61 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
+    <!-- 1184 x 720: the 64 px rail down the left side, the 1120 px page area right of it (a 36 px title row over the 684 px
+         page row). Maximized the rail's column and the title row shrink with the chrome (UseChrome). -->
     <Grid Background="{StaticResource Bg}" ClipToBounds="True">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="RailColumn" Width="64"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition x:Name="TitleRow" Height="36"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Keep in step with LayoutArt.StagePage (same art, same gradient stops). On a wider shell (maximized) the art keeps
-             the size it has at 1120, centred, so the live design's own 1120 copy lines up with it (ShellView.xaml.cs fades
-             its edges). It is 720 high and starts 36 px above the page row also when the title row is smaller (UseChrome).
-             Emeği geçenler moves it up with its scroll offset. -->
-        <Grid x:Name="Backdrop" Grid.RowSpan="2" Height="720" VerticalAlignment="Top" IsHitTestVisible="False">
-            <Grid.RenderTransform>
-                <TranslateTransform x:Name="BackdropShift"/>
-            </Grid.RenderTransform>
+        <!-- The ambient light over the window colour, behind the rail, the title bar and the pages (only in a theme with ShellAmbient:
+             Modern; collapsed otherwise, ShellView.xaml.cs). The grid clips its overhang. Not focusable, takes no mouse. -->
+        <local:AmbientLayer x:Name="AmbientHost" Grid.ColumnSpan="2" Grid.RowSpan="2"/>
+
+        <!-- The rail (first, so it is first in the Tab order; its back, its edge and its items' look are the theme's RailBack,
+             RailEdge and RailItem): the app mark in the caption area (not hit-testable, so the window drags there), the pages
+             from y 52 down and Ayarlar at the bottom. Maximized it is drawn smaller in the shell (UseChrome), so on screen it
+             keeps its 64 px; its content rounds its own layout also while the shell's rounding is off (one unit is one DIP
+             there), the border itself never: its column and height are in shell units, which rounding would move by up to a
+             design pixel. The 1 px edge is drawn over the items' last column, so every item keeps the rail's full width and its
+             icon the rail's centre. -->
+        <Border x:Name="Rail" Grid.Column="0" Grid.RowSpan="2" Background="{StaticResource RailBack}">
+            <Grid UseLayoutRounding="True">
+                <Image x:Name="AppMark" Width="30" Height="30" Margin="0,5,0,0" HorizontalAlignment="Center" VerticalAlignment="Top"
+                       IsHitTestVisible="False"/>
+                <StackPanel VerticalAlignment="Top" Margin="0,52,0,0">
+                    <RadioButton x:Name="TabLive" Style="{StaticResource RailItem}" GroupName="Tabs" IsChecked="True"
+                                 Click="OnTabLive"
+                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <RadioButton x:Name="TabStats" Style="{StaticResource RailItem}" GroupName="Tabs"
+                                 Click="OnTabStats"
+                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <RadioButton x:Name="TabNotes" Style="{StaticResource RailItem}" GroupName="Tabs"
+                                 Click="OnTabNotes"
+                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <!-- Collapsed until ShellView.SetExtraTab gives it a label. -->
+                    <RadioButton x:Name="TabExtra" Style="{StaticResource RailItem}" GroupName="Tabs" Visibility="Collapsed"
+                                 Click="OnTabExtra"
+                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
+                </StackPanel>
+                <RadioButton x:Name="TabSettings" Style="{StaticResource RailItem}" GroupName="Tabs" VerticalAlignment="Bottom"
+                             Margin="0,0,0,12" Click="OnTabSettings"
+                             WindowChrome.IsHitTestVisibleInChrome="True"/>
+                <Rectangle Width="1" HorizontalAlignment="Right" Fill="{StaticResource RailEdge}" IsHitTestVisible="False"/>
+            </Grid>
+        </Border>
+
+        <!-- The page art, only in a theme that draws it (the theme's ShellPageArt; collapsed otherwise, ShellView.xaml.cs).
+             Keep in step with LayoutArt.StagePage (same art, same gradient stops). Centred on the page
+             area in the box its width gives (FitBackdrop: 1280 x 720 at 1120, as wide as the page area and taller in a wider one;
+             the grid, and so the shade, as tall as the box), so it reaches both sides of the page area. It starts 36 px above the
+             page row also when the title row is smaller (UseChrome), where the live designs' own copy starts. -->
+        <Grid x:Name="Backdrop" Grid.Column="1" Grid.RowSpan="2" Height="720" VerticalAlignment="Top" IsHitTestVisible="False">
             <Image x:Name="PageImage" Stretch="UniformToFill" HorizontalAlignment="Center"/>
             <Rectangle>
                 <Rectangle.Fill>
@@ -117,59 +97,34 @@
 
         <!-- The update bar or the consent bar (one slot: the update bar first, a due consent bar waits behind it; each
              collapsed: no space) sit above the pages, and the live page scales its layout down to the room left; the access
-             view covers the pages while locked. Every page centres its own content, so a wider shell (maximized) only
-             widens the backgrounds; Emeği geçenler uses it. Maximized the two bars are drawn smaller with the title bar
-             (UseChrome); the page row keeps its 684 height. -->
-        <DockPanel Grid.Row="1">
+             view covers the pages while locked. Every page centres its own content and keeps its top, so a larger page area
+             (maximized: at least 1120 x 684 design px) only widens the backgrounds and gives the pages that scroll more room.
+             Maximized under Otomatik the two bars are drawn smaller with the title bar (UseChrome). -->
+        <DockPanel Grid.Column="1" Grid.Row="1">
             <local:UpdateBar x:Name="UpdateHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>
             <local:ConsentBar x:Name="ConsentHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>
-            <Grid>
+            <!-- The page area's host: every page, the extra page and the access view. The rail, the title bar and the two bars
+                 above are the shell's chrome (ShellView.ReturnsKeyboardAfterPress tells the two apart). -->
+            <Grid x:Name="Pages">
                 <local:LiveView x:Name="LiveHost"/>
                 <local:StatsView x:Name="StatsHost" Visibility="Collapsed"/>
                 <local:SettingsView x:Name="SettingsHost" Visibility="Collapsed"/>
-                <local:CreditsView x:Name="CreditsHost" Visibility="Collapsed"/>
+                <local:NotesView x:Name="NotesHost" Visibility="Collapsed"/>
+                <ContentControl x:Name="ExtraHost" Visibility="Collapsed" IsTabStop="False" HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch"/>
                 <local:AccessView x:Name="AccessHost" Visibility="Collapsed"/>
             </Grid>
         </DockPanel>
 
-        <!-- The 40 px bar is drawn over the top of the page; its caption area is 40 x scale (MainWindow). Maximized it is
-             drawn smaller in the shell (UseChrome), so on screen it keeps its design size; it rounds its own layout also
-             while the shell's rounding is off (one unit is one DIP there, so its 1 px lines land on device pixels). -->
-        <Grid x:Name="TitleBar" Grid.RowSpan="2" Height="40" VerticalAlignment="Top" UseLayoutRounding="True">
-            <Rectangle>
-                <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#590D0E12" Offset="0"/>
-                        <GradientStop Color="#000D0E12" Offset="1"/>
-                    </LinearGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-            <Rectangle Height="1" Fill="#0DFFFFFF" VerticalAlignment="Bottom"/>
-            <Grid x:Name="TabHost" HorizontalAlignment="Left" Margin="8,0,0,0">
-                <StackPanel Orientation="Horizontal">
-                    <Image x:Name="AppMark" Width="20" Height="20" Margin="4,0,10,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                    <RadioButton x:Name="TabLive" Style="{StaticResource TabButton}" GroupName="Tabs" IsChecked="True"
-                                 Click="OnTabLive"
-                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
-                    <RadioButton x:Name="TabStats" Style="{StaticResource TabButton}" GroupName="Tabs"
-                                 Click="OnTabStats"
-                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
-                    <RadioButton x:Name="TabSettings" Style="{StaticResource TabButton}" GroupName="Tabs"
-                                 Click="OnTabSettings"
-                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
-                    <RadioButton x:Name="TabCredits" Style="{StaticResource TabButton}" GroupName="Tabs"
-                                 Click="OnTabCredits"
-                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
-                </StackPanel>
-                <!-- The one shared underline: placed by ShellView.xaml.cs, never part of a tab's size. -->
-                <Rectangle x:Name="PickLine" Height="2" Width="0" Fill="{StaticResource Red}" HorizontalAlignment="Left"
-                           VerticalAlignment="Bottom" Margin="0,0,0,-1" IsHitTestVisible="False" Visibility="Hidden">
-                    <Rectangle.Effect>
-                        <DropShadowEffect Color="#EF4444" BlurRadius="8" ShadowDepth="0" Opacity="0.7"/>
-                    </Rectangle.Effect>
-                </Rectangle>
-            </Grid>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <!-- The 40 px bar is drawn over the top of the page area (the theme's CaptionBack and CaptionLine); the window's
+             caption area is 40 x scale over its whole width (MainWindow). Maximized it is drawn smaller in the shell
+             (UseChrome), so on screen it keeps its design size; its parts round their own layout also while the shell's
+             rounding is off (one unit is one DIP there, so its 1 px lines land on device pixels), the bar itself never: it
+             starts at the rail's edge, in shell units, which rounding would move by up to a design pixel. -->
+        <Grid x:Name="TitleBar" Grid.Column="1" Grid.RowSpan="2" Height="40" VerticalAlignment="Top">
+            <Rectangle Fill="{StaticResource CaptionBack}" UseLayoutRounding="True"/>
+            <Rectangle Height="1" Fill="{StaticResource CaptionLine}" VerticalAlignment="Bottom" UseLayoutRounding="True"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" UseLayoutRounding="True">
                 <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}" Click="OnMinimize"
                         WindowChrome.IsHitTestVisibleInChrome="True">
                     <Path Data="M0,0.5 L10,0.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"

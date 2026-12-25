@@ -13,6 +13,9 @@ public sealed record TrialCard(string Title, string? MapName, string? Photo, Dif
     /// </summary>
     public bool SeedShortIsText { get; init; }
 
+    /// <summary>The ping as a number (null without one); <see cref="Ping"/> is the same value as text.</summary>
+    public int? PingMs { get; init; }
+
     /// <summary>False for a run that joined in progress (<see cref="TrialState.NoClock"/>): it shows no time at all.</summary>
     public bool HasTime => Elapsed is not null;
 
@@ -23,13 +26,13 @@ public sealed record TrialCard(string Title, string? MapName, string? Photo, Dif
     public bool RefEditable { get; init; }
 
     /// <summary>
-    /// A run that may be given a REF number: active, no seed in the log, a run key (R15), a trial that shows a code
-    /// (not the no-code panel) and not an escalation run (the game never shows those a REF; its log marks them with the
-    /// variator <c>Escalation</c>).
+    /// A run that may be given a REF number: active, no seed in the log, a run key (R15), a trial with a code entry
+    /// (<see cref="PuzzleCatalog.HasEntry"/>: never a trial without a built design, which shows the panel without a seed) and not an
+    /// escalation run (the game never shows those a REF; its log marks them with the variator <c>Escalation</c>).
     /// </summary>
     public static bool TakesRef(TrialState state) =>
         state is { Active: true, Seed: null, TrialId: { } id } && state.RunKey is not null
-        && !PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(id))
+        && PuzzleCatalog.HasEntry(id)
         && !state.Modifiers.Contains("Escalation", StringComparer.Ordinal);
 
     /// <summary>
@@ -40,7 +43,7 @@ public sealed record TrialCard(string Title, string? MapName, string? Photo, Dif
     /// </summary>
     public TrialCard ForSeedless(string trialId, CandidateSet? candidates)
     {
-        if (Seed is not null || PuzzleCatalog.ShowsPanel(PuzzleCatalog.For(trialId))) return this;
+        if (Seed is not null || !PuzzleCatalog.HasEntry(trialId)) return this;
         if (candidates?.Single is { } single)
         {
             if (single.Seeds.Count == 1) return this with { Seed = single.Seeds[0], SeedShort = SeedNumber.ShortLabel(single.Seeds[0]), SeedShortIsText = false };
@@ -68,6 +71,9 @@ public sealed record TrialCard(string Title, string? MapName, string? Photo, Dif
             SeedNumber.ShortLabel(seed),
             network.RegionId is { } region ? RegionNames.Display(region) : WindowText.Unknown,
             network.PingMs is { } ping ? string.Create(CultureInfo.InvariantCulture, $"{ping} ms") : null,
-            state.NoClock ? null : OverlayText.FormatElapsed(elapsed));
+            state.NoClock ? null : OverlayText.FormatElapsed(elapsed))
+        {
+            PingMs = network.PingMs,
+        };
     }
 }

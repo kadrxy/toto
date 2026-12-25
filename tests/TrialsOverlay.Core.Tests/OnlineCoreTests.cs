@@ -146,8 +146,6 @@ public class OnlineJsonTests
     }
 
     [Theory]
-    [InlineData("no-role", LoginDenial.NoRole)]
-    [InlineData("not-member", LoginDenial.NoRole)]
     [InlineData("cancelled", LoginDenial.Cancelled)]
     [InlineData("error", LoginDenial.Error)]
     [InlineData("something-new", LoginDenial.Error)]
@@ -156,6 +154,18 @@ public class OnlineJsonTests
         var r = OnlineJson.LoginPoll(200, U("{\"status\":\"denied\",\"reason\":\"" + reason + "\"}"))!;
         Assert.Equal(PollStatus.Denied, r.Status);
         Assert.Equal(expected, r.Denial);
+    }
+
+    // Open access (2026-12-22): the server never denies a sign-in for its access list any more; the old reasons are just
+    // unknown ones now, so a sign-in that ends with one shows the offline line.
+    [Theory]
+    [InlineData("no-role")]
+    [InlineData("not-member")]
+    public void LoginPoll_UnknownDenialIsError(string reason)
+    {
+        var r = OnlineJson.LoginPoll(200, U("{\"status\":\"denied\",\"reason\":\"" + reason + "\"}"))!;
+        Assert.Equal(LoginDenial.Error, r.Denial);
+        Assert.Equal(LoginStep.Offline, OnlineFlow.Step(r, TimeSpan.FromSeconds(1)));
     }
 
     [Theory]
@@ -211,8 +221,73 @@ public class OnlineJsonTests
     [Fact] public void Session_SignedOut() =>
         Assert.Equal(SessionStatus.SignedOut, OnlineJson.Session(401, U("{\"ok\":false,\"reason\":\"signed-out\"}")).Status);
 
-    [Fact] public void Session_NoRole() =>
-        Assert.Equal(SessionStatus.NoRole, OnlineJson.Session(403, U("{\"ok\":false,\"reason\":\"no-role\"}")).Status);
+    [Fact] public void Session_403IsOffline() =>
+        Assert.Equal(SessionStatus.Offline, OnlineJson.Session(403, U("{\"ok\":false,\"reason\":\"no-role\"}")).Status);
+
+    const string SessionUser = "\"ok\":true,\"user\":{\"id\":\"1\",\"name\":\"Kadir\"}";
+
+    [Fact] public void Session_OkReadsContributorAndProfile()
+    {
+        var r = OnlineJson.Session(200, U("{" + SessionUser + ",\"contributor\":true,\"profile\":\"https://outlasttrialsstats.com/@Kadrxy\",\"latest\":null,\"codesVersion\":\"abc\"}"));
+        Assert.Equal(SessionStatus.Ok, r.Status);
+        Assert.True(r.Contributor);
+        Assert.Equal("https://outlasttrialsstats.com/@Kadrxy", r.Profile);
+        Assert.Equal("abc", r.CodesVersion);
+    }
+
+    // Only a JSON true makes a contributor; anything else is the default (no permission) and the answer still opens the app.
+    [Theory]
+    [InlineData("")]
+    [InlineData(",\"contributor\":\"true\"")]
+    [InlineData(",\"contributor\":1")]
+    [InlineData(",\"contributor\":null")]
+    [InlineData(",\"contributor\":false")]
+    [InlineData(",\"contributor\":{}")]
+    public void Session_ContributorOnlyForJsonTrue(string field)
+    {
+        var r = OnlineJson.Session(200, U("{" + SessionUser + field + "}"));
+        Assert.Equal(SessionStatus.Ok, r.Status);
+        Assert.False(r.Contributor);
+    }
+
+    [Theory]
+    [InlineData("\"https://outlasttrialsstats.com/profile/0F8FAD5B-D9CB-469F-A165-70867728950E\"", "https://outlasttrialsstats.com/profile/0f8fad5b-d9cb-469f-a165-70867728950e")]
+    [InlineData("\"https://outlasttrialsstats.com/@a/\"", "https://outlasttrialsstats.com/@a")]
+    [InlineData("\"https://evil.test/@a\"", null)]
+    [InlineData("\"http://outlasttrialsstats.com/@a\"", null)]
+    [InlineData("\"\"", null)]
+    [InlineData("null", null)]
+    [InlineData("5", null)]
+    public void Session_ProfileMustBeAValidLink(string profile, string? expected)
+    {
+        var r = OnlineJson.Session(200, U("{" + SessionUser + ",\"profile\":" + profile + "}"));
+        Assert.Equal(SessionStatus.Ok, r.Status);
+        Assert.Equal(expected, r.Profile);
+    }
+
+    // A profile that is not well-formed text (a lone surrogate escape) drops only the profile: the rest of the answer stands.
+    [Theory]
+    [InlineData("\"\\ud800\"")]
+    [InlineData("\"\\udc00\"")]
+    [InlineData("\"https://outlasttrialsstats.com/@a\\ud800\"")]
+    public void Session_ALoneSurrogateProfileDropsOnlyTheProfile(string profile)
+    {
+        var r = OnlineJson.Session(200, U("{" + SessionUser + ",\"contributor\":true,\"profile\":" + profile + ",\"latest\":null,\"codesVersion\":\"abc\"}"));
+        Assert.Equal(SessionStatus.Ok, r.Status);
+        Assert.Equal("Kadir", r.User!.Name);
+        Assert.True(r.Contributor);
+        Assert.Equal("abc", r.CodesVersion);
+        Assert.Null(r.Profile);
+    }
+
+    [Fact] public void Session_WithoutTheNewFields_Defaults()
+    {
+        var r = OnlineJson.Session(200, U("{" + SessionUser + "}"));
+        Assert.False(r.Contributor);
+        Assert.Null(r.Profile);
+        Assert.False(SessionResult.Offline.Contributor);
+        Assert.Null(SessionResult.Offline.Profile);
+    }
 
     // A 401/403 that is not the server's own answer (a proxy page, a protected deployment) never signs the person out.
     [Theory]
@@ -242,6 +317,19 @@ public class OnlineJsonTests
         Assert.Equal("4601", e.Code);
         Assert.Null(e.Difficulty);
         Assert.Equal(Now, e.SavedAt);
+    }
+
+    [Fact] public void Codes_IgnoresAnOwnerField()
+    {
+        const string entry = "{\"trial\":\"PF_Trial\",\"seed\":\"8008\",\"code\":\"4601\"}";
+        var without = OnlineJson.Codes(200, U("{\"version\":\"v1\",\"entries\":[" + entry + "]}"), Now)!;
+        foreach (var owner in new[] { "{\"name\":\"Kadrxy\",\"icon\":38}", "null", "\"Kadrxy\"", "{\"icon\":38}" })
+        {
+            var with = OnlineJson.Codes(200, U("{\"version\":\"v1\",\"entries\":[" + entry + "],\"owner\":" + owner + "}"), Now)!;
+            Assert.Equal(without.Version, with.Version);
+            Assert.Equal(without.Table.Entries, with.Table.Entries);
+            Assert.Equal(without.Contributors, with.Contributors);
+        }
     }
 
     [Theory]
@@ -336,7 +424,6 @@ public class OnlineGateTests
     }
 
     [Fact] public void Ok_Open() => Assert.Equal(GateState.Open, OnlineGate.Decide(At(Now.AddDays(-30)), R(SessionStatus.Ok), Now));
-    [Fact] public void NoRole_NoRole() => Assert.Equal(GateState.NoRole, OnlineGate.Decide(At(Now), R(SessionStatus.NoRole), Now));
     [Fact] public void SignedOut_Login() => Assert.Equal(GateState.Login, OnlineGate.Decide(At(Now), R(SessionStatus.SignedOut), Now));
 
     [Theory]

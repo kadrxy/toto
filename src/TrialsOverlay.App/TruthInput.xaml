@@ -3,11 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              SnapsToDevicePixels="True">
     <UserControl.Resources>
-        <!-- PickKey (Theme): a room chip, sign tile, digit key or entry card, the face set in code. Never focusable. -->
+        <!-- PickKey (the theme's): a room chip, sign tile, digit key or entry card, the face set in code. Never focusable. -->
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
             <!-- A round of the dark switcher: the Ayarlar segmented control's tab (no fill; the sliding indicator is the fill). -->
             <Style x:Key="RoundTab" TargetType="Button">
                 <Setter Property="Focusable" Value="False"/>
@@ -30,6 +27,10 @@
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
+            </Style>
+            <!-- A round of the glass switcher: the same tab in the Glass inks (the shown round's ink is set in code). -->
+            <Style x:Key="GlassTab" TargetType="Button" BasedOn="{StaticResource RoundTab}">
+                <Setter Property="Foreground" Value="#B8FFFFFF"/>
             </Style>
             <!-- A round on paper (truth-entry-d7): an ink box; the shown round is red. Colours are set in code. -->
             <Style x:Key="PaperTab" TargetType="Button">
@@ -60,12 +61,12 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <Grid x:Name="Switcher" Height="38" HorizontalAlignment="Left">
-                <Border Background="#66000000" CornerRadius="9" Margin="6,8,6,-8" IsHitTestVisible="False">
+                <Border x:Name="SwitcherShade" Background="#66000000" CornerRadius="9" Margin="6,8,6,-8" IsHitTestVisible="False">
                     <Border.Effect>
                         <BlurEffect Radius="14"/>
                     </Border.Effect>
                 </Border>
-                <Border Background="#E6101116" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="9" Padding="4">
+                <Border x:Name="SwitcherFrame" Background="#E6101116" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="9" Padding="4">
                     <Grid x:Name="SegHost">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

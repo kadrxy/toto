@@ -1,63 +1,124 @@
 <UserControl x:Class="TrialsOverlay.App.GeneralPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="ScrollBar" BasedOn="{StaticResource PageScrollBar}"/>
         </ResourceDictionary>
     </UserControl.Resources>
-    <StackPanel>
-        <StackPanel x:Name="LanguageLabel" Margin="2,14,0,8"/>
+    <!-- 20 px wider than the page on the left and the right, which the content gives back as margin: room for the 10 px scroll bar, for a picked card's check (8 px outside its corner) and for its outline, focus ring and shade, so the first card of a row is not cut at the left. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="-20,0,-20,0">
+    <StackPanel Margin="20,0,20,0">
+        <StackPanel x:Name="LanguageLabel" Margin="2,10,0,8"/>
         <Grid x:Name="LanguageGrid"/>
         <TextBlock x:Name="LanguageError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
                    TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
-        <StackPanel x:Name="CursorLabel" Margin="2,14,0,8"/>
+        <StackPanel x:Name="CursorLabel" Margin="2,10,0,8"/>
         <Grid x:Name="CursorGrid"/>
         <TextBlock x:Name="CursorError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
                    TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
-        <Grid x:Name="IslandCardHost" Margin="0,12,0,0">
-            <Border Background="#66000000" CornerRadius="8" Margin="6,10,6,-10" IsHitTestVisible="False">
-                <Border.Effect>
-                    <BlurEffect Radius="14"/>
-                </Border.Effect>
-            </Border>
-            <Border x:Name="IslandCardBorder" Background="#E816171C" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="8">
-                <Grid MinHeight="52" Margin="16,8,14,8">
+        <Grid x:Name="IslandCardHost" Margin="0,10,0,0">
+            <local:SoftShadow Style="{StaticResource CardShade}"/>
+            <local:PageCard x:Name="IslandCardBorder" Style="{StaticResource PageCard}">
+                <Grid x:Name="IslandCardRow" MinHeight="52" Margin="16,8,14,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                        <TextBlock x:Name="IslandLabel" FontFamily="{DynamicResource UiFont}" Foreground="White" FontSize="15" FontWeight="SemiBold"
+                        <TextBlock x:Name="IslandLabel" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold"
                                    FlowDirection="{DynamicResource TextFlow}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="IslandHint" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Dim}" FontSize="13"
                                    FlowDirection="{DynamicResource TextFlow}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                     </StackPanel>
                     <Border x:Name="IslandSwitchHost" Grid.Column="1" VerticalAlignment="Center"/>
                 </Grid>
-            </Border>
+            </local:PageCard>
         </Grid>
         <TextBlock x:Name="IslandError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
                    TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
-        <Grid x:Name="AccountRow" Margin="0,12,0,0" Visibility="Collapsed">
-            <Border Background="#66000000" CornerRadius="8" Margin="6,10,6,-10" IsHitTestVisible="False">
-                <Border.Effect>
-                    <BlurEffect Radius="14"/>
-                </Border.Effect>
-            </Border>
-            <Border Background="#E816171C" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="8">
-                <Grid MinHeight="52" Margin="16,0,14,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="AccountText" FontFamily="{DynamicResource UiFont}" Foreground="White" FontSize="15" FontWeight="SemiBold"
-                               FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"/>
-                    <Button x:Name="SignOutButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Click="OnSignOut"/>
-                </Grid>
-            </Border>
+        <Grid x:Name="AccountRow" Margin="0,10,0,0" Visibility="Collapsed">
+            <local:SoftShadow Style="{StaticResource CardShade}"/>
+            <local:PageCard x:Name="AccountCard" Style="{StaticResource PageCard}">
+                <StackPanel>
+                    <Grid x:Name="AccountHead" MinHeight="52" Margin="16,0,14,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="AccountText" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold"
+                                   FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"/>
+                        <Button x:Name="SignOutButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Click="OnSignOut"/>
+                    </Grid>
+                    <!-- The line between the account row and the profile row (clear in Outlast); it takes no room. -->
+                    <Rectangle Height="1" Margin="0,0,0,-1" Fill="{StaticResource ProfileSplit}" IsHitTestVisible="False"/>
+                    <Grid x:Name="ProfileRow" Margin="{StaticResource ProfileGap}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Height="38" Style="{StaticResource FieldBox}" Margin="0,0,10,0">
+                            <Grid>
+                                <TextBlock x:Name="ProfileHint" Margin="12,0" VerticalAlignment="Center" FontFamily="{DynamicResource UiFont}" FontSize="14"
+                                           FlowDirection="{DynamicResource TextFlow}" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis"
+                                           IsHitTestVisible="False"/>
+                                <TextBox x:Name="ProfileBox" Margin="12,0" VerticalAlignment="Center" Background="Transparent" BorderThickness="0"
+                                         Foreground="{StaticResource Text}" CaretBrush="{StaticResource Text}" FontFamily="{DynamicResource UiFont}" FontSize="14"
+                                         FlowDirection="LeftToRight" MaxLength="256" TextChanged="OnProfileTextChanged" KeyDown="OnProfileKeyDown"/>
+                            </Grid>
+                        </Border>
+                        <Button x:Name="ProfileSaveButton" Grid.Column="1" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Margin="0,0,8,0" Click="OnProfileSave"/>
+                        <Button x:Name="ProfileClearButton" Grid.Column="2" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Click="OnProfileClear"/>
+                    </Grid>
+                    <TextBlock x:Name="ProfileError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}" FlowDirection="{DynamicResource TextFlow}"
+                               TextWrapping="Wrap" Margin="16,-4,14,8" Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Assertive"/>
+                </StackPanel>
+            </local:PageCard>
         </Grid>
+        <StackPanel x:Name="ScaleLabel" Margin="2,10,0,8"/>
+        <Grid x:Name="ScaleGrid"/>
+        <TextBlock x:Name="ScaleError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
+                   TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+        <StackPanel x:Name="FontLabel" Margin="2,10,0,8"/>
+        <Grid x:Name="FontGrid"/>
+        <TextBlock x:Name="FontError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
+                   TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+        <!-- Kapatınca arka planda çalışsın: a glass card with the label and the switch (set in code, left to right as the island's), then its
+             save-error line. -->
+        <local:PageCard x:Name="BackgroundCardBorder" Margin="0,10,0,0" Background="{StaticResource Glass}" BorderBrush="{StaticResource GlassBorder}"
+                        BorderThickness="1" CornerRadius="{StaticResource GlassRadius}" TopLine="{StaticResource GlassTopLine}" Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="BackgroundLabel" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15"
+                           FontWeight="SemiBold" FlowDirection="{DynamicResource TextFlow}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           Margin="0,0,16,0"/>
+                <Border x:Name="BackgroundSwitchHost" Grid.Column="1" VerticalAlignment="Center"/>
+            </Grid>
+        </local:PageCard>
+        <TextBlock x:Name="BackgroundError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
+                   TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+        <!-- Windows açılınca başlasın: the background card's look, then its save-error line. -->
+        <local:PageCard x:Name="StartupCardBorder" Margin="0,10,0,0" Background="{StaticResource Glass}" BorderBrush="{StaticResource GlassBorder}"
+                        BorderThickness="1" CornerRadius="{StaticResource GlassRadius}" TopLine="{StaticResource GlassTopLine}" Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="StartupLabel" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15"
+                           FontWeight="SemiBold" FlowDirection="{DynamicResource TextFlow}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           Margin="0,0,16,0"/>
+                <Border x:Name="StartupSwitchHost" Grid.Column="1" VerticalAlignment="Center"/>
+            </Grid>
+        </local:PageCard>
+        <TextBlock x:Name="StartupError" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
+                   TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
     </StackPanel>
+    </ScrollViewer>
 </UserControl>

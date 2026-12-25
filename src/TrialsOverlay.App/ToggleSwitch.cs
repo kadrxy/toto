@@ -26,6 +26,7 @@ public sealed class ToggleSwitch : ToggleButton
         VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(Inset, 0, 0, 0), IsHitTestVisible = false,
     };
     readonly TranslateTransform slide = new();
+    Action<bool>? changed;
     readonly Border ring = new()
     {
         BorderBrush = Brushes.White, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(15), Margin = new Thickness(-3),
@@ -50,14 +51,31 @@ public sealed class ToggleSwitch : ToggleButton
         face.Children.Add(ring);
         Content = face;
         Apply(false);
-        Checked += (_, _) => Apply(true);
-        Unchecked += (_, _) => Apply(true);
+        Checked += (_, _) => Changed();
+        Unchecked += (_, _) => Changed();
         Loaded += (_, _) => Apply(false);
         GotKeyboardFocus += (_, _) =>
         {
             if (InputManager.Current.MostRecentInputDevice is KeyboardDevice) ring.Visibility = Visibility.Visible;
         };
         LostKeyboardFocus += (_, _) => ring.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Puts the switch at <paramref name="on"/> without calling anything, then hands every later change (a click, Space, the accessible
+    /// toggle) to <paramref name="pick"/>. A later bind replaces it.
+    /// </summary>
+    public void Bind(bool on, Action<bool> pick)
+    {
+        changed = null;
+        IsChecked = on;
+        changed = pick;
+    }
+
+    void Changed()
+    {
+        Apply(true);
+        changed?.Invoke(IsChecked == true);
     }
 
     // The track colour, and the knob to its end; animated only for a user's change on a shown switch.

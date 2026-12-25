@@ -3,7 +3,7 @@ namespace TrialsOverlay.Core;
 /// <summary>
 /// The codes every view reads: <see cref="Table"/> is the community table with the person's own codes over it (own
 /// wins). Saving and deleting change the own codes only, through the save function (answers.json). What the server says
-/// about the community codes (release 1.3.0: who added a code, the votes, the contributors, the owner) comes with them.
+/// about the community codes (release 1.3.0: who added a code, the votes, the contributors) comes with them.
 /// </summary>
 public sealed class AnswerStore
 {
@@ -31,9 +31,6 @@ public sealed class AnswerStore
     /// <summary>Everyone with an added code, most codes first (empty until the server sent them).</summary>
     public IReadOnlyList<Contributor> Contributors => _community.Contributors;
 
-    /// <summary>The app owner's card, or null.</summary>
-    public PlayerCard? Owner => _community.Owner;
-
     // Plain accessors (single-threaded use): a field-like event would pull in System.Threading (Interlocked), which Core
     // may not reference.
     Action? _changed;
@@ -45,7 +42,7 @@ public sealed class AnswerStore
     /// <summary>Raised after <see cref="Table"/> changed (an own save or new community codes).</summary>
     public event Action? Changed { add => _changed += value; remove => _changed -= value; }
 
-    /// <summary>Raised after the community metadata, <see cref="Contributors"/> or <see cref="Owner"/> may have changed:
+    /// <summary>Raised after the community metadata, <see cref="Contributors"/> may have changed:
     /// new community codes (after <see cref="Changed"/>), an optimistic vote (<see cref="ApplyVote"/>), the server's
     /// counts (<see cref="ApplyVoteCounts"/>) or a restored row (<see cref="RestoreMeta"/>). <see cref="MetaFor"/> and
     /// <see cref="ShowsCommunity"/> also change when the own codes change (a save, a merge, a delete), which raises only
@@ -135,7 +132,7 @@ public sealed class AnswerStore
     public void SetCommunity(AnswerTable community) => SetCommunity(new CommunityCodes("", community));
 
     /// <summary>
-    /// Shows new community codes (their metadata, contributors and owner replace the old ones, an optimistic vote
+    /// Shows new community codes (their metadata, contributors replace the old ones, an optimistic vote
     /// included). The own codes are never touched or saved, even one equal to the community code (it stays in
     /// <see cref="Own"/>; <see cref="ShowsCommunity"/> still shows the community source for it). Raises
     /// <see cref="Changed"/>, then <see cref="CommunityChanged"/>.

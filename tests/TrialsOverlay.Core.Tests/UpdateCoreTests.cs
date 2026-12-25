@@ -117,6 +117,19 @@ public class UpdateInfoJsonTests
     [Theory, MemberData(nameof(BadBodies))]
     public void Failures_Body(string body) => Assert.Null(OnlineJson.UpdateInfo(200, U(body)));
 
+    // The server's throttle (429 {"ok":false,"reason":"limit"} with Retry-After) on /api/update and /api/download is a plain
+    // failure: no info, which the self-update takes as a network failure (never given up; the next session check resumes at
+    // the first missing chunk), and no download address for İndir (nothing opens, the bar stays).
+    [Fact] public void Throttled_IsAPlainFailure()
+    {
+        var limit = U("{\"ok\":false,\"reason\":\"limit\"}");
+        Assert.Null(OnlineJson.UpdateInfo(429, limit));
+        Assert.Null(OnlineJson.UpdateInfo(429, U(Body())));
+        Assert.False(OnlineFlow.GivesUp(UpdateFailure.Network));
+        Assert.Null(OnlineJson.Download(429, limit));
+        Assert.Null(OnlineJson.Download(429, U("{\"url\":\"https://trials.example.app/api/dl/t1\"}")));
+    }
+
     [Fact] public void ChunkLength_LastChunkIsTheRest()
     {
         var info = OnlineJson.UpdateInfo(200, U(Body()))!;

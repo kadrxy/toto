@@ -19,8 +19,9 @@ public partial class PlayerBadge : UserControl
     /// <summary>The size from which the badge draws the large chip and its shadows.</summary>
     public const double BigSize = 48;
 
-    // One frozen brush per avatar art, shared by every badge (a long list repeats the same few avatars).
-    static readonly Dictionary<string, Brush?> Pictures = new(StringComparer.Ordinal);
+    // One frozen brush per avatar art, shared by every badge (a long list repeats the same few avatars). It is used only while it holds
+    // the image Art holds now, so that a forgotten image (Art.ClearImages) is not kept beside its new one.
+    static readonly Dictionary<string, ImageBrush> Pictures = new(StringComparer.Ordinal);
 
     public PlayerBadge()
     {
@@ -70,13 +71,10 @@ public partial class PlayerBadge : UserControl
 
     static Brush? PictureFor(string name)
     {
-        if (Pictures.TryGetValue(name, out var cached)) return cached;
-        Brush? brush = null;
-        if (Art.Image(name) is { } image)
-        {
-            brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
-            brush.Freeze();
-        }
+        if (Art.Image(name, ArtWidths.Icon) is not { } image) return null;
+        if (Pictures.TryGetValue(name, out var cached) && ReferenceEquals(cached.ImageSource, image)) return cached;
+        var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        brush.Freeze();
         Pictures[name] = brush;
         return brush;
     }

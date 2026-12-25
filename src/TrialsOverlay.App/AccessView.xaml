@@ -1,12 +1,9 @@
 <UserControl x:Class="TrialsOverlay.App.AccessView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-
             <!-- The consent box: a 22 px square with a red tick, the label beside it. -->
             <Style x:Key="ConsentBox" TargetType="CheckBox">
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -20,7 +17,7 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Border x:Name="Box" Width="22" Height="22" CornerRadius="5" Background="#0DFFFFFF"
-                                        BorderBrush="#40FFFFFF" BorderThickness="1" VerticalAlignment="Top" Margin="0,1,0,0">
+                                        BorderBrush="{StaticResource CheckEdge}" BorderThickness="1" VerticalAlignment="Top" Margin="0,1,0,0">
                                     <Path x:Name="Tick" Data="M5,11.5 L9.2,15.5 L17,6.5" Stroke="White" StrokeThickness="2.2"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                           Visibility="Collapsed"/>
@@ -33,14 +30,14 @@
                             </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Box" Property="BorderBrush" Value="#80FFFFFF"/>
+                                    <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource CheckHoverEdge}"/>
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
                                     <Setter TargetName="FocusFrame" Property="Visibility" Value="Visible"/>
                                 </Trigger>
                                 <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Box" Property="Background" Value="#EF4444"/>
-                                    <Setter TargetName="Box" Property="BorderBrush" Value="#F45D5D"/>
+                                    <Setter TargetName="Box" Property="Background" Value="{StaticResource CheckOn}"/>
+                                    <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource CheckOnEdge}"/>
                                     <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
@@ -57,28 +54,12 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- The plate: the game's black veil with the page name in Special Elite. -->
-        <Grid Grid.Row="0" Width="360" Height="96" Margin="0,12,0,0" HorizontalAlignment="Center">
-            <Image x:Name="PlateImage" Stretch="Fill">
-                <Image.Effect>
-                    <DropShadowEffect Color="Black" BlurRadius="18" ShadowDepth="10" Direction="270" Opacity="0.7"/>
-                </Image.Effect>
-            </Image>
-            <TextBlock x:Name="PlateTitle" Style="{StaticResource TitleText}" FontSize="31" Margin="0,0,0,3"
-                       HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock.Effect>
-                    <DropShadowEffect Color="Black" BlurRadius="4" ShadowDepth="1.4" Direction="315" Opacity="0.8"/>
-                </TextBlock.Effect>
-            </TextBlock>
-        </Grid>
+        <!-- The page's name, centred over the card. -->
+        <local:PageTitle x:Name="Title" Grid.Row="0" Margin="0,12,0,0" Centred="True"/>
 
         <Grid Grid.Row="1" Margin="0,22,0,0">
-            <Border Background="#66000000" CornerRadius="8" Margin="6,10,6,-10" IsHitTestVisible="False">
-                <Border.Effect>
-                    <BlurEffect Radius="14"/>
-                </Border.Effect>
-            </Border>
-            <Border Background="#E816171C" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="8" Padding="28,26,28,28">
+            <local:SoftShadow Style="{StaticResource CardShade}"/>
+            <local:PageCard Style="{StaticResource PageCard}" Padding="28,26,28,28">
                 <StackPanel>
                     <!-- The message wraps within the card (a horizontal panel gives it no width limit of its own). -->
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,2">
@@ -96,11 +77,9 @@
                                 Click="OnCancel"/>
                         <Button x:Name="RetryButton" Style="{StaticResource SecondaryButton}" Height="40" Padding="22,0" FontSize="14.5"
                                 Click="OnRetry"/>
-                        <Button x:Name="OtherButton" Style="{StaticResource SecondaryButton}" Height="40" Padding="22,0" FontSize="14.5"
-                                Click="OnOther"/>
                     </StackPanel>
                 </StackPanel>
-            </Border>
+            </local:PageCard>
         </Grid>
     </Grid>
 </UserControl>

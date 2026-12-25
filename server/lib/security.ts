@@ -40,8 +40,3 @@ export function versionFromTag(tag: unknown): string | null {
   const m = /^v?(\d+\.\d+\.\d+)$/.exec(tag.trim());
   return m ? m[1].split('.').map(Number).join('.') : null;
 }
-
-/** Neutralise mass mentions and markdown-sensitive characters coming from user-controlled names. */
-export function safeDiscordName(name: string): string {
-  return name.replace(/[*_`~|>\\@[\]()<#]/g, '').slice(0, 64) || 'bilinmeyen';
-}

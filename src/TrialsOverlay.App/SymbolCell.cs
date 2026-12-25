@@ -79,6 +79,38 @@ public static class SymbolCell
         return root;
     }
 
+    static readonly Brush FallbackBack = SpacedText.Hex("#1A1A1A");
+    static readonly Brush FallbackRim = SpacedText.Hex("#59FFFFFF");
+    static readonly Brush FallbackInk = SpacedText.Hex("#E8E8E8");
+
+    /// <summary>
+    /// The cell of a modifier with no game art: a dark disc with a white 35 % rim (1.5 DIP), the glyph stroked in light grey at 22 DIP
+    /// and a level digit at the top right from level 2 (<see cref="ModifierSymbol.DigitLevel"/>), <paramref name="name"/> as the accessible name.
+    /// </summary>
+    public static FrameworkElement Fallback(ModifierSymbol symbol, string name, double cell)
+    {
+        var root = new Grid { Width = cell, Height = cell, FlowDirection = FlowDirection.LeftToRight, IsHitTestVisible = false };
+        root.Children.Add(new Ellipse { Fill = FallbackBack, Stroke = FallbackRim, StrokeThickness = 1.5, Margin = new Thickness(0.75) });
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        foreach (var figure in FiguresOf(symbol.Glyph))
+            canvas.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = figure, Stroke = FallbackInk, StrokeThickness = 2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round, Fill = null,
+            });
+        root.Children.Add(new Viewbox { Width = 22, Height = 22, Stretch = Stretch.Uniform, Child = canvas, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        if (symbol.DigitLevel >= 2)
+        {
+            var digit = Label(symbol.DigitLevel.ToString(System.Globalization.CultureInfo.InvariantCulture), 10, FontWeights.ExtraBold, DarkLevel);
+            digit.HorizontalAlignment = HorizontalAlignment.Right;
+            digit.VerticalAlignment = VerticalAlignment.Top;
+            digit.Margin = new Thickness(0, 1, 2, 0);
+            root.Children.Add(digit);
+        }
+        AutomationProperties.SetName(root, name);
+        return root;
+    }
+
     static Grid Ground(double cell, bool paper, CellShape shape)
     {
         var root = new Grid { Width = cell, Height = cell, FlowDirection = FlowDirection.LeftToRight, IsHitTestVisible = false };

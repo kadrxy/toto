@@ -11,8 +11,9 @@ namespace TrialsOverlay.App;
 /// <summary>
 /// The last trial's two buttons: <see cref="Open"/> (<c>Son imtihanı gör</c>, in the strip under the scene text) and
 /// <see cref="Back"/> (<c>Geri</c>, in the last trial view). The live view owns them and lends them to the active
-/// layout. <see cref="Lend"/> takes a button out of its old parent and gives it back its design 5 look first, so a
-/// layout places and restyles it like a code part and a design switch leaves nothing behind.
+/// layout. <see cref="Lend"/> takes a button out of its old parent and gives it back its design 5 look first (the plate's
+/// art only under Dark and Paper), so a layout places and restyles it like a code part and a design switch leaves nothing
+/// behind.
 /// </summary>
 internal sealed class LastTrialButtons
 {
@@ -25,8 +26,8 @@ internal sealed class LastTrialButtons
     public LastTrialButtons(FrameworkElement resources, Action open, Action back)
     {
         // Open is the strip's one action: the stage 1 primary look (Kaydet). Back is secondary (Temizle, Düzelt).
-        Open = Build(resources, WindowText.ShowLastTrial, 42, "#16171B", ArtBrush.Fill(ArtNames.BaseButton) ?? SpacedText.Hex("#D9D6CF"), open);
-        Back = Build(resources, WindowText.Back, 34, "#D9FFFFFF", ArtBrush.Fill(ArtNames.BlackveilMedium) ?? SpacedText.Hex("#111111"), back);
+        Open = Build(resources, WindowText.ShowLastTrial, 42, "#16171B", open);
+        Back = Build(resources, WindowText.Back, 34, "#D9FFFFFF", back);
         openLook = new PartLook(Open, PartLook.Placement, PartLook.Limits, PartLook.ButtonLook);
         backLook = new PartLook(Back, PartLook.Placement, PartLook.Limits, PartLook.ButtonLook);
     }
@@ -42,18 +43,25 @@ internal sealed class LastTrialButtons
         SetText(Back, WindowText.Back);
     }
 
-    /// <summary>Frees <paramref name="button"/> from its old parent and puts back its design 5 look; returns it.</summary>
-    public Button Lend(Button button)
+    /// <summary>Frees <paramref name="button"/> from its old parent and puts back its design 5 look for a layout of
+    /// <paramref name="look"/>; returns it.</summary>
+    public Button Lend(Button button, CodeLook look)
     {
         CodeParts.Detach(button);
-        (ReferenceEquals(button, Open) ? openLook : backLook).Restore();
+        var isOpen = ReferenceEquals(button, Open);
+        (isOpen ? openLook : backLook).Restore();
         button.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+        // Glass draws its own plate. Without the art the plate is a plain colour, never invisible.
+        if (look != CodeLook.Glass)
+            button.Background = isOpen
+                ? ArtBrush.Fill(ArtNames.BaseButton) ?? SpacedText.Hex("#D9D6CF")
+                : ArtBrush.Fill(ArtNames.BlackveilMedium) ?? SpacedText.Hex("#111111");
         return button;
     }
 
     // The design 5 look: a stage 1 code section button. Focusable is a local value, so no layout style can turn it back
-    // on (Space would click the button again). Without the art the plate is a plain colour, never invisible.
-    static Button Build(FrameworkElement resources, string text, double height, string ink, Brush plate, Action click)
+    // on (Space would click the button again).
+    static Button Build(FrameworkElement resources, string text, double height, string ink, Action click)
     {
         var label = new TextBlock();
         label.SetResourceReference(FrameworkElement.FlowDirectionProperty, ShellView.TextFlowKey); // language text; the label is centred, so it does not move
@@ -67,7 +75,6 @@ internal sealed class LastTrialButtons
             FontSize = 14,
             FontWeight = FontWeights.ExtraBold,
             Foreground = SpacedText.Hex(ink),
-            Background = plate,
         };
         button.SetResourceReference(Control.FontFamilyProperty, "UiFont");
         SetText(button, text);
@@ -83,7 +90,7 @@ internal sealed class LastTrialButtons
     }
 }
 
-/// <summary>Shared drawing of the last trial's strip and back bar in the two looks.</summary>
+/// <summary>Shared drawing of the last trial's strip and back bar in the three looks.</summary>
 internal static class LastTrialLook
 {
     /// <summary>The spaced capital <c>SON İMTİHAN</c> label of the look.</summary>
@@ -123,11 +130,12 @@ internal static class LastTrialLook
 /// The strip under the scene text: the <c>SON İMTİHAN</c> label, <c>{title} · Seed {label}</c>, the code line and the
 /// <c>Son imtihanı gör</c> button (without a seed in the log: the title alone and no code line). Dark (designs 5 and
 /// 6): a panel of its own under the scene plate. Paper (design 7): ink under a dashed line, on the scene card's paper.
+/// Glass (Modern): a glass card as wide as its place.
 /// </summary>
 internal sealed class LastTrialStrip
 {
     readonly CodeLook look;
-    readonly Style? paperButton;
+    readonly Style? button;
     // Language lines: they read in the language's direction and stay at the left (the strip never mirrors).
     readonly TextBlock summary = new() { HorizontalAlignment = HorizontalAlignment.Left, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly TextBlock code = new()
@@ -141,11 +149,11 @@ internal sealed class LastTrialStrip
     readonly TextBlock codeAfter = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly Border symbolHost = new() { VerticalAlignment = VerticalAlignment.Center };
 
-    /// <param name="paperButton">Design 7's paper button style (paper look only).</param>
-    public LastTrialStrip(CodeLook look, Style? paperButton = null)
+    /// <param name="button">The button's style: design 7's paper button (Paper), the Modern primary button (Glass), none (Dark).</param>
+    public LastTrialStrip(CodeLook look, Style? button = null)
     {
         this.look = look;
-        this.paperButton = paperButton;
+        this.button = button;
         summary.SetResourceReference(FrameworkElement.FlowDirectionProperty, ShellView.TextFlowKey);
         code.SetResourceReference(FrameworkElement.FlowDirectionProperty, ShellView.TextFlowKey);
         var grid = new Grid();
@@ -169,15 +177,15 @@ internal sealed class LastTrialStrip
         }
         else
         {
-            label = LastTrialLook.Label(look, 10.5, SpacedText.Hex("#73FFFFFF"));
+            label = LastTrialLook.Label(look, look == CodeLook.Glass ? 11 : 10.5, look == CodeLook.Glass ? GlassInk.Faint : SpacedText.Hex("#73FFFFFF"));
             summary.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
             summary.FontSize = 19;
             summary.FontWeight = FontWeights.SemiBold;
-            summary.Foreground = Brushes.White;
+            summary.Foreground = look == CodeLook.Glass ? GlassInk.Ink : Brushes.White;
             summary.Margin = new Thickness(0, 7, 0, 0);
             code.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
             code.FontSize = 15;
-            code.Foreground = SpacedText.Hex("#B3FFFFFF");
+            code.Foreground = look == CodeLook.Glass ? GlassInk.Soft : SpacedText.Hex("#B3FFFFFF");
             buttonHost.Margin = new Thickness(16, 12, 0, 0);
         }
         Grid.SetColumnSpan(label, 2);
@@ -225,6 +233,11 @@ internal sealed class LastTrialStrip
             column.Children.Add(grid);
             Root = column;
         }
+        else if (look == CodeLook.Glass)
+        {
+            // Glass: the tiles' card, as wide as the place the layout gives it.
+            Root = GlassInk.Card(grid, new Thickness(20, 14, 20, 16));
+        }
         else
         {
             // Dark: a panel of its own under the scene plate, the info panel's art (plain panel colour without it).
@@ -233,7 +246,7 @@ internal sealed class LastTrialStrip
                 Width = 600,
                 Margin = new Thickness(0, 14, 0, 0),
                 Padding = new Thickness(32, 18, 26, 20),
-                Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble) ?? SpacedText.Hex("#17181D"),
+                Background = ArtBrush.Fill(ArtNames.ListBackgroundDouble, ArtWidths.Plate) ?? SpacedText.Hex("#17181D"),
                 Effect = new DropShadowEffect { Color = Colors.Black, Opacity = 0.7, BlurRadius = 18, ShadowDepth = 12, Direction = 270 },
                 Child = grid,
             };
@@ -273,7 +286,8 @@ internal sealed class LastTrialStrip
             symbolRow.Visibility = Visibility.Collapsed;
             code.Visibility = line.CodeLine is null ? Visibility.Collapsed : Visibility.Visible;
         }
-        if (look == CodeLook.Paper && paperButton is not null) LastTrialLook.Ink(open, paperButton, 42, 16);
+        if (look == CodeLook.Paper && button is not null) LastTrialLook.Ink(open, button, 42, 16);
+        else if (look == CodeLook.Glass && button is not null) GlassInk.Button(open, button, 36);
         LastTrialLook.Place(buttonHost, open);
         Root.Visibility = Visibility.Visible;
     }
@@ -281,21 +295,22 @@ internal sealed class LastTrialStrip
 
 /// <summary>
 /// The bar at the top-left of the last trial view: the <c>Geri</c> button and the <c>SON İMTİHAN</c> tag. Dark: the
-/// stage 1 button and a quiet outlined tag. Paper: an ink button and a red-ink stamp tag.
+/// stage 1 button and a quiet outlined tag. Paper: an ink button and a red-ink stamp tag. Glass: a Modern button and a pill tag.
 /// </summary>
 internal sealed class LastTrialBackBar
 {
     readonly CodeLook look;
-    readonly Style? paperButton;
+    readonly Style? button;
     readonly Border buttonHost = new() { VerticalAlignment = VerticalAlignment.Center };
 
-    /// <param name="paperButton">Design 7's paper button style (paper look only).</param>
-    public LastTrialBackBar(CodeLook look, Style? paperButton = null)
+    /// <param name="button">The button's style: design 7's paper button (Paper), the Modern secondary button (Glass), none (Dark).</param>
+    public LastTrialBackBar(CodeLook look, Style? button = null)
     {
         this.look = look;
-        this.paperButton = paperButton;
-        var tag = look == CodeLook.Paper
-            ? new Border
+        this.button = button;
+        var tag = look switch
+        {
+            CodeLook.Paper => new Border
             {
                 BorderBrush = PaperInk.Red,
                 BorderThickness = new Thickness(2),
@@ -304,8 +319,17 @@ internal sealed class LastTrialBackBar
                 RenderTransformOrigin = new Point(0.5, 0.5),
                 RenderTransform = new RotateTransform(-3),
                 Child = LastTrialLook.Label(look, 13, PaperInk.Red),
-            }
-            : new Border
+            },
+            CodeLook.Glass => new Border
+            {
+                BorderBrush = SpacedText.Hex("#8F5B5B5B"), // #33FFFFFF over the tag's fill (see GlassInk's edges)
+                BorderThickness = new Thickness(1),
+                Background = SpacedText.Hex("#73000000"),
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(10, 4, 10, 3),
+                Child = LastTrialLook.Label(look, 11, GlassInk.Ink),
+            },
+            _ => new Border
             {
                 BorderBrush = SpacedText.Hex("#59FFFFFF"),
                 BorderThickness = new Thickness(1),
@@ -313,7 +337,8 @@ internal sealed class LastTrialBackBar
                 CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(10, 6, 9, 5),
                 Child = LastTrialLook.Label(look, 11, SpacedText.Hex("#D9FFFFFF")),
-            };
+            },
+        };
         tag.VerticalAlignment = VerticalAlignment.Center;
         tag.Margin = new Thickness(14, 0, 0, 0);
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
@@ -328,7 +353,8 @@ internal sealed class LastTrialBackBar
     /// <summary>Shows the bar holding <paramref name="back"/>; null leaves both out.</summary>
     public void Show(Button? back)
     {
-        if (back is not null && look == CodeLook.Paper && paperButton is not null) LastTrialLook.Ink(back, paperButton, 32, 15);
+        if (back is not null && look == CodeLook.Paper && button is not null) LastTrialLook.Ink(back, button, 32, 15);
+        else if (back is not null && look == CodeLook.Glass && button is not null) GlassInk.Button(back, button, 32);
         LastTrialLook.Place(buttonHost, back);
         Root.Visibility = back is null ? Visibility.Collapsed : Visibility.Visible;
     }

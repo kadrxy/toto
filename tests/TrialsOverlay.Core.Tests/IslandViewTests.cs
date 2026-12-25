@@ -67,7 +67,7 @@ public class IslandViewTests
     [Theory]
     [InlineData(null, false)]
     [InlineData(IslandKind.Compact, true)]
-    [InlineData(IslandKind.Start, true)]
+    [InlineData(IslandKind.Start, false)]
     [InlineData(IslandKind.Found, true)]
     [InlineData(IslandKind.Candidates, true)]
     [InlineData(IslandKind.Saved, true)]
@@ -254,9 +254,16 @@ public class IslandViewTests
 
     [Fact] public void Fit_Place_TopCentreInDips()
     {
-        var (left, top) = IslandFit.Place(new ScreenRect(0, 0, 2560, 1440), 1.5, 400);
+        var (left, top) = HudFit.Place(new ScreenRect(0, 0, 2560, 1440), 1.5, HudPlace.IslandDefault, 400, 54);
         Assert.Equal((653.33, 14.0), (Math.Round(left, 2), top));
-        Assert.Equal((3320.0, 14.0), IslandFit.Place(new ScreenRect(2560, 0, 4480, 1080), 1.0, 400));
+        Assert.Equal((3320.0, 14.0), HudFit.Place(new ScreenRect(2560, 0, 4480, 1080), 1.0, HudPlace.IslandDefault, 400, 54));
+    }
+
+    // Task 5: HudFit.Place is the one placement of both overlay windows; IslandFit keeps only the cap, the area and the window size.
+    [Fact] public void Fit_HasNoPlacementOfItsOwn()
+    {
+        Assert.Null(typeof(IslandFit).GetMethod("Place"));
+        Assert.Null(typeof(IslandFit).GetField("Top"));
     }
 
     [Fact] public void Texts_Turkish() => Assert.Equal(
@@ -360,7 +367,7 @@ public class IslandViewTests
         Assert.DoesNotContain(".Observe(", text, StringComparison.Ordinal);
     }
 
-    // ---- the info row (F2) ----
+    // ---- the info row (the info key) ----
 
     static TrialState WithMods(TrialState s, params string[] mods) => s with { Modifiers = ImmutableList.CreateRange(mods) };
 
@@ -373,19 +380,29 @@ public class IslandViewTests
         Assert.Null(Info(s, Snap(s, null, Murder), Murder, on: false)!.Info);
     }
 
-    [Fact] public void Info_Run_MapDifficultyAndTheCardsModifierLabels()
+    // The modifiers left the island for their own panel (spec 2026-12-22): the row is the map, the difficulty and the result only.
+    [Fact] public void Info_Compact_MapDifficultyAndResultOnly()
     {
-        var s = WithMods(Run(), "ExitRush", "Escalation", "TrappedDoors", "Bundle_NPC", "None");
+        var s = Ending(WithMods(Run(), "ExitRush", "Escalation", "TrappedDoors"), new TrialResult("A-", 10150));
         var m = Info(s, Snap(s, null, Murder), Murder)!;
         var card = TrialCard.From(s, Net, T0);
         Assert.Equal(IslandKind.Compact, m.Kind);
-        Assert.Equal(card.MapName, m.Info!.MapName);
-        Assert.Equal(card.Difficulty, m.Info.Difficulty);
-        // The hidden markers stay out; the labels are the game terms in the active language, in log order.
-        Assert.Equal(new[] { ModifierNames.Text("ExitRush"), ModifierNames.Text("TrappedDoors") }, m.Info.Modifiers.Select(x => x.Label));
+        Assert.Equal(new IslandInfo(card.MapName, card.Difficulty, new TrialResult("A-", 10150)), m.Info);
+        Assert.Equal(new[] { "MapName", "Difficulty", "Result" }, typeof(IslandInfo).GetConstructors().Single().GetParameters().Select(p => p.Name));
     }
 
-    [Fact] public void Info_EveryKindButEntryAndRefEntryHasIt()
+    // No part of the island follows the modifiers: a run with them draws exactly what the same run without them draws.
+    [Fact] public void Info_ModifiersDoNotChangeTheIsland()
+    {
+        var plain = Run(seed: "371371");
+        var mods = WithMods(plain, "ExitRush", "TrappedDoors", "MirrorWorld");
+        Assert.Equal(Info(plain, Snap(plain, null, Murder), Murder), Info(mods, Snap(mods, null, Murder), Murder));
+        Assert.Equal(Info(plain, null, Murder, start: true), Info(mods, null, Murder, start: true));
+        var last = new LastTrial(plain with { EndedAt = T0.AddMinutes(-1) }, Net);
+        Assert.Equal(Info(TrialState.Inactive, null, Murder, last), Info(TrialState.Inactive, null, Murder, last with { State = WithMods(last.State, "ExitRush") }));
+    }
+
+    [Fact] public void Info_EveryKindButStartEntryAndRefEntryHasIt()
     {
         var s = WithMods(Run(), "ExitRush");
         // Found (6_5 -> 625 only one candidate), Candidates, Saved, Compact.
@@ -408,14 +425,12 @@ public class IslandViewTests
         Assert.Equal((IslandKind.RefEntry, (IslandInfo?)null), (refEntry.Kind, refEntry.Info));
     }
 
-    // The start card already draws the map and the difficulty: the info row adds only the modifiers there.
-    [Fact] public void Info_Start_OnlyTheModifiers()
+    // The start card already draws the map and the difficulty, and its row was the modifiers alone: it has no row now, whatever the run carries.
+    [Fact] public void Info_Start_HasNoRow()
     {
-        var s = WithMods(Run(seed: "371371"), "ExitRush");
+        var s = WithMods(Run(seed: "371371"), "ExitRush", "TrappedDoors");
         var m = Info(s, null, Murder, start: true)!;
-        Assert.Equal(IslandKind.Start, m.Kind);
-        Assert.Equal(((string?)null, (DifficultyBadge?)null), (m.Info!.MapName, m.Info.Difficulty));
-        Assert.Equal(new[] { ModifierNames.Text("ExitRush") }, m.Info.Modifiers.Select(x => x.Label));
+        Assert.Equal((IslandKind.Start, (IslandInfo?)null), (m.Kind, m.Info));
         Assert.Null(Info(Run(seed: "371371"), null, Murder, start: true)!.Info);
     }
 
@@ -424,8 +439,7 @@ public class IslandViewTests
         var last = new LastTrial(WithMods(Run(seed: "371371") with { EndedAt = T0.AddMinutes(-1) }, "TrappedDoors"), Net);
         var m = Info(TrialState.Inactive, null, Murder, last)!;
         Assert.Equal(IslandKind.Lobby, m.Kind);
-        Assert.Equal(MapNames.For("RES_MT01"), m.Info!.MapName);
-        Assert.Equal(new[] { ModifierNames.Text("TrappedDoors") }, m.Info.Modifiers.Select(x => x.Label));
+        Assert.Equal(new IslandInfo(MapNames.For("RES_MT01"), DifficultyBadge.For("Hard"), null), m.Info);
     }
 
     [Fact] public void Info_NothingToShow_NoSection()
@@ -436,9 +450,10 @@ public class IslandViewTests
 
     [Fact] public void Info_ComparesByValue()
     {
-        var a = new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A"), new IslandModifier("B", "B") });
-        var b = new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A"), new IslandModifier("B", "B") });
-        Assert.Equal(a, b);
+        var a = new IslandInfo("MAP", DifficultyBadge.For("Hard"));
+        Assert.Equal(a, new IslandInfo("MAP", DifficultyBadge.For("Hard")));
+        Assert.NotEqual(a, new IslandInfo("MAP", DifficultyBadge.For("Easy")));
+        Assert.NotEqual(a, new IslandInfo("OTHER", DifficultyBadge.For("Hard")));
         var s = WithMods(Run(), "ExitRush");
         Assert.Equal(Info(s, null, Murder), Info(s, null, Murder));
         Assert.NotEqual(Info(s, null, Murder), Info(s, null, Murder, on: false));
@@ -453,7 +468,6 @@ public class IslandViewTests
         var s = Ending(WithMods(Run(), "ExitRush"), new TrialResult("A-", 10150));
         var m = Info(s, Snap(s, null, Murder), Murder)!;
         Assert.Equal(new TrialResult("A-", 10150), m.Info!.Result);
-        Assert.Equal(new[] { ModifierNames.Text("ExitRush") }, m.Info.Modifiers.Select(x => x.Label));
     }
 
     [Fact] public void Result_LobbyShowsTheLastTrialsResult()
@@ -474,7 +488,7 @@ public class IslandViewTests
     {
         var s = Ending(Run() with { Difficulty = "Undefined", TrialId = "UNKNOWN_MT99" }, new TrialResult("S", 0));
         var m = Info(s, null, AnswerTable.Empty)!;
-        Assert.Equal((new TrialResult("S", 0), (string?)null, 0), (m.Info!.Result, m.Info.MapName, m.Info.Modifiers.Count));
+        Assert.Equal(new IslandInfo(null, null, new TrialResult("S", 0)), m.Info);
     }
 
     [Fact] public void Result_NeverOnEntryOrRefEntry()
@@ -489,11 +503,11 @@ public class IslandViewTests
 
     [Fact] public void Result_ComparesByValue()
     {
-        var a = new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }, new TrialResult("A-", 5));
-        Assert.Equal(a, new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }, new TrialResult("A-", 5)));
-        Assert.NotEqual(a, new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }, new TrialResult("A-", 6)));
-        Assert.NotEqual(a, new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }, null));
-        Assert.NotEqual(a, new IslandInfo("MAP", null, new[] { new IslandModifier("A", "A") }));
+        var a = new IslandInfo("MAP", null, new TrialResult("A-", 5));
+        Assert.Equal(a, new IslandInfo("MAP", null, new TrialResult("A-", 5)));
+        Assert.NotEqual(a, new IslandInfo("MAP", null, new TrialResult("A-", 6)));
+        Assert.NotEqual(a, new IslandInfo("MAP", null, null));
+        Assert.NotEqual(a, new IslandInfo("MAP", null));
     }
 
     [Theory]
@@ -526,20 +540,7 @@ public class IslandViewTests
         Assert.Null(m.SelectedTile);
     }
 
-    // ---- the outcome and the modifiers' ids ----
-
-    [Fact] public void Info_Modifiers_CarryIdAndLabel()
-    {
-        var s = WithMods(Run(), "ExitRush", "Escalation", "TrappedDoors");
-        var m = Info(s, Snap(s, null, Murder), Murder)!;
-        Assert.Equal(new[] { new IslandModifier("ExitRush", ModifierNames.Text("ExitRush")), new IslandModifier("TrappedDoors", ModifierNames.Text("TrappedDoors")) }, m.Info!.Modifiers);
-    }
-
-    [Fact] public void Info_LowerCaseInvasion_IsHidden()
-    {
-        var s = WithMods(Run(), "invasion_global", "ESCALATION", "bundle_npc", "we_bundle_x", "ExitRush");
-        Assert.Equal(new[] { "ExitRush" }, Info(s, Snap(s, null, Murder), Murder)!.Info!.Modifiers.Select(x => x.Id));
-    }
+    // ---- the outcome ----
 
     [Theory] [InlineData(TrialOutcome.Success)] [InlineData(TrialOutcome.Fail)] [InlineData(TrialOutcome.None)]
     public void EndedCompact_CarriesOutcome(TrialOutcome outcome)

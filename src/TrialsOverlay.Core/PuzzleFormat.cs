@@ -1,6 +1,6 @@
 namespace TrialsOverlay.Core;
 
-public enum PuzzleFormat { FreeText, Murder, Broadcast, Beguile, Truth, Decoder, Soon, None }
+public enum PuzzleFormat { Murder, Broadcast, Beguile, Truth, Decoder, Soon, None }
 
 public static class PuzzleCatalog
 {
@@ -24,16 +24,41 @@ public static class PuzzleCatalog
         {
             "RES_MT01" => PuzzleFormat.Murder,
             "TSR_MT01" => PuzzleFormat.Broadcast,
-            "FPI_MT01" => PuzzleFormat.Beguile,
+            "FPI_MT01" or "PFC_MT01" => PuzzleFormat.Beguile,
             "FPI_MT02" => PuzzleFormat.Truth,
             "MHS_MT01" or "CHJ_MT02" or "MH_TRIAL" => PuzzleFormat.Decoder,
-            "SR_TRIAL" or "SRR_MT01" or "SRR_MT03" => PuzzleFormat.Soon,
-            _ => PuzzleFormat.FreeText,
+            _ => PuzzleFormat.Soon,
         };
     }
 
-    /// <summary>True when the code area shows the no-code panel: a trial without a code, or one whose design is coming soon.</summary>
+    /// <summary>
+    /// True for a format without a built code design: a trial without a code (<see cref="PuzzleFormat.None"/>) or one whose design is
+    /// pending, new or unknown (<see cref="PuzzleFormat.Soon"/>). Such a trial never has a code entry; what its code area shows for a run
+    /// is <see cref="ShowsPanel(string, string?, AnswerTable)"/>.
+    /// </summary>
     public static bool ShowsPanel(PuzzleFormat format) => format is PuzzleFormat.None or PuzzleFormat.Soon;
+
+    /// <summary>
+    /// True for a trial with a built code design (Murder, Broadcast, Beguile, Win the Truth, Decoder): the only trials with a code entry,
+    /// Düzelt, Kaydet, a draft, quick entry and a REF (spec 2026-12-22-season8-trials).
+    /// </summary>
+    public static bool HasEntry(string trialId) => !ShowsPanel(For(trialId));
+
+    /// <summary>
+    /// The stored code a trial without a built design shows read-only (spec 2026-12-22-season8-trials, final fix wave): a
+    /// <see cref="PuzzleFormat.Soon"/> trial in a run with a real seed (<see cref="OnlineFlow.MayVote"/>) whose (trial, seed) has a code in
+    /// <paramref name="table"/> (own or community). Null everywhere else: a designed trial (it shows its code with its entry), a no-code
+    /// trial (always the panel), a seedless run (its seedless entries and drafts stay hidden) or no code stored for the seed.
+    /// </summary>
+    public static AnswerEntry? ReadOnlyCode(string trialId, string? seed, AnswerTable table) =>
+        For(trialId) == PuzzleFormat.Soon && seed is not null && OnlineFlow.MayVote(seed) ? table.Find(trialId, seed) : null;
+
+    /// <summary>
+    /// The one rule for what a run's code area shows (the live view, the island, the Son imtihan strip, quick entry and the REF follow
+    /// it): true for the no-code panel, which a <see cref="PuzzleFormat.None"/> trial always shows and a <see cref="PuzzleFormat.Soon"/>
+    /// trial shows unless <see cref="ReadOnlyCode"/> gives it a code; false for a designed trial (its code or its entry).
+    /// </summary>
+    public static bool ShowsPanel(string trialId, string? seed, AnswerTable table) => !HasEntry(trialId) && ReadOnlyCode(trialId, seed, table) is null;
 
     /// <summary>
     /// The code in the trial's canonical format, so spellings of one code (case, Broadcast pair order, Decoder part order)
@@ -55,7 +80,6 @@ public static class PuzzleCatalog
         PuzzleFormat.Beguile => BeguileCode.TryParse(code, out _),
         PuzzleFormat.Truth => TruthCode.TryParse(code, out _),
         PuzzleFormat.Decoder => DecoderCode.TryParse(trialId, code, out _),
-        PuzzleFormat.FreeText => true,
         _ => false,
     };
 }

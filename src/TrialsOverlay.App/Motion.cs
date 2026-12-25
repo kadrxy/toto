@@ -138,7 +138,9 @@ public static class Motion
         void Follow()
         {
             var now = Current();
-            if (now != state) Apply(now, ring, Animates);
+            // Out of the disabled look at once: the event comes before the template lets its trigger go, so a fade would start from the
+            // disabled colours.
+            if (now != state) Apply(now, ring, Animates && state != MotionState.Disabled);
         }
 
         void ShowRing(bool on)
@@ -214,6 +216,16 @@ public static class Motion
         void Recolour(Border part, Feedback kind, bool animate)
         {
             if (kind is not (Feedback.Primary or Feedback.Secondary or Feedback.Danger)) return;
+            // Disabled is the template's look (the style's colours, or the theme's disabled setters): this part's own brushes go,
+            // since a local value would win over the template's trigger.
+            if (state == MotionState.Disabled)
+            {
+                part.ClearValue(Border.BackgroundProperty);
+                part.ClearValue(Border.BorderBrushProperty);
+                part.ClearValue(System.Windows.Documents.TextElement.ForegroundProperty);
+                back = border = text = null;
+                return;
+            }
             string name = kind.ToString();
             bool hover = state == MotionState.Hover, pressed = state == MotionState.Pressed;
             var targetBack = Colour(name + (pressed ? "BackPressed" : hover ? "BackHover" : "BackIdle"));
@@ -243,11 +255,10 @@ public static class Motion
 
         Color? Colour(string key) => button.TryFindResource(key + "Color") is Color color ? color : null;
 
-        static Color? Glow(Feedback kind) => kind switch
+        // The site kinds' glow is the theme's (clear: none, and no effect at all); the live kinds keep their own.
+        Color? Glow(Feedback kind) => kind switch
         {
-            Feedback.Primary => Color.FromArgb(0x59, 0xEF, 0x44, 0x44),
-            Feedback.Danger => Color.FromArgb(0x59, 0xEF, 0x44, 0x44),
-            Feedback.Secondary => Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF),
+            Feedback.Primary or Feedback.Danger or Feedback.Secondary => Colour(kind + "Glow") is { A: > 0 } glow ? glow : null,
             Feedback.LiveDark => Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF),
             Feedback.LivePaper => Color.FromArgb(0x59, 0xF2, 0xE3, 0xB3),
             _ => null,

@@ -128,19 +128,20 @@ public static class CodeDraft
     // ---- Win the Truth: <2|4>|<round 1>|<round 2>|<round 3>, a device room.sign.digit with '_' for a missing part ----
 
     /// <summary>
-    /// Each round lists its devices by position, one space between; an empty device is <c>_._._</c>, and the empty
-    /// devices after the last filled one are left out. Null when no device has any part.
+    /// Each round lists its devices by position, one space between; a blank device (<see cref="TruthCode.IsBlank"/>: no
+    /// part, or only the room its round starts from, round 1's Hourglass) is <c>_._._</c>, and the blank devices after the
+    /// last filled one are left out. Null when every device is blank.
     /// </summary>
     public static string? FormatTruth(int devices, IReadOnlyList<IReadOnlyList<TruthSlot?>> rounds)
     {
         if (devices is not (2 or 4)) throw new ArgumentOutOfRangeException(nameof(devices), "A Win the Truth draft has 2 or 4 devices.");
         if (rounds.Count != TruthCode.RoundCount) throw new ArgumentException("A Win the Truth draft has three rounds.", nameof(rounds));
-        if (rounds.All(round => round.All(TruthSlot.IsBlank))) return null;
-        return devices.ToString(CultureInfo.InvariantCulture) + "|" + string.Join('|', rounds.Select(round =>
+        if (rounds.Select((round, r) => round.All(slot => TruthCode.IsBlank(r, slot))).All(blank => blank)) return null;
+        return devices.ToString(CultureInfo.InvariantCulture) + "|" + string.Join('|', rounds.Select((round, r) =>
         {
             var last = -1;
-            for (var i = 0; i < round.Count; i++) if (!TruthSlot.IsBlank(round[i])) last = i;
-            return string.Join(' ', round.Take(last + 1).Select(FormatDevice));
+            for (var i = 0; i < round.Count; i++) if (!TruthCode.IsBlank(r, round[i])) last = i;
+            return string.Join(' ', round.Take(last + 1).Select(slot => FormatDevice(TruthCode.IsBlank(r, slot) ? null : slot)));
         }));
     }
 
@@ -163,7 +164,8 @@ public static class CodeDraft
                 {
                     if (!TryParseDevice(token, out var slot)) return false;
                     slots.Add(slot);
-                    any |= slot is not null;
+                    // Only what the player entered makes a draft (a round-1 device with only the Hourglass is blank).
+                    any |= !TruthCode.IsBlank(r - 1, slot);
                 }
             }
             if (slots.Count > devices) return false;
@@ -274,16 +276,6 @@ public static class CodeDraft
         if (!any) return false;
         boxes = result;
         return true;
-    }
-
-    // ---- Free text: the box text as typed; empty or white space only is no draft ----
-
-    public static string? FormatFreeText(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
-
-    public static bool TryParseFreeText(string? text, out string value)
-    {
-        value = text ?? "";
-        return !string.IsNullOrWhiteSpace(text);
     }
 
     static bool IsDigit(char c) => c is >= '0' and <= '9';

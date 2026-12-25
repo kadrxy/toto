@@ -78,6 +78,37 @@ public class StringTableTests
         Assert.Null(table.Variator("Unknown"));
     }
 
+    // The optional root "variators" group (terms the game's export lacks): the selected file's game group, then its root group,
+    // then the English file's game group, then its root group; a blank value counts as missing.
+    [Fact]
+    public void Variator_ChainWithRootGroups()
+    {
+        var selected = Locale(new(), variators: new() { ["A"] = "game A", ["E"] = " " }) with
+        {
+            ExtraVariators = new Dictionary<string, string> { ["A"] = "root A", ["B"] = "root B", ["E"] = "root E", ["F"] = "" },
+        };
+        var english = Locale(new(), variators: new() { ["B"] = "en game B", ["C"] = "en game C", ["F"] = "\t" }) with
+        {
+            ExtraVariators = new Dictionary<string, string> { ["C"] = "en root C", ["D"] = "en root D", ["F"] = "en root F" },
+        };
+        var table = Build(selected, english);
+        Assert.Equal("game A", table.Variator("A"));
+        Assert.Equal("root B", table.Variator("B"));
+        Assert.Equal("en game C", table.Variator("C"));
+        Assert.Equal("en root D", table.Variator("D"));
+        Assert.Equal("root E", table.Variator("E"));
+        Assert.Equal("en root F", table.Variator("F"));
+        Assert.Null(table.Variator("G"));
+    }
+
+    [Fact]
+    public void Variator_RootGroupOfTheEnglishFileAlone()
+    {
+        var english = Locale(new()) with { ExtraVariators = new Dictionary<string, string> { ["MirrorWorld"] = "Mirror" } };
+        Assert.Equal("Mirror", Build(null, english).Variator("MirrorWorld"));
+        Assert.Equal("Mirror", Build(Locale(new()), english).Variator("MirrorWorld"));
+    }
+
     [Fact]
     public void Build_NullFiles_IsCompiledOnly()
     {

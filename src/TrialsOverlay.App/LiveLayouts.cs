@@ -1,13 +1,17 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
 
-/// <summary>How the code inputs and displays draw themselves: the stage 1 dark look, or ink on paper (design 7).</summary>
-public enum CodeLook { Dark, Paper }
+/// <summary>
+/// How the code inputs and displays draw themselves: the stage 1 dark look, ink on paper (design 7), or Glass (the Modern theme's
+/// code area). A part that does not draw Glass yet draws Dark for it.
+/// </summary>
+public enum CodeLook { Dark, Paper, Glass }
 
 /// <summary>A code input or display that can be drawn in either look. Changing the look keeps its state.</summary>
 public interface ILookable
@@ -83,15 +87,17 @@ public interface ILiveLayout
 
     /// <summary>
     /// Shows (true) or hides (false) the layout's own page background; it keeps its room either way. The live view hides
-    /// it while the layout is scaled down under a bar, where a smaller copy of the page would leave strips of another
-    /// background beside it (see <see cref="CreateFullPage"/>).
+    /// it wherever the live page is not exactly the layout's size: while the layout is scaled down under a bar (a smaller copy of
+    /// the page would leave strips of another background beside it) and in a larger live page (a maximized window, where the
+    /// 1120 x 684 page would show as a box); <see cref="CreateFullPage"/> or the shell's page art stands in for it.
     /// </summary>
     void ShowPage(bool shown);
 
     /// <summary>
-    /// A new copy of the layout's page background that the live view draws unscaled over the whole live page while the
-    /// layout is scaled down under a bar, so the page reads as one surface edge to edge; null when the shell's page art
-    /// already is this page (designs 5 and 6, and design 7 without its grain art).
+    /// A new copy of the layout's page background that the live view draws unscaled behind the layout over the whole live page
+    /// while the layout's own page is hidden (<see cref="ShowPage"/>), so the page reads as one surface edge to edge: design 7's
+    /// desk; null where nothing has to stand in: designs 5 and 6 (and design 7 without its grain art), whose page is the shell's
+    /// page art, and Modern, which has no page of its own.
     /// </summary>
     FrameworkElement? CreateFullPage();
 
@@ -125,10 +131,11 @@ public interface ICodeLayout
     /// the layout's hosts (a host that held the previous Display or Input is set to the current one or cleared) and
     /// the visibility of the layout's own containers for <paramref name="known"/>.
     /// </summary>
-    /// <param name="known">True: the saved code is shown (Known). False: the entry is open (Entry).</param>
-    /// <param name="format">The trial's puzzle format. In Known the display can still be a
-    /// <see cref="FreeTextDisplay"/> when the stored code does not parse in that format.</param>
-    void Arrange(CodeParts parts, bool known, PuzzleFormat format);
+    /// <param name="known">True: the saved code is shown (Known). False: the entry is open (Entry). In Known the display can still be a
+    /// <see cref="RawCodeDisplay"/> when the stored code does not parse in the trial's format (a Soon trial's read-only code always is).</param>
+    /// <param name="noCode">True: the no-code panel replaces the whole code area (<see cref="PuzzleCatalog.ShowsPanel(string, string?, AnswerTable)"/>
+    /// for the shown run); only <see cref="CodeParts.NoCode"/> shows and <paramref name="known"/> means nothing.</param>
+    void Arrange(CodeParts parts, bool known, bool noCode);
 }
 
 /// <summary>
@@ -174,7 +181,8 @@ public sealed class CodeParts
         ErrorLine = errorLine;
     }
 
-    /// <summary>The ŞİFRE plate (250 × 56, blackveil plate with spaced title-font letters). Always visible.</summary>
+    /// <summary>The ŞİFRE header (<see cref="CodeHeader"/>: the 250 × 56 plate with spaced title-font letters, a small label in the
+    /// Glass look). Always visible.</summary>
     public FrameworkElement Header { get; }
 
     /// <summary>
@@ -184,12 +192,13 @@ public sealed class CodeParts
     /// </summary>
     public TextBlock Subtitle { get; }
 
-    /// <summary>The green KAYITLI stamp (116 × 116, tilted). Visible in Known only.</summary>
+    /// <summary>The green KAYITLI stamp (<see cref="CodeStamp"/>: 116 × 116, tilted; a pill in the Glass look). Visible in Known only.</summary>
     public FrameworkElement Stamp { get; }
 
     /// <summary>
     /// The saved code in Known (<see cref="MurderDisplay"/>, <see cref="BroadcastDisplay"/>, <see cref="BeguileDisplay"/>,
-    /// <see cref="TruthDisplay"/> or <see cref="FreeTextDisplay"/>), null in Entry. A new instance for every Known state.
+    /// <see cref="TruthDisplay"/>, <see cref="DecoderDisplay"/>, or <see cref="RawCodeDisplay"/> for a stored code that does not
+    /// parse in the trial's format), null in Entry. A new instance for every Known state.
     /// A <see cref="BroadcastDisplay"/> has a side column in the entry slots' place that a layout may fill with parts
     /// (<see cref="BroadcastDisplay.SetSide"/>); <see cref="CodeSection"/> empties it before every Arrange.
     /// </summary>
@@ -197,7 +206,7 @@ public sealed class CodeParts
 
     /// <summary>
     /// The entry control in Entry (<see cref="MurderInput"/>, <see cref="BroadcastInput"/>, <see cref="BeguileInput"/>,
-    /// <see cref="TruthInput"/> or <see cref="FreeTextInput"/>), null in Known. Kept across design switches, so a
+    /// <see cref="TruthInput"/> or <see cref="DecoderInput"/>), null in Known. Kept across design switches, so a
     /// half-typed code survives.
     /// </summary>
     public UIElement? Input { get; internal set; }
@@ -257,9 +266,9 @@ public sealed class CodeParts
 
     /// <summary>
     /// The no-code panel (<see cref="NoCodePanel"/>, 600 x 132): visible only for a trial without a code
-    /// (<see cref="PuzzleFormat.None"/>) or whose code design is pending (<see cref="PuzzleFormat.Soon"/>), while every
-    /// other part is hidden. Not a fixed part: a layout places it only when <see cref="PuzzleCatalog.ShowsPanel"/> is
-    /// true for <c>format</c>, and it takes its look from <see cref="ILookable.SetLook"/>.
+    /// (<see cref="PuzzleFormat.None"/>) or whose code design is pending (<see cref="PuzzleFormat.Soon"/>, unless it shows a stored code
+    /// read-only), while every other part is hidden. Not a fixed part: a layout places it only when <see cref="ICodeLayout.Arrange"/> is
+    /// called with <c>noCode</c> true, and it takes its look from <see cref="ILookable.SetLook"/>.
     /// </summary>
     public NoCodePanel NoCode { get; }
 
@@ -390,25 +399,50 @@ internal sealed class PartLook
 internal static class LayoutArt
 {
     /// <summary>
-    /// The stage 1 page as it shows under the title bar: the shell's page art and shade over the whole
-    /// 1120 × 720 window, cut to the 1120 × 684 below the 36 px title bar, so it lines up with the title bar's part.
-    /// Keep in step with the page image and shade rectangle in ShellView.xaml (same art, same gradient stops).
+    /// The page art's box (<see cref="ShellFrame.ArtBoxFor"/>) for <paramref name="art"/> in a page area <paramref name="width"/>
+    /// design px wide: the rule the shell's backdrop draws it by.
     /// </summary>
-    public static FrameworkElement StagePage()
+    public static ArtBox BoxFor(double width, ImageSource? art) => art is BitmapSource bitmap
+        ? ShellFrame.ArtBoxFor(width, bitmap.PixelWidth, bitmap.PixelHeight)
+        : ShellFrame.ArtBoxFor(width, 0, 0);
+
+    // The shade over the page art (ShellView.xaml's Backdrop has the same three stops): the art shows through at the top and is the
+    // page colour from three quarters of its height down.
+    static Brush Shade()
     {
         var shade = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
         shade.GradientStops.Add(new GradientStop(Color.FromArgb(0x33, 0x0D, 0x0E, 0x12), 0));
         shade.GradientStops.Add(new GradientStop(Color.FromArgb(0x99, 0x0D, 0x0E, 0x12), 0.4));
         shade.GradientStops.Add(new GradientStop(Color.FromRgb(0x0D, 0x0E, 0x12), 0.75));
         shade.Freeze();
+        return shade;
+    }
 
-        var window = new Grid { Width = 1120, Height = 720, Background = SpacedText.Hex("#0D0E12") };
-        window.Children.Add(new Image { Source = Art.Image(ArtNames.PageBackground), Stretch = Stretch.UniformToFill });
-        window.Children.Add(new Rectangle { Fill = shade });
-        Canvas.SetTop(window, -36);
+    /// <summary>
+    /// The stage 1 page as it shows under the title bar: the shell's backdrop (ShellView.xaml's Backdrop, the page art and shade
+    /// 1120 × 720: the page area right of the 64 px rail, from the top of the 1184 × 720 design), cut to the 1120 × 684 page below the
+    /// 36 px title bar, so it lines up with the title bar's part. The image (1280 x 720 for the 1920 x 1080 art) is centred in its 1120
+    /// box like ShellView's PageImage (ruling L30: with the default Stretch alignment WPF put the overflowing image at the left, 80 design
+    /// px off), so the own page and the shell's art are one picture. A layout's own page; wherever the live page is
+    /// not exactly its size it is hidden and the shell's art shows there. Keep in step with the page image and shade rectangle in
+    /// ShellView.xaml (same art, same alignment, same gradient stops).
+    /// </summary>
+    public static FrameworkElement StagePage()
+    {
+        var backdrop = new Grid { Width = 1120, Height = 720, Background = SpacedText.Hex("#0D0E12") };
+        backdrop.Children.Add(new Image
+        {
+            Source = Art.Image(ArtNames.PageBackground), Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center,
+        });
+        backdrop.Children.Add(new Rectangle { Fill = Shade() });
+        Canvas.SetTop(backdrop, -36);
 
-        var page = new Canvas { Width = 1120, Height = 684, ClipToBounds = true, IsHitTestVisible = false };
-        page.Children.Add(window);
+        var page = new Canvas
+        {
+            Width = 1120, Height = 684, ClipToBounds = true, IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+        };
+        page.Children.Add(backdrop);
         return page;
     }
 }

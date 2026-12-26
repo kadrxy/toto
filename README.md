@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/kadrxy/toto/releases/latest"><img src="https://img.shields.io/github/v/release/kadrxy/toto?label=release&color=E5484D" alt="Latest release"></a>
-  <a href="https://github.com/kadrxy/toto/releases"><img src="https://img.shields.io/github/downloads/kadrxy/toto/TrialsOverlay.zip?label=downloads&color=2b2d31" alt="Total downloads"></a>
+  <a href="https://github.com/kadrxy/toto/releases"><img src="https://img.shields.io/github/downloads/kadrxy/toto/TrialsOverlay.zip?displayAssetName=false&label=downloads&color=2b2d31" alt="Total downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2b2d31" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/languages-10-2b2d31" alt="10 languages">
   <img src="https://img.shields.io/badge/reads-log%20file%20only-2b2d31" alt="Reads the log file only">

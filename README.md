@@ -1,101 +1,97 @@
-# TOTO: The Outlast Trials Overlay
+<p align="center">
+  <img src="docs/images/hero.webp" alt="TOTO, The Outlast Trials Overlay: type the pieces you found and see which puzzle codes still fit. It only reads the game's log file." width="100%">
+</p>
 
-TOTO (The Outlast Trials Overlay) is a Windows companion app for The Outlast Trials. The source here is release 2.2.0, and
-the window shows the name "The Outlast Trials Overlay".
+<p align="center">
+  <a href="https://github.com/kadrxy/toto/releases/latest"><img src="https://img.shields.io/github/v/release/kadrxy/toto?label=release&color=E5484D" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2b2d31" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/languages-10-2b2d31" alt="10 languages">
+  <img src="https://img.shields.io/badge/reads-log%20file%20only-2b2d31" alt="Reads the log file only">
+</p>
 
-It shows the current trial's name, difficulty, time, matchmaking region and the game's last ping to it, and lets you save
-the trial's puzzle codes. The code is entered on a picture of the in-game puzzle (symbols and digits); trials whose code
-design is not built yet show "No info yet". After a trial it shows how everyone did. Optionally, a small floating island at
-the top of the game's screen shows the trial and the code you found and lets you type a code without leaving the game, a
-panel shows the trial's modifiers, and in Hunt another one shows the rival team's names.
+<h3 align="center">
+  <a href="https://github.com/kadrxy/toto/releases/latest/download/TrialsOverlay.zip">Download for Windows</a>
+  &nbsp;·&nbsp; <a href="#install">Install</a>
+  &nbsp;·&nbsp; <a href="#what-it-never-does">Is it safe?</a>
+  &nbsp;·&nbsp; <a href="https://github.com/kadrxy/toto/discussions">Ask a question</a>
+</h3>
 
-This is a fan-made tool. It is not affiliated with or endorsed by Red Barrels. The Outlast Trials and its art belong to
-Red Barrels; the game art the app displays is not in this repository.
+TOTO is a free companion app for **The Outlast Trials**. It follows the trial you are in, helps you work out the puzzle
+code from the pieces you have found, and can show it all on a small island on top of the game.
 
-This repository is the source of release 2.2.0 (the app) and the server it talks to. It is published so that anyone
-can read it and check what the program does.
+![A puzzle in four steps: seven codes fit, two codes fit, one code is left, ready to save](docs/images/demo.webp)
+
+## What it does
+
+- **Finds the code with you.** Enter the pieces you found on a picture of the in-game puzzle. TOTO compares them with the
+  codes the community has shared and shows the ones that still fit. When one is left, that is your code.
+- **Stays on top of the game.** A small island shows the trial and the code. Press F1 to type without leaving the game.
+- **Shows the modifiers.** The trial's modifiers in their own panel, with the game's icons and names.
+- **Names your rivals.** In Hunt, the rival team's names show at the top right.
+- **Sums up the match.** Each player's grade, score, rigs and Imposter tools when the match is over (Modern theme).
+- **Looks the way you like.** Two themes, four island designs, and every panel can be moved and resized.
+- **Speaks ten languages.** English, Turkish, German, French, Spanish, Italian, Polish, Russian, Chinese and Arabic.
+
+The island and the two panels are off until you turn them on.
+
+![The island: a trial starts, two codes left, press F1 and type, found](docs/images/island.webp)
+
+### Trials with code entry
+
+| Trial | Enter and save the code | Narrows it down from pieces |
+|---|:---:|:---:|
+| Solve The Murder | ✓ | ✓ |
+| Cancel the Broadcast | ✓ | ✓ |
+| Beguile the Children | ✓ | ✓ |
+| Exfiltrate the Prison | ✓ | ✓ |
+| Empty the Vault | ✓ | ✓ |
+| Sentence the Prosecuted | ✓ | ✓ |
+| Poison the Medicine | ✓ | ✓ |
+| Win the Truth | ✓ | |
+
+Narrowing needs codes that players have shared for that trial, so a new trial starts with few or none.
+
+## Install
+
+1. Download [TrialsOverlay.zip](https://github.com/kadrxy/toto/releases/latest/download/TrialsOverlay.zip) and unzip it
+   anywhere.
+2. Install the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) (x64) if you do not have
+   it.
+3. Run `TrialsOverlay.exe` and sign in with Discord.
+4. For the island, turn on Settings > General > Floating island and run the game in borderless window mode.
+
+Windows SmartScreen shows a warning because the exe is not code-signed yet: choose "More info", then "Run anyway". The
+[rules below](#what-it-never-does) and this source are the way to decide whether to trust it. After that the app
+updates itself.
 
 ## Screenshots
 
-These are rendered by the repository's own preview tool (`tools/RenderPreview`) from fake sample data.
-
-The window has two themes, Modern (the default) and Outlast:
-
 | | |
 |---|---|
-| ![Modern: code candidates](docs/images/modern-candidates.png) | ![Modern: a code found](docs/images/modern-found.png) |
-| ![Outlast: the File design](docs/images/outlast-file.png) | ![Outlast: the statistics](docs/images/statistics.png) |
-| ![Settings: the layout of the panels](docs/images/settings-layout.png) | ![Modern: the notes page](docs/images/notes.png) |
-
-The floating island (the game is behind it; only the island is drawn here):
-
-| | |
-|---|---|
-| ![The island, compact](docs/images/island-compact.png) | ![The island, a code found](docs/images/island-found.png) |
-| ![The island, entering a code](docs/images/island-entry-murder.png) | ![The island, code candidates](docs/images/island-candidates-murder.png) |
+| ![Modern theme: code candidates](docs/images/modern-candidates.png) | ![Outlast theme: a code found](docs/images/outlast-file.png) |
+| ![Statistics and contributors](docs/images/statistics.png) | ![Settings: the layout of the panels](docs/images/settings-layout.png) |
 
 The modifier panel:
 
-![The modifier panel](docs/images/modifier-panel.png)
+<img src="docs/images/modifier-panel.png" alt="The modifier panel" width="420">
 
-## How it works
+The screens are rendered by the repository's own preview tool (`tools/RenderPreview`) from fake sample data.
 
-The app only reads the game's own log file, `%LOCALAPPDATA%\OPP\Saved\Logs\OPP.log`. It opens it read-only and
-shared (`FileShare.ReadWrite | FileShare.Delete`, see `src/TrialsOverlay.Core/LogTailer.cs`) and follows what the game
-writes. The trial, its difficulty, its modifiers and the region come from that log, and so does the seed when the game
-writes one. Nothing is read from the game process.
+## Questions
 
-You type in the puzzle codes you found. They are saved per trial and seed in `%LOCALAPPDATA%\TrialsOverlay\answers.json`.
+**Does it touch the game?** No. It reads the log file the game writes and nothing else: no game memory, no injection, no
+input sent to the game. See [What it never does](#what-it-never-does).
 
-### Other players in the match
+**Is it approved by Red Barrels?** No. This is a fan-made tool, not affiliated with or endorsed by Red Barrels, so using it
+is your own decision.
 
-The game's log names the players of a match and, when it ends, lists each player's grade, score and the rigs and Imposter
-tools they used. The app shows this in two places: the rival panel (the rival team's names, during a Hunt only) and the
-summary card in the window's lobby view after a match (Modern theme only). Another player's name or profile id is kept in memory
-only: it is never written to a file and never sent to the server.
+**Why does it need Discord?** The account is what the shared codes and the updates are tied to. Only the `identify` scope
+is requested.
 
-### Trials without a seed
+**Do I have to share my codes?** No. They are saved on your computer. Sending one to the community is a separate step and
+needs the contributor permission, which the owner gives.
 
-Since 2026-12-08 the game no longer writes a trial's seed to the log. The app still lets you enter and save the code of
-such a trial; it is kept as a code without a seed. The trial's end screen shows a REF number. If you type it into the
-small field on the seed row (or press F1 on the end screen, see below), the app links the run to the seed that REF
-stands for, and the code is saved under that seed. The REF is optional and is only kept in memory.
-
-### Code candidates
-
-For trials where a code is built from pieces (the murder, the broadcast, the beguile and the decoder puzzles), the app
-narrows the code down while you play. It compares the pieces you have found so far with the codes the community has
-shared, and shows the codes that still fit. When one code is left, it is shown as found.
-
-## The floating island
-
-The island is off by default. Turn it on in Settings > General (the game must run in borderless window mode).
-
-- It is a small pill at the top centre of the game's screen; place and size are yours to change in Settings > Layout. It shows only while The Outlast Trials is in front, and it is
-  never drawn in exclusive fullscreen.
-- It is click-through: it never takes focus and the mouse goes straight to the game.
-- It shows the trial, a start card before the trial begins, the code you found or the candidates (as a larger card for
-  8 seconds, then as a small pill), and a short "saved" card. It shows no ping.
-- It hides and shows again with Ctrl+Shift+H, together with the two panels.
-- It comes in four designs: Classic, Strip, Capsule and Dossier. Pick one in Settings > Design; the change shows at once.
-- F2 shows or hides a row with the trial's map and difficulty and, once the trial is over, the grade and score. The row is
-  off by default and F2 does nothing while the island is hidden.
-- The modifier panel (bottom left) shows the trial's modifiers with their icons and names; the rival panel (top right)
-  shows the rival team in a Hunt. Both come with the island, follow the same rules, and each has its own switch, place and
-  size in Settings > Layout.
-- The three shortcuts (hide, info row, quick entry) can be changed in Settings > Shortcuts.
-
-### Quick entry (F1)
-
-When the island shows a code you can type, a small F1 key cap appears on it. Press F1 and type the code with the keys
-the island shows (for example digits for the murder puzzle and the panel keys for the broadcast puzzle). Enter saves it, Esc closes it, and it closes by itself after 8 seconds without a key. What you typed is kept. On the end screen
-of a trial without a seed, F1 opens the REF field instead. Puzzles that need a symbol picked with the mouse have no quick
-entry; use the window for those.
-
-The keys work through `RegisterHotKey` only (the three shortcuts, and the short quick-entry keys while quick entry is
-open). They are registered only while the game is in front and released at once when quick entry closes, when you hide
-the island, when the game leaves the front or when the app closes. Nothing is sent to the game. If another program already
-holds a key, the island says so in one line.
+How the log, seeds, REF numbers, the island and quick entry work in detail: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## What it never does
 
@@ -174,23 +170,11 @@ exe is put in place when the app closes, or at once with "Restart now". The code
 
 2.0.0 is signed with a new release key: the release signing key changed. Versions up to 1.4.0 embed the old public key,
 so they cannot check a 2.0.0 signature. If you are on 1.4.0, it shows a download bar: download the latest release once by hand (see
-below). From 2.0.0 on, updates are automatic again.
+the end of this section). From 2.0.0 on, updates are automatic again.
 
-## Download
-
-Each release is under [Releases](https://github.com/kadrxy/toto/releases/latest): `TrialsOverlay.zip` is the same file
-the app's self-update installs, and `TrialsOverlay.zip.sig` is its release signature. Unzip it anywhere, run
-`TrialsOverlay.exe` and sign in with Discord.
-
-Coming from 1.4.0: download the latest zip once by hand (the app's download bar opens the page), unzip it over your old
-folder or into a new one, and run it. Your saved codes and settings stay: they live in `%LOCALAPPDATA%\TrialsOverlay\`.
-
-## Requirements
-
-- Windows 10 or 11 and the .NET 8 Desktop Runtime.
-- For the island: The Outlast Trials in borderless window mode.
-- The exe is not code-signed yet, so Windows SmartScreen shows a warning. Choose "More info", then "Run anyway".
-  The checks above and this source are the way to decide whether to trust it.
+Each release has `TrialsOverlay.zip`, the same file the self-update installs, and `TrialsOverlay.zip.sig`, its release
+signature. Coming from 1.4.0: unzip the latest release over your old folder or into a new one and run it. Your saved codes
+and settings stay: they live in `%LOCALAPPDATA%\TrialsOverlay\`.
 
 ## Build from source
 
@@ -210,13 +194,18 @@ this repository; the .NET tests do.
 The repository holds: `src/` (the app: `TrialsOverlay.Core` logic, `TrialsOverlay.App` WPF shell), `tests/`,
 `tools/` (asset and release scripts, the preview renderer, the release key tool), `locales/` (ten languages), `assets/` and `server/`.
 
+## Contribute
+
+Fixing a translation is the easiest way to help: [CONTRIBUTING.md](CONTRIBUTING.md) shows how. Bugs and ideas go to
+[Issues](https://github.com/kadrxy/toto/issues/new/choose), questions to
+[Discussions](https://github.com/kadrxy/toto/discussions). If TOTO helped you in a trial, a star helps other players find
+it.
+
 ## Copyright
+
+The Outlast Trials and its art belong to Red Barrels; the game art the app displays is not in this repository.
 
 Copyright (c) 2026 Kadrxy. All rights reserved.
 
 There is no license. The source is published so that people can read and check it; copying or redistributing it
 needs permission.
-
-## Contact
-
-Bugs and ideas: GitHub issues (the templates ask for what helps). Questions: GitHub Discussions.

@@ -1,0 +1,21 @@
+name: Feature request
+description: An idea for TOTO.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else (optional)
+      description: Screenshots or examples. Please never paste sign-in codes or files from `%LOCALAPPDATA%\TrialsOverlay`.

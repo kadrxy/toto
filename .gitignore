@@ -1,0 +1,16 @@
+# build output
+bin/
+obj/
+publish/
+webhook.txt
+*.user
+.vs/
+
+# local working notes (ledger, research briefs)
+.superpowers/
+
+# local, never committed: the game art prepare-assets copies (local/art) and private files
+local/
+
+# test results
+TestResults/

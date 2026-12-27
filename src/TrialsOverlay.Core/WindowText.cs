@@ -1,0 +1,218 @@
+namespace TrialsOverlay.Core;
+
+/// <summary>
+/// The window app's strings in the active language (<see cref="Strings.Current"/>, read at each use). A property's key
+/// is its own name; a method fills placeholders named after its parameters. The constants are never translated.
+/// </summary>
+public static class WindowText
+{
+    public const string WindowTitle = "The Outlast Trials Overlay";
+
+    public static string TabLive => Strings.Current.Get(nameof(TabLive));
+    public static string TabSettings => Strings.Current.Get(nameof(TabSettings));
+    public static string TabNotes => Strings.Current.Get(nameof(TabNotes));
+    public static string TabGeneral => Strings.Current.Get(nameof(TabGeneral));
+    public static string TabNotebook => Strings.Current.Get(nameof(TabNotebook));
+
+    public static string Minimize => Strings.Current.Get(nameof(Minimize));
+    public static string Close => Strings.Current.Get(nameof(Close));
+    public static string Maximize => Strings.Current.Get(nameof(Maximize));
+    public static string Restore => Strings.Current.Get(nameof(Restore));
+
+    public static string StartFailed(string reason) => Strings.Current.Format(nameof(StartFailed), (nameof(reason), reason));
+
+    // --- Ayarlar ---
+    public static string SectionDesign => Strings.Current.Get(nameof(SectionDesign));
+    public static string SectionLanguage => Strings.Current.Get(nameof(SectionLanguage));
+    public static string SectionCursor => Strings.Current.Get(nameof(SectionCursor));
+    public static string CursorGame => Strings.Current.Get(nameof(CursorGame));
+    public static string CursorSystem => Strings.Current.Get(nameof(CursorSystem));
+    public static string ScaleSetting => Strings.Current.Get(nameof(ScaleSetting));
+    public static string ScaleAuto => Strings.Current.Get(nameof(ScaleAuto));
+    public static string FontSetting => Strings.Current.Get(nameof(FontSetting));
+    public static string ThemeSetting => Strings.Current.Get(nameof(ThemeSetting));
+    public static string ThemeModern => Strings.Current.Get(nameof(ThemeModern));
+    public static string ThemeOutlast => Strings.Current.Get(nameof(ThemeOutlast));
+    public static string OutlastDesigns => Strings.Current.Get(nameof(OutlastDesigns));
+    public static string AmbientSetting => Strings.Current.Get(nameof(AmbientSetting));
+
+    /// <summary>A theme's name on its Tasarım card.</summary>
+    public static string ThemeName(AppTheme theme) => theme == AppTheme.Outlast ? ThemeOutlast : ThemeModern;
+
+    // --- Notes ---
+    public static string NotesDisclaimer => Strings.Current.Get(nameof(NotesDisclaimer));
+    public static string NotesUpdates => Strings.Current.Get(nameof(NotesUpdates));
+    public static string NotesRoadmap => Strings.Current.Get(nameof(NotesRoadmap));
+    public static string NotesMurkoff => Strings.Current.Get(nameof(NotesMurkoff));
+    public static string RoadmapPlanned => Strings.Current.Get(nameof(RoadmapPlanned));
+    public static string RoadmapDoing => Strings.Current.Get(nameof(RoadmapDoing));
+    public static string NotesEmpty => Strings.Current.Get(nameof(NotesEmpty));
+
+    public static string LabelDifficulty => Strings.Current.Get(nameof(LabelDifficulty));
+    public static string LabelRegion => Strings.Current.Get(nameof(LabelRegion));
+    public static string LabelTime => Strings.Current.Get(nameof(LabelTime));
+    /// <summary>The Modern hero's pill on the run being played now (Canlı).</summary>
+    public static string LivePill => Strings.Current.Get(nameof(LivePill));
+
+    public const string Unknown = "—";
+
+    public static string TooManyToSave => Strings.Current.Get(nameof(TooManyToSave));
+    public static string DataLocked => Strings.Current.Get(nameof(DataLocked));
+
+    public static string Scene(GameScene scene) =>
+        Enum.IsDefined(scene) ? Strings.Current.Get("Scene." + scene) : throw new ArgumentOutOfRangeException(nameof(scene));
+
+    // --- Trial view ---
+    public static string Save => Strings.Current.Get(nameof(Save));
+    public static string Clear => Strings.Current.Get(nameof(Clear));
+
+    public static string SaveFailed(string reason) => Strings.Current.Format(nameof(SaveFailed), (nameof(reason), reason));
+
+    public static string BrokenFile(string fileName) => Strings.Current.Format(nameof(BrokenFile), (nameof(fileName), fileName));
+
+    // --- Designs (stage 3) ---
+    public static string FileHeader => Strings.Current.Get(nameof(FileHeader));
+
+    /// <summary>The picker name of a design; an undefined value gives the default design's name.</summary>
+    public static string DesignName(DesignId design) => Strings.Current.Get(design switch
+    {
+        DesignId.Design6 => "Design.6",
+        DesignId.Design7 => "Design.7",
+        _ => "Design.5",
+    });
+
+    public static string DesignCardName(string name) => Strings.Current.Format(nameof(DesignCardName), (nameof(name), name));
+
+    // --- Last trial under the scene text (stage 3) ---
+    public static string LastTrialLabel => Strings.Current.Get(nameof(LastTrialLabel));
+    public static string ShowLastTrial => Strings.Current.Get(nameof(ShowLastTrial));
+    public static string Back => Strings.Current.Get(nameof(Back));
+
+    public static string IslandSetting => Strings.Current.Get(nameof(IslandSetting));
+    public static string IslandDesignClassic => Strings.Current.Get(nameof(IslandDesignClassic));
+    public static string IslandDesignStrip => Strings.Current.Get(nameof(IslandDesignStrip));
+    public static string IslandDesignDossier => Strings.Current.Get(nameof(IslandDesignDossier));
+    public static string IslandDesignCapsule => Strings.Current.Get(nameof(IslandDesignCapsule));
+
+    /// <summary>The name of one floating-island design (the picker's card).</summary>
+    public static string IslandDesignName(IslandDesign design) => design switch
+    {
+        IslandDesign.Strip => IslandDesignStrip,
+        IslandDesign.Dossier => IslandDesignDossier,
+        IslandDesign.Capsule => IslandDesignCapsule,
+        _ => IslandDesignClassic,
+    };
+
+    public static string IslandHint => Strings.Current.Get(nameof(IslandHint));
+
+    // The Düzen tab (Ayarlar): the miniature's two blocks, the panel's switch and the reset button.
+    public static string SettingsLayout => Strings.Current.Get(nameof(SettingsLayout));
+    public static string LayoutIsland => Strings.Current.Get(nameof(LayoutIsland));
+    public static string LayoutPanel => Strings.Current.Get(nameof(LayoutPanel));
+    public static string LayoutReset => Strings.Current.Get(nameof(LayoutReset));
+    // The match summary.
+    public static string RivalTeam => Strings.Current.Get(nameof(RivalTeam));
+    public static string OwnTeam => Strings.Current.Get(nameof(OwnTeam));
+    public static string RoleReagent => Strings.Current.Get(nameof(RoleReagent));
+    public static string RoleImposter => Strings.Current.Get(nameof(RoleImposter));
+    public static string RigStun => Strings.Current.Get(nameof(RigStun));
+    public static string RigBlind => Strings.Current.Get(nameof(RigBlind));
+    public static string RigBarricade => Strings.Current.Get(nameof(RigBarricade));
+    public static string RigJammer => Strings.Current.Get(nameof(RigJammer));
+    public static string RigHeal => Strings.Current.Get(nameof(RigHeal));
+    public static string RigXRay => Strings.Current.Get(nameof(RigXRay));
+    public static string RigStim => Strings.Current.Get(nameof(RigStim));
+    public static string RigSteelTrap => Strings.Current.Get(nameof(RigSteelTrap));
+    public static string RigMotionSensor => Strings.Current.Get(nameof(RigMotionSensor));
+    public static string RigDisguise => Strings.Current.Get(nameof(RigDisguise));
+    public static string RigLure => Strings.Current.Get(nameof(RigLure));
+    public static string LastMatch => Strings.Current.Get(nameof(LastMatch));
+
+    /// <summary>The name of a rig or an Imposter tool on the match summary.</summary>
+    public static string Rig(RigId rig) => rig switch
+    {
+        RigId.Stun => RigStun,
+        RigId.Blind => RigBlind,
+        RigId.Barricade => RigBarricade,
+        RigId.Jammer => RigJammer,
+        RigId.Heal => RigHeal,
+        RigId.XRay => RigXRay,
+        RigId.Stim => RigStim,
+        RigId.SteelTrap => RigSteelTrap,
+        RigId.MotionSensor => RigMotionSensor,
+        RigId.Disguise => RigDisguise,
+        RigId.Lure => RigLure,
+        _ => throw new ArgumentOutOfRangeException(nameof(rig)),
+    };
+
+    /// <summary>A Hunt role's name.</summary>
+    public static string Role(HuntRole role) => role == HuntRole.Imposter ? RoleImposter : RoleReagent;
+
+    public static string IslandSizeSetting => Strings.Current.Get(nameof(IslandSizeSetting));
+    public static string PanelSizeSetting => Strings.Current.Get(nameof(PanelSizeSetting));
+    public static string PanelPerRowSetting => Strings.Current.Get(nameof(PanelPerRowSetting));
+    public static string PanelFlowSetting => Strings.Current.Get(nameof(PanelFlowSetting));
+    public static string PanelFlowRows => Strings.Current.Get(nameof(PanelFlowRows));
+    public static string PanelFlowColumns => Strings.Current.Get(nameof(PanelFlowColumns));
+    public static string IslandSheetGrade => Strings.Current.Get(nameof(IslandSheetGrade));
+    public static string IslandSheetTime => Strings.Current.Get(nameof(IslandSheetTime));
+    public static string IslandSheetScore => Strings.Current.Get(nameof(IslandSheetScore));
+    public static string IslandSheetDone => Strings.Current.Get(nameof(IslandSheetDone));
+    public static string IslandSheetFailed => Strings.Current.Get(nameof(IslandSheetFailed));
+    public static string IslandSheetLast => Strings.Current.Get(nameof(IslandSheetLast));
+    // --- The scene card's online line: each stands after its count ---
+    public static string OnlineGame => Strings.Current.Get(nameof(OnlineGame));
+    public static string OnlineApp => Strings.Current.Get(nameof(OnlineApp));
+
+    // --- The player's own notes ---
+    public static string YourNote => Strings.Current.Get(nameof(YourNote));
+    /// <summary>What an empty note field says.</summary>
+    public static string NoteHint => Strings.Current.Get(nameof(NoteHint));
+    public static string NoteSaved => Strings.Current.Get(nameof(NoteSaved));
+    public static string NoNote => Strings.Current.Get(nameof(NoNote));
+    /// <summary>Why a note was not saved whose trial has an id no note can be kept under.</summary>
+    public static string NoteTrialUnfit => Strings.Current.Get(nameof(NoteTrialUnfit));
+    
+    /// <summary>How many of a note's characters are used: "3,812 / 4,000", in the language's digits grouping.</summary>
+    public static string NoteCount(int length) => string.Format(Strings.Current.Culture, "{0:N0} / {1:N0}", length, NoteBook.MaxLength);
+    
+    // --- Online access ---
+    public static string AccessTitle => Strings.Current.Get(nameof(AccessTitle));
+    public static string AccessLine => Strings.Current.Get(nameof(AccessLine));
+    public static string AccessConsent => Strings.Current.Get(nameof(AccessConsent));
+    public static string AccessButton => Strings.Current.Get(nameof(AccessButton));
+    public static string AccessWaiting => Strings.Current.Get(nameof(AccessWaiting));
+    public static string AccessCancel => Strings.Current.Get(nameof(AccessCancel));
+    public static string AccessOffline => Strings.Current.Get(nameof(AccessOffline));
+    public static string AccessRetry => Strings.Current.Get(nameof(AccessRetry));
+    public static string AccessExpired => Strings.Current.Get(nameof(AccessExpired));
+    public static string AccessNoServer => Strings.Current.Get(nameof(AccessNoServer));
+    public static string UpdateAvailable(string version) => Strings.Current.Format(nameof(UpdateAvailable), (nameof(version), version));
+    public static string UpdateDownload => Strings.Current.Get(nameof(UpdateDownload));
+    public static string UpdateDownloading(string version) => Strings.Current.Format(nameof(UpdateDownloading), (nameof(version), version));
+    public static string UpdateReady(string version) => Strings.Current.Format(nameof(UpdateReady), (nameof(version), version));
+    public static string UpdateRestart => Strings.Current.Get(nameof(UpdateRestart));
+    // Ayarlar > Kısayollar: the tab, the actions' names, the keycap while it captures and the four refusals. A chord's text is data.
+    public static string SettingsKeys => Strings.Current.Get(nameof(SettingsKeys));
+    public static string KeyHide => Strings.Current.Get(nameof(KeyHide));
+    public static string KeyInfo => Strings.Current.Get(nameof(KeyInfo));
+    public static string KeyPress => Strings.Current.Get(nameof(KeyPress));
+    public static string KeyNeedsTwo => Strings.Current.Get(nameof(KeyNeedsTwo));
+    public static string KeyReserved => Strings.Current.Get(nameof(KeyReserved));
+    public static string KeyInUse(string action) => Strings.Current.Format(nameof(KeyInUse), (nameof(action), action));
+    public static string KeyTaken => Strings.Current.Get(nameof(KeyTaken));
+    // Background mode: the Genel switch, the tray menu's Aç and Çık (its third item is UpdateRestart) and the balloon after the first close; and
+    // the start with Windows switch under it.
+    public static string BackgroundSetting => Strings.Current.Get(nameof(BackgroundSetting));
+    public static string StartupSetting => Strings.Current.Get(nameof(StartupSetting));
+    public static string TrayOpen => Strings.Current.Get(nameof(TrayOpen));
+    public static string TrayExit => Strings.Current.Get(nameof(TrayExit));
+    public static string TrayNotice => Strings.Current.Get(nameof(TrayNotice));
+    public static string ConsentNew => Strings.Current.Get(nameof(ConsentNew));
+    public static string ConsentAccept => Strings.Current.Get(nameof(ConsentAccept));
+    public static string ConsentLater => Strings.Current.Get(nameof(ConsentLater));
+    public static string AccountLine(string name) => Strings.Current.Format(nameof(AccountLine), (nameof(name), name));
+    public static string SignOut => Strings.Current.Get(nameof(SignOut));
+    public static string ProfileLabel => Strings.Current.Get(nameof(ProfileLabel));
+    public static string ProfileInvalid => Strings.Current.Get(nameof(ProfileInvalid));
+}

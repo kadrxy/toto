@@ -1,0 +1,49 @@
+<UserControl x:Class="TrialsOverlay.App.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TrialsOverlay.App">
+    <!-- The 1000 px column, centred; while Düzen shows it takes the page area's width (SettingsView.Show) and the title and the tab
+         strip keep their own widths. -->
+    <Grid x:Name="Column" Width="1000" HorizontalAlignment="Center" Margin="0,0,0,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- The page's name (the theme's look: PageTitle). -->
+        <local:PageTitle x:Name="Title" Grid.Row="0" Margin="0,12,0,0"/>
+
+        <!-- The segmented control: the tabs over one sliding fill (the theme's SegFill). -->
+        <Grid x:Name="TabStrip" Grid.Row="1" Width="1000" Margin="0,16,0,0" Height="46" VerticalAlignment="Top">
+            <local:SoftShadow Style="{StaticResource CardShade}" CornerRadius="9" Margin="6,8,6,-8"/>
+            <local:PageCard x:Name="SegBar" Style="{StaticResource SegBar}">
+                <Grid x:Name="SegHost">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="4"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="4"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="4"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="SegIndicator" Style="{StaticResource SegFill}" Grid.ColumnSpan="7" Width="0" HorizontalAlignment="Left"
+                            IsHitTestVisible="False" Visibility="Hidden"/>
+                    <RadioButton x:Name="SegDesign" Grid.Column="0" Style="{StaticResource SegTab}" GroupName="SettingsPages" Click="OnSegDesign"/>
+                    <RadioButton x:Name="SegLayout" Grid.Column="2" Style="{StaticResource SegTab}" GroupName="SettingsPages" Click="OnSegLayout"/>
+                    <RadioButton x:Name="SegGeneral" Grid.Column="4" Style="{StaticResource SegTab}" GroupName="SettingsPages" Click="OnSegGeneral"/>
+                    <RadioButton x:Name="SegKeys" Grid.Column="6" Style="{StaticResource SegTab}" GroupName="SettingsPages" Click="OnSegKeys"/>
+                </Grid>
+            </local:PageCard>
+        </Grid>
+
+        <!-- The pages share the space under the control; a pick switches them at once. -->
+        <Grid x:Name="PageHost" Grid.Row="2">
+            <local:DesignPage x:Name="DesignPageView"/>
+            <local:LayoutPage x:Name="LayoutPageView" Visibility="Collapsed"/>
+            <local:GeneralPage x:Name="GeneralPageView" Visibility="Collapsed"/>
+            <local:KeysPage x:Name="KeysPageView" Visibility="Collapsed"/>
+        </Grid>
+    </Grid>
+</UserControl>

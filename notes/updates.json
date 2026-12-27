@@ -1,0 +1,43 @@
+{
+  "releases": [
+    { "version": "2.3.0", "date": "2026-12-28", "lines": [
+      { "tr": "Not defteri: her imtihan için kendi notunu yaz. Notlar yalnızca bilgisayarında durur.", "en": "Notebook: write your own note for every trial. Notes stay on your computer." },
+      { "tr": "Bulmaca şifreleriyle ilgili bölümler bu sürümde yok: şifre girişi, adaylar, kayıtlı şifreler, istatistikler ve oylar.", "en": "The parts about puzzle codes are not in this version: code entry, candidates, saved codes, statistics and votes." },
+      { "tr": "Daha önce kaydettiğin şifreler silinmedi: bilgisayarında answers.json dosyasında duruyor.", "en": "Codes you saved before were not deleted: they are still on your computer, in answers.json." },
+      { "tr": "Hunt'taki rakip paneli kaldırıldı.", "en": "The rival panel in Hunt is gone." },
+      { "tr": "Ana sayfada Steam'de kaç kişinin oyunda olduğu ve kaç kişinin TOTO kullandığı yazıyor (Modern görünüm).", "en": "The main page shows how many people play on Steam and how many use TOTO (Modern look)." },
+      { "tr": "TrialsOverlay.exe diğer dosyaları olmadan açılınca uyarı ne yapılacağını söylüyor.", "en": "When TrialsOverlay.exe is opened without its other files, the warning now says what to do." }
+    ] },
+    { "version": "2.2.0", "date": "2026-12-26", "lines": [
+      { "tr": "Yeni Modern görünüm: sade kartlar ve rengini imtihanın fotoğrafından alan ışık. Ayarlar > Tasarım'dan seçilir.", "en": "New Modern look: plain cards and a light that takes its colors from the trial's photo. Pick it in Settings > Design." },
+      { "tr": "Modern görünümde maç bitince özet kartı: oyuncu başına not, puan, teçhizat ve Taklitçi eşyaları.", "en": "A summary card after a match in the Modern look: each player's grade, score, rigs and Imposter tools." },
+      { "tr": "Program daha az bellek kullanır.", "en": "The app uses less memory." },
+      { "tr": "Herkes Discord hesabıyla giriş yapabilir.", "en": "Anyone can sign in with a Discord account." },
+      { "tr": "Ayarlar'da outlasttrialsstats profil bağlantını kaydedebilirsin.", "en": "You can save your outlasttrialsstats profile link in Settings." },
+      { "tr": "Güncelleme notları, yakında gelecekler ve Murkoff notları için yeni bir sayfa. Emeği geçenler sayfası kaldırıldı.", "en": "A new page for release notes, what is coming and Murkoff notes. The Credits page is gone." },
+      { "tr": "Eklentiler adadan ayrı, kendi panelinde oyunun simgeleri ve adlarıyla gösterilir.", "en": "Modifiers have their own panel with the game's icons and names, apart from the island." },
+      { "tr": "Ayarlar > Düzen: adayı ve paneli ekranda istediğin yere yerleştir.", "en": "Settings > Layout: place the island and the panel anywhere on the screen." },
+      { "tr": "8. sezonun imtihanları eklendi.", "en": "Season 8 trials added." },
+      { "tr": "Uygulama, sunucuya giden her istekte sürüm numarasını da gönderir.", "en": "The app now sends its version number with every request to the server." }
+    ] },
+    { "version": "2.1.0", "date": "2026-12-20", "lines": [
+      { "tr": "Ada tasarımları: Klasik, Şerit, Dosya ve Kapsül; Ayarlar'dan seçilir.", "en": "Island designs: Classic, Strip, Dossier and Capsule, picked in Settings." },
+      { "tr": "F2 bilgi satırı; imtihan sonunda not ve puan.", "en": "The F2 info row; the grade and score at the end of a trial." },
+      { "tr": "İmtihan saati oyunun kendi başlangıç anından sayılır.", "en": "The trial clock runs from the game's own stage start." }
+    ] },
+    { "version": "2.0.1", "date": "2026-12-19", "lines": [
+      { "tr": "Küçük bir ada hatası düzeltildi.", "en": "A small island fix." }
+    ] },
+    { "version": "2.0.0", "date": "2026-12-19", "lines": [
+      { "tr": "Eski oyun üstü katmanın yerini yüzen ada aldı.", "en": "A floating island replaces the old overlay." },
+      { "tr": "Yeni sürüm imza anahtarı: 1.4.0 ve öncesi bu sürümü bir kez İndir ile kurar.", "en": "A new release signing key: 1.4.0 and older install this version once with Download." }
+    ] },
+    { "version": "1.4.0", "date": "2026-12-08", "lines": [
+      { "tr": "Yakında eklenecek paneli ve TOTO adı.", "en": "The coming-soon panel and the TOTO name." }
+    ] },
+    { "version": "1.1.0 – 1.3.4", "date": "2026-12-08", "lines": [
+      { "tr": "Pencere uygulaması: tasarımlar ve on dil; Discord ile giriş.", "en": "The window app: designs and ten languages; Discord sign-in." },
+      { "tr": "Kendi kendini güncelleme.", "en": "Self-update." }
+    ] }
+  ]
+}

@@ -1,0 +1,131 @@
+<UserControl x:Class="TrialsOverlay.App.NotebookView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="clr-namespace:TrialsOverlay.Core;assembly=TrialsOverlay.Core"
+             xmlns:local="clr-namespace:TrialsOverlay.App">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <local:PageTitle x:Name="Title" Grid.Row="0" Margin="0,12,0,0"/>
+
+        <!-- The list and the open trial side by side in the pages' 1000 column, both as tall as the page: the list scrolls inside its
+             card, the note in its field. -->
+        <Grid Grid.Row="1" Width="1000" Margin="0,16,0,20" HorizontalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Grid>
+                <local:SoftShadow Style="{StaticResource CardShade}"/>
+                <local:PageCard Style="{StaticResource PageCard}">
+                    <!-- One Tab stop, as every list of rows (RowList). The colours of a row under the mouse and of the open one are the
+                         rail's (NotebookView.xaml.cs). -->
+                    <local:RowList x:Name="Rows" Focusable="False" OverridesDefaultStyle="True" VirtualizingPanel.IsVirtualizing="True"
+                                   VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                                   SelectionChanged="OnChosen" PreviewKeyDown="OnRowsKey" GotKeyboardFocus="OnRowFocus">
+                        <local:RowList.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="OverridesDefaultStyle" Value="True"/>
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                <Setter Property="Cursor" Value="{DynamicResource PointerCursor}"/>
+                                <Setter Property="Height" Value="58"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Grid Background="Transparent">
+                                                <Border x:Name="Plate" Margin="6,1,6,1" CornerRadius="{DynamicResource RowCorner}" BorderThickness="1"/>
+                                                <Rectangle x:Name="Mark" Width="2" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                           Fill="{DynamicResource RowMark}" Visibility="Collapsed"/>
+                                                <ContentPresenter/>
+                                                <Border x:Name="FocusRing" BorderBrush="White" BorderThickness="1" CornerRadius="{DynamicResource RowCorner}"
+                                                        Margin="6,1,6,1" IsHitTestVisible="False" Visibility="Collapsed"/>
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Plate" Property="Background" Value="{DynamicResource RowHover}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Plate" Property="Background" Value="{DynamicResource RowOpen}"/>
+                                                    <Setter TargetName="Plate" Property="BorderBrush" Value="{DynamicResource RowOpenEdge}"/>
+                                                    <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </local:RowList.ItemContainerStyle>
+                        <local:RowList.Template>
+                            <ControlTemplate TargetType="local:RowList">
+                                <ScrollViewer x:Name="RowScroll" Focusable="False" VerticalScrollBarVisibility="Auto" CanContentScroll="True" Padding="0,5,0,5">
+                                    <ScrollViewer.Resources>
+                                        <!-- Clear of the card's round corners. -->
+                                        <Style TargetType="ScrollBar" BasedOn="{StaticResource PageScrollBar}">
+                                            <Setter Property="Margin" Value="0,8,1,8"/>
+                                        </Style>
+                                    </ScrollViewer.Resources>
+                                    <ItemsPresenter/>
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </local:RowList.Template>
+                        <local:RowList.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel/>
+                            </ItemsPanelTemplate>
+                        </local:RowList.ItemsPanel>
+                    </local:RowList>
+                </local:PageCard>
+            </Grid>
+
+            <Grid Grid.Column="2">
+                <local:SoftShadow Style="{StaticResource CardShade}"/>
+                <local:PageCard Style="{StaticResource PageCard}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="132"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <!-- The open trial: its photo from edge to edge, darker towards its name. -->
+                        <Border x:Name="Photo"/>
+                        <Border x:Name="PhotoShade">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#40000000" Offset="0"/>
+                                    <GradientStop Color="#80000000" Offset="0.4"/>
+                                    <GradientStop Color="#D9000000" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <StackPanel x:Name="Names" VerticalAlignment="Bottom" Margin="20,0,20,15">
+                            <!-- The run being played now, as on Canlı durum. -->
+                            <Border x:Name="LivePill" HorizontalAlignment="Left" Padding="10,3,10,3" BorderThickness="1" CornerRadius="11" Margin="0,0,0,7"
+                                    Background="#73000000" BorderBrush="#8C545454" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal">
+                                    <Viewbox Width="13" Height="13" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="{x:Static local:LiveGlyphs.BroadcastDot}" Fill="{StaticResource Text}"/>
+                                            <Path Data="{x:Static local:LiveGlyphs.BroadcastArcs}" Stroke="{StaticResource Text}" StrokeThickness="2.4"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock x:Name="LiveText" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{DynamicResource UiFont}" FontSize="11"
+                                               FontWeight="SemiBold" Foreground="{StaticResource Text}" FlowDirection="{DynamicResource TextFlow}"/>
+                                </StackPanel>
+                            </Border>
+                            <!-- One line, left to right as on Canlı durum; a name too long ends in an ellipsis, whole in its tooltip. -->
+                            <TextBlock x:Name="TrialName" Style="{StaticResource TitleText}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <StackPanel x:Name="MapName" HorizontalAlignment="Left" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <local:NotePanel x:Name="Editor" Grid.Row="1" Margin="16,14,16,16"/>
+                    </Grid>
+                </local:PageCard>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

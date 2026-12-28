@@ -49,18 +49,20 @@ public static class LocaleFile
 
         var difficulties = ImmutableDictionary<string, string>.Empty;
         var variators = ImmutableDictionary<string, string>.Empty;
+        var programs = ImmutableDictionary<string, string>.Empty;
         if (root.TryGetProperty("game", out var game))
         {
             if (game.ValueKind != JsonValueKind.Object) return null;
             if (OptionalGroup(game, "difficulties") is not { } d || OptionalGroup(game, "variators") is not { } v) return null;
             difficulties = d;
             variators = v;
+            if (game.TryGetProperty("programs", out var named) && Group(named) is { } p) programs = p;
         }
         if (OptionalGroup(root, "trials") is not { } trials || OptionalGroup(root, "maps") is not { } maps) return null;
         var extraVariators = root.TryGetProperty("variators", out var extra) && Group(extra) is { } e ? e : ImmutableDictionary<string, string>.Empty;
         return new LocaleData(language.GetString()!, names.ToImmutable(), app, difficulties, variators)
         {
-            Trials = trials, Maps = maps, ExtraVariators = extraVariators,
+            Trials = trials, Maps = maps, ExtraVariators = extraVariators, Programs = programs,
         };
     }
 

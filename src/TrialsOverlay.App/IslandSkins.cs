@@ -136,10 +136,20 @@ internal sealed class ClassicSkin : IIslandSkin
         }
         if (info.Result is { } result)
         {
-            var chip = ResultChip(result);
-            chip.HorizontalAlignment = side;
-            chip.Margin = new Thickness(0, column.Children.Count > 0 ? 8 : 0, 0, 0);
-            column.Children.Add(chip);
+            var line = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = side };
+            line.Margin = new Thickness(0, column.Children.Count > 0 ? 8 : 0, 0, 0);
+            line.Children.Add(ResultChip(result));
+            if (IslandGain.Xp(info, Art.UiFont, 13, FontWeights.Bold) is { } xp)
+            {
+                xp.Margin = new Thickness(10, 0, 0, 0);
+                line.Children.Add(xp);
+            }
+            if (IslandGain.Level(info) is { } level)
+            {
+                level.Margin = new Thickness(8, 0, 0, 0);
+                line.Children.Add(level);
+            }
+            column.Children.Add(line);
         }
         return column;
     }

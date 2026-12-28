@@ -19,6 +19,8 @@ internal static class DataFolder
 
     public static string SettingsPath { get; } = Path.Combine(Folder, "settings.json");
 
+    public static string ProgressPath { get; } = Path.Combine(Folder, "progress.json");
+
     // Locked until LoadNotes has decided what to do with an existing notes.json (read it, or moved it aside, or found none). A failed read
     // or move-aside keeps it locked, so SaveNotes never replaces a file that was not read.
     static bool _locked = true;
@@ -73,6 +75,30 @@ internal static class DataFolder
     /// </summary>
     public static string? SaveSettings(AppSettings settings) =>
         ReplaceFile(SettingsPath, () => SettingsFile.Serialize(settings), flush: true);
+
+    /// <summary>
+    /// İlerleme's data from progress.json. Never throws: a missing, too big or invalid file gives an empty state. A file that another program
+    /// holds is tried again for half a second; then the session starts empty and saves nothing, so the file keeps what it has.
+    /// </summary>
+    public static ProgressStore OpenProgress()
+    {
+        for (var left = 5; left > 0; left--)
+        {
+            if (LoadProgress() is { } state) return new ProgressStore(state, SaveProgress);
+            System.Threading.Tasks.Task.Delay(100).Wait();
+        }
+        return new ProgressStore(ProgressState.Empty, _ => ProgressPath);
+    }
+
+    // Null: the file is there and cannot be read.
+    static ProgressState? LoadProgress() =>
+        ReadAtMost<ProgressState?>(ProgressPath, ProgressFile.MaxBytes, null,
+            (buffer, read) => read > ProgressFile.MaxBytes ? ProgressState.Empty : ProgressFile.Parse(System.Text.Encoding.UTF8.GetString(buffer, 0, read)))
+        ?? (File.Exists(ProgressPath) ? null : ProgressState.Empty);
+
+    // Writes progress.json through a temp file. Null on success, otherwise the error (the state stays in memory for the session).
+    static string? SaveProgress(ProgressState state) =>
+        ReplaceFile(ProgressPath, () => System.Text.Encoding.UTF8.GetBytes(ProgressFile.Serialize(state)), flush: true);
 
     // Reads at most maxBytes + 1 bytes of a file in the data folder (opened read-only, sharing read, write and delete)
     // and hands them to parse. Never throws: an unqualified folder, a missing or unreadable file, or anything parse

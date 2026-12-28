@@ -68,6 +68,9 @@ internal sealed partial class OnlineAccess : IDisposable
     /// <summary>True while the app may be used.</summary>
     public bool IsOpen => _open;
 
+    /// <summary>The server told the prestige and level it last read from the player's stats page.</summary>
+    public event Action<StatsLevel>? LevelKnown;
+
     // Whether the self-update may show its bar and offer the browser download.
    bool Updates => _open;
 
@@ -206,6 +209,7 @@ internal sealed partial class OnlineAccess : IDisposable
             }
             // Counts of an answer that is not ok are old: the line goes until the next ok one.
             Hook(() => _shell?.Live.ShowOnline(result.Online));
+            if (result.Level is { } known) Hook(() => LevelKnown?.Invoke(known));
             SetGate(gate);
             if (gate == GateState.Open && result.Status == SessionStatus.Ok)
             {

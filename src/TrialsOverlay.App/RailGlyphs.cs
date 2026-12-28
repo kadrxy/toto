@@ -48,6 +48,9 @@ public static class RailGlyphs
         "M 9,12 A 3,3 0 1 0 15,12 A 3,3 0 1 0 9,12 Z",
     });
 
+    /// <summary>İlerleme: a line going up (Lucide trending-up).</summary>
+    public static readonly Geometry Progress = Group(new[] { "M 22,7 L 13.5,15.5 L 8.5,10.5 L 2,17", "M 16,7 L 22,7 L 22,13" });
+
     /// <summary>Ayarlar &gt; Kısayollar's tab: a keyboard with two rows of keys and a space bar (the game's art has no keyboard).</summary>
     public static Geometry Keyboard { get; } = Group(new[]
     {
@@ -66,6 +69,7 @@ public static class RailGlyphs
     public static IReadOnlyDictionary<string, Geometry> All { get; } = new Dictionary<string, Geometry>(StringComparer.Ordinal)
     {
         [nameof(Live)] = Live,
+        [nameof(Progress)] = Progress,
         [nameof(Notes)] = Notes,
         [nameof(Settings)] = Settings,
         [nameof(Keyboard)] = Keyboard,

@@ -178,6 +178,18 @@ public class IslandViewTests
         Assert.Null(For(Run(), info: true)!.Info!.Result);
     }
 
+    // The level shows beside the result of the very trial that reached it, never beside another one's or before the result.
+    [Fact] public void Level_OnlyBesideTheTrialThatReachedIt()
+    {
+        var run = T0.AddMinutes(-3);
+        int? Level(TrialState s, LastTrial? last, DateTime at) => IslandView.For(new IslandInput(s, Net, last, T0) { Info = true, LevelUp = (at, 91) })!.Info!.NewLevel;
+        var ended = Run() with { EndedAt = T0.AddSeconds(-5), Result = new TrialResult("A-", 10150) };
+        Assert.Equal(91, Level(ended, null, run));
+        Assert.Equal(91, Level(TrialState.Inactive, new LastTrial(ended, Net), run));
+        Assert.Null(Level(ended, null, run.AddMinutes(-20)));
+        Assert.Null(Level(Run(), null, run));
+    }
+
     [Fact] public void Result_AloneIsStillARow()
     {
         var s = Run() with { Difficulty = "Undefined", TrialId = "UNKNOWN_MT99", EndedAt = T0.AddSeconds(-5), Result = new TrialResult("S", 0) };

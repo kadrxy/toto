@@ -62,6 +62,9 @@
                     <RadioButton x:Name="TabNotebook" Style="{StaticResource RailItem}" GroupName="Tabs"
                                  Click="OnTabNotebook"
                                  WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <RadioButton x:Name="TabProgress" Style="{StaticResource RailItem}" GroupName="Tabs"
+                                 Click="OnTabProgress"
+                                 WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <RadioButton x:Name="TabNotes" Style="{StaticResource RailItem}" GroupName="Tabs"
                                  Click="OnTabNotes"
                                  WindowChrome.IsHitTestVisibleInChrome="True"/>
@@ -105,6 +108,7 @@
                 <local:LiveView x:Name="LiveHost"/>
                 <local:NotebookView x:Name="NotebookHost" Visibility="Collapsed"/>
                 <local:SettingsView x:Name="SettingsHost" Visibility="Collapsed"/>
+                <local:ProgressView x:Name="ProgressHost" Visibility="Collapsed"/>
                 <local:NotesView x:Name="NotesHost" Visibility="Collapsed"/>
                 <local:AccessView x:Name="AccessHost" Visibility="Collapsed"/>
             </Grid>

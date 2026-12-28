@@ -21,6 +21,78 @@ public static class WindowText
 
     public static string StartFailed(string reason) => Strings.Current.Format(nameof(StartFailed), (nameof(reason), reason));
 
+    // --- İlerleme ---
+    public static string TabProgress => Strings.Current.Get(nameof(TabProgress));
+    public static string ProgressCalculator => Strings.Current.Get(nameof(ProgressCalculator));
+    public static string ProgressTactics => Strings.Current.Get(nameof(ProgressTactics));
+    public static string ProgressAuto => Strings.Current.Get(nameof(ProgressAuto));
+    public static string ProgressCheck => Strings.Current.Get(nameof(ProgressCheck));
+    public static string ProgressCheckHint => Strings.Current.Get(nameof(ProgressCheckHint));
+    public static string ProgressYourLevel => Strings.Current.Get(nameof(ProgressYourLevel));
+    public static string ProgressLevel => Strings.Current.Get(nameof(ProgressLevel));
+    public static string ProgressPrestige => Strings.Current.Get(nameof(ProgressPrestige));
+    public static string ProgressTokens => Strings.Current.Get(nameof(ProgressTokens));
+    public static string ProgressGoal => Strings.Current.Get(nameof(ProgressGoal));
+    public static string ProgressLess => Strings.Current.Get(nameof(ProgressLess));
+    public static string ProgressMore => Strings.Current.Get(nameof(ProgressMore));
+    public static string ProgressRuns(int count) => Strings.Current.Format(nameof(ProgressRuns), (nameof(count), count));
+    public static string ProgressNoRuns => Strings.Current.Get(nameof(ProgressNoRuns));
+    public static string ProgressPerTrial => Strings.Current.Get(nameof(ProgressPerTrial));
+    public static string ProgressAverage => Strings.Current.Get(nameof(ProgressAverage));
+    public static string ProgressManual => Strings.Current.Get(nameof(ProgressManual));
+    public static string ProgressXp => Strings.Current.Get(nameof(ProgressXp));
+    public static string XpCompletion => Strings.Current.Get(nameof(XpCompletion));
+    public static string XpGrade => Strings.Current.Get(nameof(XpGrade));
+    public static string XpPerformance => Strings.Current.Get(nameof(XpPerformance));
+    public static string XpBonus => Strings.Current.Get(nameof(XpBonus));
+    public static string PlanTrialsOnly => Strings.Current.Get(nameof(PlanTrialsOnly));
+    public static string PlanWithRebirth => Strings.Current.Get(nameof(PlanWithRebirth));
+    public static string PlanFastest => Strings.Current.Get(nameof(PlanFastest));
+    public static string PlanTrialUnit => Strings.Current.Get(nameof(PlanTrialUnit));
+    public static string PlanTrialOne => Strings.Current.Get(nameof(PlanTrialOne));
+    public static string PlanTrialFew => Strings.Current.Get(nameof(PlanTrialFew));
+
+    /// <summary>The word after a number of trials, in the form the language gives that number.</summary>
+    public static string TrialWord(int count) => PluralForms.Of(Strings.Current.Culture.TwoLetterISOLanguageName, count) switch
+    {
+        PluralForm.One => PlanTrialOne,
+        PluralForm.Few => PlanTrialFew,
+        _ => PlanTrialUnit,
+    };
+
+    public static string PlanRebirthUnit => Strings.Current.Get(nameof(PlanRebirthUnit));
+    public static string PlanPerLevel => Strings.Current.Get(nameof(PlanPerLevel));
+    public static string PlanReached => Strings.Current.Get(nameof(PlanReached));
+    public static string SpanMinutes(int minutes) => Strings.Current.Format(nameof(SpanMinutes), (nameof(minutes), minutes));
+    public static string SpanHours(int hours, int minutes) => Strings.Current.Format(nameof(SpanHours), (nameof(hours), hours), (nameof(minutes), minutes));
+    public static string TacticsAction => Strings.Current.Get(nameof(TacticsAction));
+    public static string TacticsScore => Strings.Current.Get(nameof(TacticsScore));
+    public static string ActSecondary => Strings.Current.Get(nameof(ActSecondary));
+    public static string ActCompletion => Strings.Current.Get(nameof(ActCompletion));
+    public static string ActHelpUp => Strings.Current.Get(nameof(ActHelpUp));
+    public static string ActDocument => Strings.Current.Get(nameof(ActDocument));
+    public static string ActBlind => Strings.Current.Get(nameof(ActBlind));
+    public static string ActStun => Strings.Current.Get(nameof(ActStun));
+    public static string ActHeadshot => Strings.Current.Get(nameof(ActHeadshot));
+    public static string ActDistract => Strings.Current.Get(nameof(ActDistract));
+    public static string ActThrow => Strings.Current.Get(nameof(ActThrow));
+    public static string ActItems => Strings.Current.Get(nameof(ActItems));
+    public static string ActHide => Strings.Current.Get(nameof(ActHide));
+    public static string ActLockpick => Strings.Current.Get(nameof(ActLockpick));
+    public static string ActDamage => Strings.Current.Get(nameof(ActDamage));
+    public static string TacticsAPlus => Strings.Current.Get(nameof(TacticsAPlus));
+    public static string TacticsScoreUnit => Strings.Current.Get(nameof(TacticsScoreUnit));
+    public static string TacticsDamage => Strings.Current.Get(nameof(TacticsDamage));
+    public static string TacticsForYou(int from, int to) => Strings.Current.Format(nameof(TacticsForYou), (nameof(from), from), (nameof(to), to));
+    public static string TacticsTrials(int count) => Strings.Current.Format(nameof(TacticsTrials), (nameof(count), count));
+    public static string TacticsHeadBrick => Strings.Current.Get(nameof(TacticsHeadBrick));
+    public static string TacticsHeadBrickNote => Strings.Current.Get(nameof(TacticsHeadBrickNote));
+    public static string TacticsSame => Strings.Current.Get(nameof(TacticsSame));
+    public static string TacticsTimes(int count) => Strings.Current.Format(nameof(TacticsTimes), (nameof(count), count));
+    public static string TacticsAtMost => Strings.Current.Get(nameof(TacticsAtMost));
+    public static string TacticsNeedLevel => Strings.Current.Get(nameof(TacticsNeedLevel));
+    public static string IslandXp(string xp) => Strings.Current.Format(nameof(IslandXp), (nameof(xp), xp));
+
     // --- Ayarlar ---
     public static string SectionDesign => Strings.Current.Get(nameof(SectionDesign));
     public static string SectionLanguage => Strings.Current.Get(nameof(SectionLanguage));
@@ -65,6 +137,7 @@ public static class WindowText
     // --- Trial view ---
     public static string Save => Strings.Current.Get(nameof(Save));
     public static string Clear => Strings.Current.Get(nameof(Clear));
+    public static string Edit => Strings.Current.Get(nameof(Edit));
 
     public static string SaveFailed(string reason) => Strings.Current.Format(nameof(SaveFailed), (nameof(reason), reason));
 
@@ -103,12 +176,31 @@ public static class WindowText
         _ => IslandDesignClassic,
     };
 
+    public static string LevelDesignPlate => Strings.Current.Get(nameof(LevelDesignPlate));
+    public static string LevelDesignRing => Strings.Current.Get(nameof(LevelDesignRing));
+    public static string LevelDesignBar => Strings.Current.Get(nameof(LevelDesignBar));
+    public static string LevelDesignPaper => Strings.Current.Get(nameof(LevelDesignPaper));
+
+    /// <summary>The name of one level panel design (the picker's card); the capsule is the island's word.</summary>
+    public static string LevelDesignName(LevelDesign design) => design switch
+    {
+        LevelDesign.Capsule => IslandDesignCapsule,
+        LevelDesign.Ring => LevelDesignRing,
+        LevelDesign.Bar => LevelDesignBar,
+        LevelDesign.Paper => LevelDesignPaper,
+        _ => LevelDesignPlate,
+    };
+
+    /// <summary>The stamp of the level panel's paper design when a trial raised the level.</summary>
+    public static string LevelRaised => Strings.Current.Get(nameof(LevelRaised));
+
     public static string IslandHint => Strings.Current.Get(nameof(IslandHint));
 
     // The Düzen tab (Ayarlar): the miniature's two blocks, the panel's switch and the reset button.
     public static string SettingsLayout => Strings.Current.Get(nameof(SettingsLayout));
     public static string LayoutIsland => Strings.Current.Get(nameof(LayoutIsland));
     public static string LayoutPanel => Strings.Current.Get(nameof(LayoutPanel));
+    public static string LayoutLevel => Strings.Current.Get(nameof(LayoutLevel));
     public static string LayoutReset => Strings.Current.Get(nameof(LayoutReset));
     // The match summary.
     public static string RivalTeam => Strings.Current.Get(nameof(RivalTeam));
@@ -157,6 +249,7 @@ public static class WindowText
     public static string IslandSheetGrade => Strings.Current.Get(nameof(IslandSheetGrade));
     public static string IslandSheetTime => Strings.Current.Get(nameof(IslandSheetTime));
     public static string IslandSheetScore => Strings.Current.Get(nameof(IslandSheetScore));
+    public static string IslandSheetXp => Strings.Current.Get(nameof(IslandSheetXp));
     public static string IslandSheetDone => Strings.Current.Get(nameof(IslandSheetDone));
     public static string IslandSheetFailed => Strings.Current.Get(nameof(IslandSheetFailed));
     public static string IslandSheetLast => Strings.Current.Get(nameof(IslandSheetLast));

@@ -8,7 +8,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <!-- From the top: the theme row, then the ambient switch (only in the Modern theme), the Outlast designs (only in the Outlast theme) and
-         the island row, which scroll when the page runs out of room (under the update bar). -->
+         the island row and the level panel's row, which scroll when the page runs out of room (under the update bar). -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -75,6 +75,17 @@
                        TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" Margin="16,0,0,0" Visibility="Collapsed"/>
         </Grid>
         <Grid x:Name="IslandCards"/>
+        <!-- The level panel's row, the same way. -->
+        <Grid Margin="2,14,0,6" MinHeight="19">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="LevelLabel"/>
+            <TextBlock x:Name="LevelDesignError" Grid.Column="1" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
+                       TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" Margin="16,0,0,0" Visibility="Collapsed"/>
+        </Grid>
+        <Grid x:Name="LevelCards"/>
         </StackPanel>
         </ScrollViewer>
     </Grid>

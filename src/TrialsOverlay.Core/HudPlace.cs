@@ -9,7 +9,7 @@ public enum HudAnchor
 }
 
 /// <summary>
-/// Where a HUD element (the island, the modifier panel) sits in the game's area, as fractions of it: the anchor is the third of the
+/// Where a HUD element (the island, the modifier panel, the level panel) sits in the game's area, as fractions of it: the anchor is the third of the
 /// axis the value falls in (below 1/3 the element's start edge, above 2/3 its end edge, else its centre) and the value is that
 /// anchor's position over the area's size.
 /// </summary>
@@ -17,6 +17,9 @@ public sealed record HudPlace(double X, double Y)
 {
     public static HudPlace IslandDefault { get; } = new(0.5, 0);
     public static HudPlace PanelDefault { get; } = new(0, 1);
+
+    /// <summary>The level panel: at the right edge, over the rig and the name the game shows in the corner.</summary>
+    public static HudPlace LevelDefault { get; } = new(1, 0.85);
 
     public HudAnchor Horizontal => AnchorOf(X);
     public HudAnchor Vertical => AnchorOf(Y);

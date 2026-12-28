@@ -19,12 +19,19 @@ public sealed class LogTailer
     static readonly TailResult Nothing = new(false, Array.Empty<string>(), false);
 
     readonly string path;
+    readonly int step;
     long offset;
     byte[] header = [];
     readonly List<byte> pending = [];
     bool nextIsFirstLine = true;
 
-    public LogTailer(string path) => this.path = path;
+    /// <param name="path">The log.</param>
+    /// <param name="step">The most bytes one <see cref="Poll"/> reads.</param>
+    public LogTailer(string path, int step = MaxReadBytes)
+    {
+        this.path = path;
+        this.step = Math.Clamp(step, HeaderSize, MaxReadBytes);
+    }
 
     /// <summary>True after a poll that opened the file, false after one that found no file (or folder); other IO errors keep the last value.</summary>
     public bool FileFound { get; private set; }
@@ -81,13 +88,13 @@ public sealed class LogTailer
             rotated = offset > 0 && (length < offset || PrefixDiffers(header, prefix));
             long start = rotated ? 0 : offset;
 
-            long want = Math.Min(length - start, MaxReadBytes);
+            long want = Math.Min(length - start, step);
             data = new byte[Math.Max(want, 0)];
             fs.Position = start;
             int got = ReadFully(fs, data);
             if (got < data.Length) data = data[..got];
             newOffset = start + got;
-            caughtUp = got < MaxReadBytes;
+            caughtUp = got < step;
         }
 
         if (rotated)

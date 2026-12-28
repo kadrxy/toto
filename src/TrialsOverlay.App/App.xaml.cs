@@ -17,6 +17,8 @@ public partial class App : Application
     MainWindow? _window;
     // The floating island beside the window (null until StartWindow builds it).
     IslandHost? _island;
+    ProgressStore? _progress;
+    System.Threading.Tasks.Task<IReadOnlyList<ProgressMatch>>? _history;
     // Ayarlar > Kısayollar's probe (null until the first capture): see KeyProbe.
     HotkeyManager? _probe;
     // The online gate (spec "App behaviour"); null only in --preview, which stays offline and ungated.
@@ -169,6 +171,11 @@ public partial class App : Application
 
         // The player's notes: in memory in --preview (nothing is ever written), else the data folder's.
         var notes = preview ? new NoteBook(PreviewData.Notes, _ => null) : new NoteBook(DataFolder.LoadNotes(), DataFolder.SaveNotes);
+        // İlerleme's level, tokens and averages: made up and in memory in --preview, else the data folder's. The matches of the older logs
+        // are read once, before anything the running log tells is counted.
+        var progress = _progress = preview ? new ProgressStore(PreviewProgress.State, _ => null) : DataFolder.OpenProgress();
+        if (_online is not null) _online.LevelKnown += known => progress.Suggest(known.Prestige, known.Level);
+
         // The garbage of the start, of the opened pages and of a window that was left is given back, never during a trial (set below, with
         // the trials' source).
         Func<bool> inTrial = () => false;
@@ -178,6 +185,7 @@ public partial class App : Application
         void BindData(ShellView target)
         {
             target.Bind(notes);
+            target.Progress.Bind(progress);
             collector.Follow(target);
         }
         BindData(window.Shell);
@@ -195,7 +203,7 @@ public partial class App : Application
             _settings = _settings with { IslandInfo = on };
             return SaveAndClear(preview);
         }, _settings.IslandDesign, _settings.IslandAt, _settings.PanelAt, _settings.Panel,
-            _settings.IslandSize, PanelShape.Of(_settings));
+            _settings.IslandSize, PanelShape.Of(_settings), level: LevelSetup.Of(_settings));
 
         if (preview)
         {
@@ -221,6 +229,7 @@ public partial class App : Application
                 var now = DateTime.Now;
                 var state = PreviewData.At(started, clock.Elapsed(now));
                 window.Shell.Live.Render(LiveScreen.For(true, true, GameScene.Lobby, state), state, PreviewData.Network, now, last);
+                _island.Progress = progress.State;
                 _island.Tick(state, PreviewData.Network, last, now, GameScene.Lobby);
             };
             _timer.Start();
@@ -237,6 +246,7 @@ public partial class App : Application
             // The log is read while the window is locked too; the locked window shows none of it.
             var monitor = new TrialMonitor(new LogTailer(LogPaths.Default()));
             inTrial = () => monitor.State.Active;
+            ReadHistory(progress);
             // The session check sends the local player's profile id (spec D); it stays in memory.
             _online?.UseProfile(() => monitor.LocalPlayer?.ProfileId);
             // Start with Windows on: the Run value is written again, so a moved exe starts from where it is now (an error waits for the
@@ -450,12 +460,32 @@ public partial class App : Application
         {
             _settings = _settings with { Ambient = on };
             return SaveSettings(preview);
-        });
+        })
+    {
+        Level = LevelPicks(preview),
+    };
 
     // The probe a captured chord is tried on: a manager on the main window's handle that only registers a chord and lets it go at once,
     // made at the first capture (the island's own manager exists only while the island is on) and disposed in Cleanup.
     IHotkeys KeyProbe() => _probe ??= new HotkeyManager(
         new WindowInteropHelper(_window ?? throw new InvalidOperationException("A chord is captured only in the window.")).EnsureHandle(), _ => { });
+
+    // The level panel's picks: kept and saved, then handed to the overlay whole.
+    LevelPicks LevelPicks(bool preview)
+    {
+        return new(
+            design => Set(LayoutPick.LevelLook(_settings, design, preview, DataFolder.SaveSettings)),
+            place => Set(LayoutPick.LevelPlace(_settings, place, preview, DataFolder.SaveSettings)),
+            on => Set(LayoutPick.LevelShown(_settings, on, preview, DataFolder.SaveSettings)),
+            size => Set(LayoutPick.LevelSize(_settings, size, preview, DataFolder.SaveSettings)));
+
+        string? Set((AppSettings Settings, string? Error) picked)
+        {
+            var error = Keep(picked);
+            _island?.SetLevel(LevelSetup.Of(_settings));
+            return error;
+        }
+    }
 
     // A pick's new settings kept; its save error passed on.
     string? Keep((AppSettings Settings, string? Error) picked)
@@ -475,15 +505,37 @@ public partial class App : Application
         return (bounds.Width / dpi.DpiScaleX, bounds.Height / dpi.DpiScaleY);
     }
 
+    // The older logs' matches, read in the background: all of them on the first start, then what was played while the app was closed.
+    void ReadHistory(ProgressStore progress)
+    {
+        var since = progress.State.HistoryRead ? progress.State.LastRun : null;
+        _history = System.Threading.Tasks.Task.Run(() => LogHistory.Read(LogPaths.Default(), since));
+    }
+
+    // The trials and Rebirths the log told since the last tick, once the older ones are in: they wait in the monitor until then.
+    void CountMatches(TrialMonitor monitor)
+    {
+        if (_progress is not { } progress) return;
+        if (_history is { } history)
+        {
+            if (!history.IsCompleted) return;
+            _history = null;
+            progress.TakeHistory(history.IsCompletedSuccessfully ? history.Result : Array.Empty<ProgressMatch>());
+        }
+        if (monitor.TakeMatches() is { Count: > 0 } matches) progress.Take(matches);
+    }
+
     void WindowTick(TrialMonitor monitor, LiveView live)
     {
         try
         {
             monitor.Poll();
+            CountMatches(monitor);
             var now = DateTime.Now;
             live.Render(LiveScreen.For(monitor.LogFound, monitor.CaughtUp, monitor.Scene, monitor.State), monitor.State, monitor.Network,
                 now, monitor.LastTrial);
             live.ShowSummary(monitor.Summary);
+            if (_island is { } drawn) (drawn.LevelUp, drawn.Progress) = (_progress?.LevelUp, _progress?.State);
             _island?.Tick(monitor.State, monitor.Network, monitor.LastTrial, now, monitor.Scene.ForIsland(monitor.LogFound, monitor.CaughtUp));
         }
         catch (IOException)

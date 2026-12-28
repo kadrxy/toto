@@ -12,8 +12,8 @@ namespace TrialsOverlay.App;
 /// <summary>
 /// The Tasarım page: the theme row (two cards with a vector picture of each theme, <see cref="ThemePreview"/>), in the Modern theme the
 /// Ambiyans ışığı switch card (<see cref="BindAmbient"/>), in the Outlast theme the three cards that pick the Canlı durum design, each
-/// with a picture of the live view in that design (drawn the first time the page shows, <see cref="EnsureCards"/>), and the island-design
-/// row; all but the theme row scroll when the page runs out of room.
+/// with a picture of the live view in that design (drawn the first time the page shows, <see cref="EnsureCards"/>), the island-design
+/// row and the level panel's (<see cref="BindLevel"/>); all but the theme row scroll when the page runs out of room.
 /// </summary>
 public partial class DesignPage : UserControl
 {
@@ -68,6 +68,15 @@ public partial class DesignPage : UserControl
         public required IslandPill Pill { get; init; }
     }
 
+    // One entry per look of the level panel, the same way.
+    sealed class LevelCardEntry
+    {
+        public required LevelDesign Design { get; init; }
+        public required PickCard Card { get; init; }
+        public required TextBlock Label { get; init; }
+        public required LevelPanel Panel { get; init; }
+    }
+
     // A design card's miniature: the 1120 x 684 page at this width; its name's strip under it.
     const double MiniatureWidth = 256;
     const double MiniatureHeight = MiniatureWidth * ShellFrame.PageHeight / ShellFrame.PageWidth;
@@ -88,6 +97,7 @@ public partial class DesignPage : UserControl
     // The cards' pictures show an earlier language or font: drawn again the next time the page shows.
     bool _stale;
     readonly List<IslandCardEntry> _islandCards = new();
+    readonly List<LevelCardEntry> _levelCards = new();
     // The theme the page's shell was built in (the one installed when the page was made): only an Outlast shell shows the designs.
     readonly AppTheme _shellTheme = AppThemes.Active;
     AppTheme _theme;
@@ -97,7 +107,9 @@ public partial class DesignPage : UserControl
     IslandDesign _islandDesign = IslandDesign.Classic;
     string? _themeError;
     string? _error;
+    LevelDesign _levelDesign = LevelDesign.Plate;
     string? _islandError;
+    string? _levelError;
     string? _ambientError;
 
     public DesignPage()
@@ -255,13 +267,23 @@ public partial class DesignPage : UserControl
         IslandDesignError.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>Clears the page's save-error lines (the theme row's, the ambient card's, the designs' and the island row's).</summary>
+    /// <summary>Shows a save error of the level panel's look (raw reason) on its row's heading line, or hides it for null.</summary>
+    internal void ShowLevelError(string? reason)
+    {
+        _levelError = reason;
+        LevelDesignError.Text = reason is null ? "" : WindowText.SaveFailed(reason);
+        LevelDesignError.ToolTip = LevelDesignError.Text.Length == 0 ? null : LevelDesignError.Text;
+        LevelDesignError.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Clears the page's save-error lines (the theme row's, the ambient card's, the designs', the island row's and the level panel's).</summary>
     internal void ClearErrors()
     {
         ShowThemeError(null);
         ShowAmbientError(null);
         ShowError(null);
         ShowIslandError(null);
+        ShowLevelError(null);
     }
 
     /// <summary>The window-design cards (the render harness clicks them).</summary>
@@ -275,6 +297,17 @@ public partial class DesignPage : UserControl
 
     // Two cards can share a visible name (Turkish: window design Dosya, island design Dosya): the island's carry the group too.
     static string IslandCardName(string name) => WindowText.DesignCardName(WindowText.IslandSetting + ", " + name);
+
+    static string LevelCardName(string name) => WindowText.DesignCardName(WindowText.LayoutLevel + ", " + name);
+
+    /// <summary>The cards of the level panel's looks, in <see cref="LevelDesign"/>'s order (the render harness clicks them).</summary>
+    public IReadOnlyList<Button> LevelCardButtons => _levelCards.Select(c => c.Card.Button).ToList();
+
+    /// <summary>The live miniatures of those cards, in the same order.</summary>
+    public IReadOnlyList<LevelPanel> LevelMiniatures => _levelCards.Select(c => c.Panel).ToList();
+
+    /// <summary>The look whose card shows the check.</summary>
+    public LevelDesign PickedLevelDesign => _levelDesign;
 
     /// <summary>The island-design cards, in the order Klasik, Şerit, Dosya, Kapsül (the render harness clicks them).</summary>
     public IReadOnlyList<Button> IslandCardButtons => _islandCards.Select(c => c.Card.Button).ToList();
@@ -302,9 +335,11 @@ public partial class DesignPage : UserControl
         }
         ShowError(_error);
         ShowIslandError(_islandError);
+        ShowLevelError(_levelError);
         SettingsView.SetLabel(ThemeLabel, WindowText.ThemeSetting);
         SettingsView.SetLabel(OutlastLabel, WindowText.OutlastDesigns);
         SettingsView.SetLabel(IslandLabel, WindowText.IslandSetting);
+        SettingsView.SetLabel(LevelLabel, WindowText.LayoutLevel);
         // The miniatures' texts were built in the old language: the sample is built again and drawn at once.
         var sample = PreviewData.IslandSample();
         foreach (var card in _islandCards)
@@ -314,6 +349,13 @@ public partial class DesignPage : UserControl
             AutomationProperties.SetName(card.Card.Button, IslandCardName(islandName));
             card.Pill.ApplyLanguage();
             card.Pill.Show(sample, false);
+        }
+        foreach (var card in _levelCards)
+        {
+            var levelName = WindowText.LevelDesignName(card.Design);
+            card.Label.Text = levelName;
+            AutomationProperties.SetName(card.Card.Button, LevelCardName(levelName));
+            card.Panel.Show(PreviewData.LevelSample(), card.Design);
         }
         foreach (var card in _cards)
         {
@@ -353,11 +395,7 @@ public partial class DesignPage : UserControl
         ShowIslandError(null);
         SettingsView.SetLabel(IslandLabel, WindowText.IslandSetting);
         var designs = Enum.GetValues<IslandDesign>();
-        for (var i = 0; i < designs.Length; i++)
-        {
-            if (i > 0) IslandCards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-            IslandCards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        }
+        Columns(IslandCards, designs.Length);
         for (var i = 0; i < designs.Length; i++)
         {
             var design = designs[i];
@@ -376,21 +414,73 @@ public partial class DesignPage : UserControl
         UpdateIslandCards(false);
     }
 
+    /// <summary>
+    /// Builds the level panel's row: one card per <see cref="LevelDesign"/> with a miniature of the same sample. <paramref name="pick"/>
+    /// applies and saves a choice and returns an error text or null, shown on the heading's line while the selection still moves.
+    /// </summary>
+    public void BindLevel(LevelDesign current, Func<LevelDesign, string?> pick)
+    {
+        _levelDesign = current;
+        _levelCards.Clear();
+        LevelCards.Children.Clear();
+        LevelCards.ColumnDefinitions.Clear();
+        ShowLevelError(null);
+        SettingsView.SetLabel(LevelLabel, WindowText.LayoutLevel);
+        var designs = Enum.GetValues<LevelDesign>();
+        Columns(LevelCards, designs.Length);
+        for (var i = 0; i < designs.Length; i++)
+        {
+            var design = designs[i];
+            var panel = new LevelPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            panel.Show(PreviewData.LevelSample(), design);
+            var name = WindowText.LevelDesignName(design);
+            var (card, label) = SceneCard(panel, name, LevelCardName(name));
+            card.Button.Click += (_, _) =>
+            {
+                if (design == _levelDesign) return;
+                _levelDesign = design;
+                UpdateLevelCards(true);
+                ShowLevelError(pick(design));
+            };
+            _levelCards.Add(new LevelCardEntry { Design = design, Card = card, Label = label, Panel = panel });
+            Grid.SetColumn(card.Button, i * 2);
+            LevelCards.Children.Add(card.Button);
+        }
+        UpdateLevelCards(false);
+    }
+
+    // Equal columns with a gap between them.
+    static void Columns(Grid row, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            if (i > 0) row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+    }
+
     // The island's own colours on a dark scene; the pill is a picture only (no morph, no keys), scaled down uniformly to the card.
     IslandCardEntry BuildIslandCard(IslandDesign design)
     {
         var pill = new IslandPill { Design = design, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         pill.ApplyLanguage();
         pill.Show(PreviewData.IslandSample(), false);
+        var name = WindowText.IslandDesignName(design);
+        var (card, label) = SceneCard(pill, name, IslandCardName(name));
+        return new IslandCardEntry { Design = design, Card = card, Label = label, Pill = pill };
+    }
+
+    // A picker card: the element scaled down to a dark scene, its name under it.
+    (PickCard Card, TextBlock Label) SceneCard(UIElement element, string name, string fullName)
+    {
         var scene = new Border
         {
             Background = (Brush)FindResource("SceneBack"),
             CornerRadius = new CornerRadius(6),
             Height = IslandSceneHeight,
-            Child = new Viewbox { Child = pill, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(8, 6, 8, 6) },
+            Child = new Viewbox { Child = element, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(8, 6, 8, 6) },
         };
         var picture = new PictureHost { Child = scene };
-        var name = WindowText.IslandDesignName(design);
         var label = new TextBlock
         {
             Style = (Style)FindResource("BodyText"),
@@ -403,8 +493,8 @@ public partial class DesignPage : UserControl
         column.Children.Add(picture);
         column.Children.Add(new Border { Height = 32, Child = label });
         var card = new PickCard(column, new Thickness(9, 9, 9, 0), PickLook.Of("DesignLook"));
-        AutomationProperties.SetName(card.Button, IslandCardName(name));
-        return new IslandCardEntry { Design = design, Card = card, Label = label, Pill = pill };
+        AutomationProperties.SetName(card.Button, fullName);
+        return (card, label);
     }
 
     const double IslandSceneHeight = 72;
@@ -414,6 +504,17 @@ public partial class DesignPage : UserControl
         foreach (var card in _islandCards)
         {
             var picked = card.Design == _islandDesign;
+            card.Card.SetPicked(picked, animate);
+            card.Label.FontWeight = picked ? FontWeights.SemiBold : FontWeights.Medium;
+            card.Label.Foreground = InkScale.Active.At(picked ? (byte)0xFF : (byte)0xC7);
+        }
+    }
+
+    void UpdateLevelCards(bool animate)
+    {
+        foreach (var card in _levelCards)
+        {
+            var picked = card.Design == _levelDesign;
             card.Card.SetPicked(picked, animate);
             card.Label.FontWeight = picked ? FontWeights.SemiBold : FontWeights.Medium;
             card.Label.Foreground = InkScale.Active.At(picked ? (byte)0xFF : (byte)0xC7);

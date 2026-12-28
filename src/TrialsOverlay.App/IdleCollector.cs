@@ -14,7 +14,7 @@ namespace TrialsOverlay.App;
 /// and a window that is back before the delay needs none. A page that left less than <see cref="Worth"/> is not collected for.
 /// <para>
 /// Beside that it wakes the runtime's finalizer thread every <see cref="WakeDelay"/>, also during a trial: that is where .NET gives back the
-/// work memory its compiler set aside (up to 16 MB after the start), at the third wake, and a quiet app has no other reason to wake it.
+/// work memory its compiler set aside (up to 16 MB after the start or a few new pages), at the third wake, and a quiet app has no other reason to wake it.
 /// A wake is no collection and takes the window's thread well under a millisecond.
 /// </para>
 /// </summary>
@@ -26,8 +26,11 @@ public sealed class IdleCollector
     /// <summary>How long a page has been open before the collection: its opening animation is over, and paging through does not collect.</summary>
     public static readonly TimeSpan PageDelay = TimeSpan.FromSeconds(1);
 
-    /// <summary>How often the finalizer thread is woken. The runtime takes no notice of a wake within two seconds of the last.</summary>
-    public static readonly TimeSpan WakeDelay = TimeSpan.FromSeconds(5);
+    /// <summary>
+    /// How often the finalizer thread is woken: just over the two seconds within which the runtime takes no notice of another wake. Any
+    /// longer and the work memory of several pages opened one after another piles up.
+    /// </summary>
+    public static readonly TimeSpan WakeDelay = TimeSpan.FromSeconds(2.1);
 
     /// <summary>The bytes allocated since the last collection from which a page is collected for.</summary>
     public const long Worth = 2 << 20;

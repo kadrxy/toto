@@ -28,6 +28,7 @@ internal sealed class DossierSkin : IIslandSkin
     static readonly Brush Ink = SpacedText.Hex("#232220");
     static readonly Brush Second = SpacedText.Hex("#555555");
     static readonly Brush Red = SpacedText.Hex("#C62828");
+    static readonly Brush Green = SpacedText.Hex("#2E7D32");
     static readonly Brush TapeFill = SpacedText.Hex("#D9E6DEC8");
     static readonly Brush PencilInk = SpacedText.Hex("#8C464646");
     static readonly Brush PhotoEdge = SpacedText.Hex("#F6F3EC");
@@ -89,6 +90,7 @@ internal sealed class DossierSkin : IIslandSkin
             if (info?.Result is { } result) cells.Add(GradeCell(result.Grade));
             if (m.Time is { } endTime) cells.Add(TimeCell(endTime));
             if (info?.Result is { } scored) cells.Add(ValueCell("score", WindowText.IslandSheetScore, IslandInfo.ScoreText(scored.Score), 33));
+            if (info?.Result?.Xp is { } gain) cells.Add(XpCell(gain));
         }
         else if (m.Time is { } time) cells.Add(TimeCell(time));
         var inner = Room - SheetPadding.Left - SheetPadding.Right;
@@ -133,6 +135,7 @@ internal sealed class DossierSkin : IIslandSkin
             cells.Add(GradeCell(result.Grade));
             if (m.Time is { } t) cells.Add(TimeCell(t));
             cells.Add(ValueCell("score", WindowText.IslandSheetScore, IslandInfo.ScoreText(result.Score), 33));
+            if (result.Xp is { } gain) cells.Add(XpCell(gain));
         }
         else if (m.Time is { } time) cells.Add(TimeCell(time));
         var above = Language(WindowText.IslandSheetLast, 9, FontWeights.Bold, Second);
@@ -322,6 +325,7 @@ internal sealed class DossierSkin : IIslandSkin
         void Add(FrameworkElement part) => row.Children.Add(Spaced(part, row.Children.Count == 0 ? 0 : 8));
         if (m.Outcome == TrialOutcome.Success) Add(Stamp(WindowText.IslandSheetDone, Red, 10, "dossier-stamp"));
         else if (m.Outcome == TrialOutcome.Fail) Add(Stamp(WindowText.IslandSheetFailed, Red, 10, "dossier-stamp"));
+        if (m.Info?.NewLevel is { } level) Add(LevelStamp(level));
         return row.Children.Count == 0 ? null : row;
     }
 
@@ -335,6 +339,14 @@ internal sealed class DossierSkin : IIslandSkin
             Child = ClassicSkin.Text(text, Art.MonoFont, size, FontWeights.Bold, ink, true),
         };
         AutomationProperties.SetAutomationId(stamp, id);
+        return stamp;
+    }
+
+    // The level the trial reached: the rising line and the number, stamped in green.
+    static Border LevelStamp(int level)
+    {
+        var stamp = Stamp("", Green, 10, "dossier-level");
+        stamp.Child = IslandGain.LevelLine(level, Green, Art.MonoFont, 10);
         return stamp;
     }
 
@@ -363,6 +375,13 @@ internal sealed class DossierSkin : IIslandSkin
 
     static Cell ValueCell(string key, string label, string value, double weight) =>
         new(key, label, ClassicSkin.Data(value, Art.TitleFont, 17, FontWeights.Normal, Ink), weight);
+
+    static Cell XpCell(MatchXp gain)
+    {
+        var cell = ValueCell("xp", WindowText.IslandSheetXp, "+" + IslandInfo.ScoreText(gain.Total), 33);
+        AutomationProperties.SetAutomationId(cell.Value, "island-xp");
+        return cell;
+    }
 
     // The grade in red ink with a pencil ellipse around it (turned twelve degrees).
     static Cell GradeCell(string grade)

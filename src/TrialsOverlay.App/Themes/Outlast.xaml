@@ -437,6 +437,11 @@
     <SolidColorBrush x:Key="CheckOnEdge" Color="#F45D5D"/>
     <SolidColorBrush x:Key="CheckEdge" Color="#40FFFFFF"/>
     <SolidColorBrush x:Key="CheckHoverEdge" Color="#80FFFFFF"/>
+    <Style x:Key="StatThumb" TargetType="Border">
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="#1FFFFFFF"/>
+    </Style>
     <Style x:Key="NoticeBar" TargetType="Border">
         <Setter Property="Background" Value="#E61C1214"/>
         <Setter Property="BorderBrush" Value="#33EF4444"/>

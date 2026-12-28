@@ -57,10 +57,14 @@ public sealed record OnlineCounts(int? Game, int? App)
 
 public enum SessionStatus { Ok, SignedOut, Offline }
 
+/// <summary>The prestige and level the server last read from the player's stats page.</summary>
+public sealed record StatsLevel(int Prestige, int Level);
+
 /// <summary>The answer to <c>GET /api/session</c>. Anything but the server's own answer is <see cref="SessionStatus.Offline"/>.
 /// <see cref="Profile"/>: the stored outlasttrialsstats link (<see cref="ProfileLink.Normalize"/>), or null;
-/// <see cref="Online"/>: the counts of the lobby's line, or null.</summary>
-public sealed record SessionResult(SessionStatus Status, OnlineUser? User, LatestRelease? Latest, string? Profile = null, OnlineCounts? Online = null)
+/// <see cref="Online"/>: the counts of the lobby's line, or null; <see cref="Level"/>: the prestige and level last read from that page, or null.</summary>
+public sealed record SessionResult(SessionStatus Status, OnlineUser? User, LatestRelease? Latest, string? Profile = null, OnlineCounts? Online = null,
+    StatsLevel? Level = null)
 {
     public static SessionResult Offline { get; } = new(SessionStatus.Offline, null, null);
 }

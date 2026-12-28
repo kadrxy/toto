@@ -135,4 +135,7 @@ public static class PreviewData
     public static IReadOnlyList<IslandModifier> PanelSample() =>
         new[] { "BadTrip1", "ColdMines", "PrimeTime", "NoPlaceToHide2", "LimitedIntel", "CollectGifts" }
             .Select(id => new IslandModifier(id, ModifierNames.Text(id))).ToArray();
+
+    /// <summary>What the level panel's miniatures draw: a trial just gave its XP.</summary>
+    public static LevelView LevelSample() => new(17, 97, 3085, 3950, 2575, 1, false, false);
 }

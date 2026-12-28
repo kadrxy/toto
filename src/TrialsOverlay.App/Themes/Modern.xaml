@@ -439,6 +439,12 @@
     <!-- The empty consent box's edge: #40FFFFFF, under the mouse #80FFFFFF, over its fill #0DFFFFFF. -->
     <SolidColorBrush x:Key="CheckEdge" Color="#4AFFFFFF"/>
     <SolidColorBrush x:Key="CheckHoverEdge" Color="#86FFFFFF"/>
+    <!-- A trial's photo: a plain line round it (the photo is no fill to lay an edge over). -->
+    <Style x:Key="StatThumb" TargetType="Border">
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="#17FFFFFF"/>
+    </Style>
     <Style x:Key="NoticeBar" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource Glass}"/>
         <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>

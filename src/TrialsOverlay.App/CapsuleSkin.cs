@@ -61,7 +61,7 @@ internal sealed class CapsuleSkin : IIslandSkin
         var main = new List<FrameworkElement?> { ClassicSkin.Logo(22), title };
         if (m.Time is { } time) main.Add(StripSkin.TimeGroup(m.Live ? StripSkin.LiveDot() : StripSkin.ClockGlyph(), m.Live ? 5 : 4, time));
         var right = new List<FrameworkElement?>();
-        if (info?.Result is { } result) right.AddRange(Result(result));
+        if (info?.Result is { } result) right.AddRange(Result(info, result));
         var row = Row(null, new Plan(main, MainLeft, MainRight), title, new Plan(right, SidePad, SidePad));
         return Stack(row, Under(info?.MapName, info?.Difficulty));
     }
@@ -87,7 +87,7 @@ internal sealed class CapsuleSkin : IIslandSkin
         var main = new List<FrameworkElement?> { ClassicSkin.Logo(22), heading, title };
         var right = new List<FrameworkElement?>();
         if (m.Time is { } time) right.Add(StripSkin.TimeGroup(StripSkin.ClockGlyph(), 4, time));
-        if (info?.Result is { } result) right.AddRange(Result(result));
+        if (info?.Result is { } result) right.AddRange(Result(info, result));
         var row = Row(null, new Plan(main, MainLeft, MainRight), title, new Plan(right, SidePad, SidePad));
         return Stack(row, null);
     }
@@ -207,10 +207,12 @@ internal sealed class CapsuleSkin : IIslandSkin
         return block;
     }
 
-    // The grade in the island's amber, then the score; data, left to right in every language.
-    static IEnumerable<FrameworkElement> Result(TrialResult result)
+    // The grade in the island's amber, then the score, the XP and the level it reached; data, left to right in every language.
+    static IEnumerable<FrameworkElement> Result(IslandInfo info, TrialResult result)
     {
         yield return ClassicSkin.Data(result.Grade, Art.TitleFont, 17, FontWeights.Normal, Amber);
         yield return ClassicSkin.Data(IslandInfo.ScoreText(result.Score), Art.MonoFont, 14, FontWeights.Bold, Brushes.White);
+        if (IslandGain.Xp(info, Art.MonoFont, 14, FontWeights.Bold) is { } xp) yield return xp;
+        if (IslandGain.Level(info) is { } level) yield return level;
     }
 }

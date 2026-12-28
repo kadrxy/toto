@@ -38,7 +38,7 @@
                 <StackPanel x:Name="IslandSizeLabel" Margin="0,0,0,6"/>
                 <Border x:Name="IslandSizeHost"/>
                 <!-- The panel's switch card. -->
-                <Grid Margin="0,14,0,0" Height="46">
+                <Grid Margin="0,11,0,0" Height="46">
                     <local:SoftShadow Style="{StaticResource CardShade}"/>
                     <local:PageCard x:Name="PanelCard" Style="{StaticResource PageCard}">
                         <Grid Margin="16,0,12,0">
@@ -52,14 +52,31 @@
                         </Grid>
                     </local:PageCard>
                 </Grid>
-                <StackPanel x:Name="PanelSizeLabel" Margin="0,14,0,6"/>
+                <StackPanel x:Name="PanelSizeLabel" Margin="0,11,0,6"/>
                 <Border x:Name="PanelSizeHost"/>
-                <StackPanel x:Name="PerRowLabel" Margin="0,14,0,6"/>
+                <StackPanel x:Name="PerRowLabel" Margin="0,11,0,6"/>
                 <Border x:Name="PerRowHost"/>
-                <StackPanel x:Name="FlowLabel" Margin="0,14,0,6"/>
+                <StackPanel x:Name="FlowLabel" Margin="0,11,0,6"/>
                 <Border x:Name="FlowHost"/>
+                <!-- The level panel's switch card and its size. -->
+                <Grid Margin="0,11,0,0" Height="46">
+                    <local:SoftShadow Style="{StaticResource CardShade}"/>
+                    <local:PageCard x:Name="LevelCard" Style="{StaticResource PageCard}">
+                        <Grid Margin="16,0,12,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LevelLabel" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold"
+                                       FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center"/>
+                            <Border x:Name="LevelSwitchHost" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+                    </local:PageCard>
+                </Grid>
+                <StackPanel x:Name="LevelSizeLabel" Margin="0,11,0,6"/>
+                <Border x:Name="LevelSizeHost"/>
                 <!-- A save error, then Varsayılana dön. -->
-                <StackPanel x:Name="Row" Margin="0,14,0,0">
+                <StackPanel x:Name="Row" Margin="0,11,0,0">
                     <TextBlock x:Name="ErrorLine" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
                                FlowDirection="{DynamicResource TextFlow}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" Visibility="Collapsed"/>
                     <Button x:Name="ResetButton" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" Click="OnReset"/>

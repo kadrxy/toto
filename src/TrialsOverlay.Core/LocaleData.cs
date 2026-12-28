@@ -11,6 +11,9 @@ public sealed record LocaleData(
     IReadOnlyDictionary<string, string> Difficulties,
     IReadOnlyDictionary<string, string> Variators)
 {
+    /// <summary>The game's program names by lower-case id (<c>programchain</c>); empty when absent.</summary>
+    public IReadOnlyDictionary<string, string> Programs { get; init; } = new Dictionary<string, string>();
+
     /// <summary>The root <c>trials</c> group: a trial id (the catalog's spelling) to its name in this language; empty when absent.</summary>
     public IReadOnlyDictionary<string, string> Trials { get; init; } = new Dictionary<string, string>();
 

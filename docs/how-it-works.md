@@ -4,10 +4,13 @@ The details behind the [README](../README.md).
 
 ## The log file
 
-The app reads one file of the game: its own log, `%LOCALAPPDATA%\OPP\Saved\Logs\OPP.log`. It opens it read-only and
+The app reads the game's own log, `%LOCALAPPDATA%\OPP\Saved\Logs\OPP.log`. It opens it read-only and
 shared (`FileShare.ReadWrite | FileShare.Delete`, see `src/TrialsOverlay.Core/LogTailer.cs`) and follows what the game
 writes. The trial, its difficulty, its modifiers, its start and end, the region and the ping come from that log. Nothing is
 read from the game process.
+
+When it starts, the app also reads the older logs the game keeps in the same folder (`OPP-backup-*.log`), read-only too, so
+the Progress page counts the trials you finished while the app was closed.
 
 The clock runs from the moment the log says the trial started. If you join a trial that is already running, the log has no
 start for you, so the app shows no time.

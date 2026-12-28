@@ -41,6 +41,10 @@ public static class SettingsFile
             WriteChord(w, "infoKey", keys.Info);
             w.WriteBoolean("background", settings.Background);
             w.WriteBoolean("startup", settings.StartWithWindows);
+            w.WriteBoolean("levelPanel", settings.LevelPanel);
+            w.WriteString("levelDesign", LevelDesignName(settings.LevelDesign));
+            WritePlace(w, "levelPlace", settings.LevelPlace);
+            w.WriteNumber("levelSize", AppSettings.IsSize(settings.LevelSize) ? settings.LevelSize : 100);
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -69,7 +73,8 @@ public static class SettingsFile
         return new AppSettings(ReadDesign(root), ReadLanguage(root), ReadCursor(root), ReadTrue(root, "island"), ReadTrue(root, "islandInfo"), ReadIslandDesign(root),
             ReadPlace(root, "islandPlace"), ReadPlace(root, "panelPlace"), ReadOn(root, "panel"), ReadTheme(root), ReadScale(root), ReadFont(root), ReadAmbient(root),
             ReadSize(root, "islandSize"), ReadSize(root, "panelSize"), ReadPerRow(root), ReadPanelFlow(root),
-            ReadKeys(root), ReadTrue(root, "background"), ReadTrue(root, "startup"));
+            ReadKeys(root), ReadTrue(root, "background"), ReadTrue(root, "startup"),
+            ReadOn(root, "levelPanel"), ReadLevelDesign(root), ReadPlace(root, "levelPlace"), ReadSize(root, "levelSize"));
     }
 
     static DesignId ReadDesign(JsonElement root) =>
@@ -128,6 +133,25 @@ public static class SettingsFile
             "capsule" => IslandDesign.Capsule,
             _ => IslandDesign.Classic,
         } : IslandDesign.Classic;
+
+    static string LevelDesignName(LevelDesign design) => design switch
+    {
+        LevelDesign.Capsule => "capsule",
+        LevelDesign.Ring => "ring",
+        LevelDesign.Bar => "bar",
+        LevelDesign.Paper => "paper",
+        _ => "plate",
+    };
+
+    /// <summary>One of the five names exactly; Plate for anything else.</summary>
+    static LevelDesign ReadLevelDesign(JsonElement root) => ReadName(root, "levelDesign") switch
+    {
+        "capsule" => LevelDesign.Capsule,
+        "ring" => LevelDesign.Ring,
+        "bar" => LevelDesign.Bar,
+        "paper" => LevelDesign.Paper,
+        _ => LevelDesign.Plate,
+    };
 
     static string? ReadName(JsonElement root, string name) =>
         root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

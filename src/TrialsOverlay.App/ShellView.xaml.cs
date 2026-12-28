@@ -8,11 +8,11 @@ using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
 
-/// <summary>The pages the rail's items open (the rail draws Live, Notebook and Notes from the top, Settings at the bottom).</summary>
-public enum ShellTab { Live, Notebook, Settings, Notes }
+/// <summary>The pages the rail's items open (the rail draws Live, Notebook, Progress and Notes from the top, Settings at the bottom).</summary>
+public enum ShellTab { Live, Notebook, Settings, Notes, Progress }
 
 /// <summary>
-/// The content of the window: a rail down the left side with one icon item per page (Canlı durum, Not defteri, Yenilikler, and
+/// The content of the window: a rail down the left side with one icon item per page (Canlı durum, Not defteri, İlerleme, Yenilikler, and
 /// Ayarlar at the bottom; each item's label is its
 /// tooltip and its accessible name), the title bar with the caption buttons over the page area, and one page in it. It is
 /// 1184 x 720 (the 64 px rail and the 1120 px page area); maximized, the window gives it the work area's size over the frame's
@@ -58,6 +58,7 @@ public partial class ShellView : UserControl
     public NotebookView Notebook => NotebookHost;
     public SettingsView Settings => SettingsHost;
     public NotesView Notes => NotesHost;
+    public ProgressView Progress => ProgressHost;
     public UpdateBar Update => UpdateHost;
     public ConsentBar Consent => ConsentHost;
     public AccessView Access => AccessHost;
@@ -98,6 +99,7 @@ public partial class ShellView : UserControl
         TabNotes.Tag = Art.Image(ArtNames.VariatorFindtheradio);
         // The rail's own symbols: the Outlast rail draws them where an item has no art, the Modern rail in place of the art.
         RailGlyphs.SetFigure(TabLive, RailGlyphs.Live);
+        RailGlyphs.SetFigure(TabProgress, RailGlyphs.Progress);
         RailGlyphs.SetFigure(TabSettings, RailGlyphs.Settings);
         RailGlyphs.SetFigure(TabNotebook, RailGlyphs.Notes);
         RailGlyphs.SetFigure(TabNotes, PageGlyphs.Bundled("scroll-text"));
@@ -130,6 +132,7 @@ public partial class ShellView : UserControl
         ApplyShellText();
         Live.ApplyLanguage();
         NotebookHost.ApplyLanguage();
+        ProgressHost.ApplyLanguage();
         Settings.ApplyLanguage();
         NotesHost.ApplyLanguage();
         UpdateHost.ApplyLanguage();
@@ -144,6 +147,7 @@ public partial class ShellView : UserControl
         Resources[TextFlowKey] = Strings.Current.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         UseLabel(TabLive, WindowText.TabLive);
         UseLabel(TabNotebook, WindowText.TabNotebook);
+        UseLabel(TabProgress, WindowText.TabProgress);
         UseLabel(TabNotes, WindowText.TabNotes);
         UseLabel(TabSettings, WindowText.TabSettings);
         AutomationProperties.SetName(MinimizeButton, WindowText.Minimize);
@@ -279,11 +283,12 @@ public partial class ShellView : UserControl
     }
 
     // The rail's items from the top down (Ayarlar last, at the bottom).
-    RadioButton[] RailItems => new[] { TabLive, TabNotebook, TabNotes, TabSettings };
+    RadioButton[] RailItems => new[] { TabLive, TabNotebook, TabProgress, TabNotes, TabSettings };
 
     UIElement HostOf(ShellTab tab) => tab switch
     {
         ShellTab.Notebook => NotebookHost,
+        ShellTab.Progress => ProgressHost,
         ShellTab.Settings => SettingsHost,
         ShellTab.Notes => NotesHost,
         _ => LiveHost,
@@ -292,12 +297,13 @@ public partial class ShellView : UserControl
     RadioButton ItemOf(ShellTab tab) => tab switch
     {
         ShellTab.Notebook => TabNotebook,
+        ShellTab.Progress => TabProgress,
         ShellTab.Settings => TabSettings,
         ShellTab.Notes => TabNotes,
         _ => TabLive,
     };
 
-    ShellTab TabOf(RadioButton item) =>
+    ShellTab TabOf(RadioButton item) => item == TabProgress ? ShellTab.Progress :
         item == TabNotebook ? ShellTab.Notebook : item == TabSettings ? ShellTab.Settings : item == TabNotes ? ShellTab.Notes : ShellTab.Live;
 
     void OnRailKey(object sender, KeyEventArgs e)
@@ -355,6 +361,7 @@ public partial class ShellView : UserControl
         foreach (var item in RailItems) item.IsEnabled = false;
         LiveHost.Visibility = Visibility.Collapsed;
         NotebookHost.Visibility = Visibility.Collapsed;
+        ProgressHost.Visibility = Visibility.Collapsed;
         SettingsHost.Visibility = Visibility.Collapsed;
         NotesHost.Visibility = Visibility.Collapsed;
     }
@@ -392,7 +399,7 @@ public partial class ShellView : UserControl
     /// that outlives the shell keeps it alive. Each step runs although an earlier one throws (<see cref="Steps.RunEach"/>): the first
     /// failure's reason, or null. The shell is not used again.
     /// </summary>
-    public string? Release() => Steps.RunEach(LiveHost.Release, NotebookHost.Release, SettingsHost.Release, AccessHost.StopMotion);
+    public string? Release() => Steps.RunEach(LiveHost.Release, NotebookHost.Release, ProgressHost.Release, SettingsHost.Release, AccessHost.StopMotion);
 
     void Show(ShellTab tab, bool user)
     {
@@ -403,15 +410,19 @@ public partial class ShellView : UserControl
         if (tab != ShellTab.Settings) SettingsHost.Keys.Cancel();
         TabLive.IsChecked = tab == ShellTab.Live;
         TabNotebook.IsChecked = tab == ShellTab.Notebook;
+        TabProgress.IsChecked = tab == ShellTab.Progress;
         TabSettings.IsChecked = tab == ShellTab.Settings;
         TabNotes.IsChecked = tab == ShellTab.Notes;
         LiveHost.Visibility = tab == ShellTab.Live ? Visibility.Visible : Visibility.Collapsed;
         NotebookHost.Visibility = tab == ShellTab.Notebook ? Visibility.Visible : Visibility.Collapsed;
+        ProgressHost.Visibility = tab == ShellTab.Progress ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = tab == ShellTab.Settings ? Visibility.Visible : Visibility.Collapsed;
         NotesHost.Visibility = tab == ShellTab.Notes ? Visibility.Visible : Visibility.Collapsed;
         // Another page: the note is saved now. Not defteri lists its trials each time it is opened.
         if (another) KeepNotes();
         if (another && tab == ShellTab.Notebook) NotebookHost.Open();
+        if (another && tab == ShellTab.Progress) ProgressHost.Open(user && Motion.Animates);
+        else if (another) ProgressHost.Close();
         // Notlar asks for the server notes each time it is shown after another page (the online part keeps them fresh).
         if (tab == ShellTab.Notes && !notesWasShown) NotesOpened?.Invoke();
         // Ayarlar opening on Tasarım draws the design miniatures when they are due (SettingsView asks for them when Tasarım is picked later).
@@ -450,6 +461,7 @@ public partial class ShellView : UserControl
 
     void OnTabLive(object sender, RoutedEventArgs e) => Show(ShellTab.Live, true);
     void OnTabNotebook(object sender, RoutedEventArgs e) => Show(ShellTab.Notebook, true);
+    void OnTabProgress(object sender, RoutedEventArgs e) => Show(ShellTab.Progress, true);
     void OnTabSettings(object sender, RoutedEventArgs e) => Show(ShellTab.Settings, true);
     void OnTabNotes(object sender, RoutedEventArgs e) => Show(ShellTab.Notes, true);
     void OnMinimize(object sender, RoutedEventArgs e) => MinimizeRequested?.Invoke();

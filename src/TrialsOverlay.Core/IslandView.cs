@@ -7,9 +7,10 @@ public sealed record IslandModifier(string Id, string Label);
 
 /// <summary>
 /// The info row under the island (the info key): the trial's map and difficulty and the end-of-trial result (grade and score; null before the
-/// game's scoring block). The modifiers are not part of it: they have their own panel. Compares by value.
+/// game's scoring block). The modifiers are not part of it: they have their own panel. Compares by value. <see cref="NewLevel"/> is the level
+/// that trial reached, null when it stayed where it was.
 /// </summary>
-public sealed record IslandInfo(string? MapName, DifficultyBadge? Difficulty, TrialResult? Result = null)
+public sealed record IslandInfo(string? MapName, DifficultyBadge? Difficulty, TrialResult? Result = null, int? NewLevel = null)
 {
     /// <summary>A score for the result chip: no group separator (a grouped "10,150" reads as 10.15 in Turkish), a minus stays a minus, the same in every language (like the other counts), no invisible format characters.</summary>
     public static string ScoreText(int score) =>
@@ -40,6 +41,9 @@ public sealed record IslandInput(TrialState State, NetworkInfo Network, LastTria
 
     /// <summary>The info row is on (the info key).</summary>
     public bool Info { get; init; }
+
+    /// <summary>The level the trial counted last reached, with that trial's run start (<see cref="ProgressStore.LevelUp"/>); null when it stayed.</summary>
+    public (DateTime Run, int Level)? LevelUp { get; init; }
 }
 
 public static class IslandView
@@ -67,7 +71,8 @@ public static class IslandView
     {
         var source = ModifierPanelView.Source(input.State, input.Last);
         if (source?.TrialId is not { } trialId) return null;
-        var info = new IslandInfo(MapNames.For(trialId), DifficultyBadge.For(source.Difficulty), source.Result);
+        var info = new IslandInfo(MapNames.For(trialId), DifficultyBadge.For(source.Difficulty), source.Result,
+            source.Result is not null && input.LevelUp is var (run, level) && run == source.RunStart ? level : null);
         return info.MapName is null && info.Difficulty is null && info.Result is null ? null : info;
     }
 

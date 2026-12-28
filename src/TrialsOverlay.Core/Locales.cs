@@ -67,7 +67,7 @@ public static class Locales
 
     /// <summary>The text without its invisible format characters (Unicode category Format: direction and letter marks),
     /// which the bundled fonts draw as boxes.</summary>
-    internal static string WithoutFormatCharacters(string text) =>
+    public static string WithoutFormatCharacters(string text) =>
         string.Concat(text.Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.Format));
 
     static ReadOnlySpan<char> LanguagePart(string name)

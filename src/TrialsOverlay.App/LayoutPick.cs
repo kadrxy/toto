@@ -25,5 +25,21 @@ public static class LayoutPick
     public static (AppSettings Settings, string? Error) Shape(AppSettings current, PanelShape shape, bool preview, Func<AppSettings, string?> save) =>
         Saved(current with { PanelSize = shape.Size, PanelPerRow = shape.PerRow, PanelFlow = shape.Flow }, preview, save);
 
+    /// <summary>The settings with the level panel's switch, and the save error or null; the same rules.</summary>
+    public static (AppSettings Settings, string? Error) LevelShown(AppSettings current, bool on, bool preview, Func<AppSettings, string?> save) =>
+        Saved(current with { LevelPanel = on }, preview, save);
+
+    /// <summary>The settings with the level panel's look (Tasarım), and the save error or null; the same rules.</summary>
+    public static (AppSettings Settings, string? Error) LevelLook(AppSettings current, LevelDesign design, bool preview, Func<AppSettings, string?> save) =>
+        Saved(current with { LevelDesign = design }, preview, save);
+
+    /// <summary>The settings with the level panel's place, and the save error or null; the same rules.</summary>
+    public static (AppSettings Settings, string? Error) LevelPlace(AppSettings current, HudPlace place, bool preview, Func<AppSettings, string?> save) =>
+        Saved(current with { LevelPlace = place }, preview, save);
+
+    /// <summary>The settings with the level panel's size step, and the save error or null; the same rules.</summary>
+    public static (AppSettings Settings, string? Error) LevelSize(AppSettings current, int size, bool preview, Func<AppSettings, string?> save) =>
+        Saved(current with { LevelSize = size }, preview, save);
+
     static (AppSettings, string?) Saved(AppSettings next, bool preview, Func<AppSettings, string?> save) => (next, preview ? null : save(next));
 }

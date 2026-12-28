@@ -59,13 +59,20 @@ public static class OnlineJson
         {
             if (!root.TryGetProperty("ok", out var ok)) return null;
             if (status == 200 && ok.ValueKind == JsonValueKind.True)
-                return User(root) is { } user ? new SessionResult(SessionStatus.Ok, user, Latest(root), SessionProfile(root), Online(root)) : null;
+                return User(root) is { } user ? new SessionResult(SessionStatus.Ok, user, Latest(root), SessionProfile(root), Online(root), Level(root)) : null;
             if (status == 401 && ok.ValueKind == JsonValueKind.False && Str(root, "reason") == "signed-out")
                 return new SessionResult(SessionStatus.SignedOut, null, null);
             return null;
         });
         return parsed ?? SessionResult.Offline;
     }
+
+    // Both numbers in range, else null (the answer stays ok).
+    static StatsLevel? Level(JsonElement root) =>
+        root.TryGetProperty("level", out var l) && l.ValueKind == JsonValueKind.Object
+        && l.TryGetProperty("prestige", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var prestige) && prestige is >= 0 and <= 999
+        && l.TryGetProperty("level", out var n) && n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out var level) && level is >= 1 and <= XpRules.MaxLevel
+            ? new StatsLevel(prestige, level) : null;
 
     static OnlineCounts? Online(JsonElement root)
     {

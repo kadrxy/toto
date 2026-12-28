@@ -155,11 +155,11 @@ public sealed class TrialResultTests : TempLogTestBase
         Write(Header + MapLine + LocalLine + "\r\n" + InfoLine + StartedLine + EndingLine + Lines(Chj));
         var m = new TrialMonitor(new LogTailer(path));
         m.Poll();
-        Assert.Equal(new TrialResult("A-", 10150), m.State.Result);
+        Assert.Equal(new TrialResult("A-", 10150, new MatchXp(1500, 825, 275, 0, 0)), m.State.Result);
         Append(SuccessLine + LobbyLine);
         m.Poll();
         Assert.False(m.State.Active);
-        Assert.Equal(new TrialResult("A-", 10150), m.LastTrial!.State.Result);
+        Assert.Equal(new TrialResult("A-", 10150, new MatchXp(1500, 825, 275, 0, 0)), m.LastTrial!.State.Result);
     }
 
     [Fact] public void Monitor_ScoringBlockOfAnotherTrial_IsIgnored()
@@ -187,7 +187,7 @@ public sealed class TrialResultTests : TempLogTestBase
         m.Poll();
         Assert.True(m.State.Active);
         Assert.Null(m.State.Result);
-        Assert.Equal(new TrialResult("A-", 10150), m.LastTrial!.State.Result);
+        Assert.Equal(new TrialResult("A-", 10150, new MatchXp(1500, 825, 275, 0, 0)), m.LastTrial!.State.Result);
     }
 
     [Fact] public void Apply_StaysPure_ScoringEventsChangeNothing()

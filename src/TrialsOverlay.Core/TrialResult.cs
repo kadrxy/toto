@@ -4,12 +4,12 @@ namespace TrialsOverlay.Core;
 
 /// <summary>
 /// The local player's result of a finished trial from the game's own scoring block: the display grade (<c>A-</c>, <c>B+</c>, ...)
-/// and the sum of the player's item scores. In memory only.
+/// the sum of the player's item scores and the XP the trial gave (null when that is not known for sure). In memory only.
 /// </summary>
-public sealed partial record TrialResult(string Grade, int Score)
+public sealed partial record TrialResult(string Grade, int Score, MatchXp? Xp = null)
 {
     /// <summary>The result of a grade id (<c>AMinus</c>) and a score.</summary>
-    public static TrialResult From(string gradeId, int score) => new(DisplayGrade(gradeId), score);
+    public static TrialResult From(string gradeId, int score, MatchXp? xp = null) => new(DisplayGrade(gradeId), score, xp);
 
     /// <summary><c>APlus</c> as <c>A+</c>, <c>BMinus</c> as <c>B-</c>, a plain letter as itself; an id this does not know, as it is.</summary>
     public static string DisplayGrade(string gradeId)
@@ -34,6 +34,8 @@ public sealed class ScoringTally
     {
         public readonly ScoringPlayerEvent Line = line;
         public int Score;
+        public int Xp;
+        public bool Completed;
         public readonly List<SummaryRound> Rounds = [];
         public readonly SortedSet<RigId> Rigs = [];
     }
@@ -41,6 +43,9 @@ public sealed class ScoringTally
     readonly Dictionary<string, Entry> players = new(StringComparer.Ordinal);
     Entry? current;
     string mode = "";
+    string program = "";
+    // The secondary objectives completed in the block; any player's line tells it for the team.
+    readonly HashSet<string> secondary = new(StringComparer.Ordinal);
 
     /// <summary>The trial the open block is for, null while no block is open.</summary>
     public string? TrialId { get; private set; }
@@ -51,6 +56,8 @@ public sealed class ScoringTally
         current = null;
         TrialId = e.TrialId;
         mode = e.Mode;
+        program = e.ProgramId;
+        secondary.Clear();
     }
 
     public void Clear()
@@ -71,6 +78,9 @@ public sealed class ScoringTally
                 return true;
             case ScoringItemEvent i when current is not null:
                 current.Score += i.Score;
+                current.Xp += i.Xp;
+                if (i.Key == "CompletedStageAlive") current.Completed = true;
+                if (i.Key == "ShutAllChemicalValves" || i.Key.StartsWith("CompletedSecondaryObjective_", StringComparison.Ordinal)) secondary.Add(i.Key);
                 if (Rigs.Of(i.Key) is { } rig) current.Rigs.Add(rig);
                 return true;
             case ScoringRoundEvent r when current is not null:
@@ -81,9 +91,16 @@ public sealed class ScoringTally
         }
     }
 
-    /// <summary>The result of the player with this (lower-case) profile id so far, null when the block has no such player.</summary>
-    public TrialResult? For(string? profileId) =>
-        profileId is not null && players.TryGetValue(profileId, out var p) ? TrialResult.From(p.Line.GradeId, p.Score) : null;
+    /// <summary>
+    /// The result of the player with this (lower-case) profile id so far, null when the block has no such player. Its XP needs the run's
+    /// difficulty and, in Escalation, its stage; only a completed trial of one team has it.
+    /// </summary>
+    public TrialResult? For(string? profileId, string? difficulty = null, int? stage = null) =>
+        profileId is not null && players.TryGetValue(profileId, out var p) ? TrialResult.From(p.Line.GradeId, p.Score, XpOf(p, difficulty, stage)) : null;
+
+    MatchXp? XpOf(Entry p, string? difficulty, int? stage) =>
+        TrialId is { } trial && mode == "Standard" && p.Completed && secondary.Count <= 1 && players.Values.All(other => other.Line.Team == p.Line.Team)
+            ? XpRules.For(program, trial, difficulty, p.Line.GradeId, p.Xp, secondary.Count == 1, stage) : null;
 
     /// <summary>Everyone of the block so far, without profile ids; null while it has no player with a name to show.</summary>
     public MatchSummary? Summary(string? localProfileId)

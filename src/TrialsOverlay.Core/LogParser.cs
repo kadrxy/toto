@@ -14,6 +14,8 @@ public static partial class LogParser
         if (line.Contains("Player Init Replicated", StringComparison.Ordinal) && IsPlayerLine(line)) return ParsePlayer(line);
         // Second, and as final: a scoring player line holds a name too. Only a line whose own category says so is a scoring line.
         if (line.Contains("Scoring: ", StringComparison.Ordinal) && ScoringLineRegex().IsMatch(line)) return ParseScoring(line);
+        if (line.Contains("\"trialChain\"", StringComparison.Ordinal)) return ParseStage(line);
+        if (line.Contains(PageMarker, StringComparison.Ordinal)) return ParsePage(line);
         if (line.Contains("GameStageInfo changed", StringComparison.Ordinal))
         {
             var m = StageInfoRegex().Match(line);
@@ -69,11 +71,31 @@ public static partial class LogParser
         return null;
     }
 
+    const string PageMarker = "RB:  Pushing menu page: ";
+
+    static LogEvent? ParsePage(string line)
+    {
+        var page = line[(line.IndexOf(PageMarker, StringComparison.Ordinal) + PageMarker.Length)..];
+        var end = page.IndexOf("_C_", StringComparison.Ordinal);
+        if (end >= 0) page = page[..end];
+        return page.StartsWith("RebirthCutscene", StringComparison.Ordinal) ? new RebirthEvent(ParseTimestamp(line)) : new MenuPageEvent(ParseTimestamp(line), page.TrimEnd());
+    }
+
     // The game ends every player line with this, after the name.
     static bool IsPlayerLine(string line)
     {
         var end = line.AsSpan().TrimEnd();
         return end.EndsWith("IsLocallyControlled = Yes", StringComparison.Ordinal) || end.EndsWith("IsLocallyControlled = No", StringComparison.Ordinal);
+    }
+
+    // The group's status names the trial and the stage of its Escalation run; every other status (another program, no trial) says nothing.
+    static EscalationStageEvent? ParseStage(string line)
+    {
+        if (!line.Contains("\"programId\":\"programCHAIN\"", StringComparison.Ordinal)) return null;
+        var trial = StatusTrialRegex().Match(line);
+        var stage = StatusStageRegex().Match(line);
+        return trial.Success && stage.Success
+            ? new EscalationStageEvent(ParseTimestamp(line), trial.Groups["t"].Value, int.Parse(stage.Groups["n"].Value, CultureInfo.InvariantCulture)) : null;
     }
 
     // Only the local player's own line (spec D), never another player's: "[local]" right after the category and the game's own
@@ -105,11 +127,12 @@ public static partial class LogParser
             return new ScoringRoundEvent(ParseTimestamp(line), int.Parse(round.Groups["n"].Value, CultureInfo.InvariantCulture),
                 round.Groups["role"].Value == "Imposter" ? HuntRole.Imposter : HuntRole.Reagent, round.Groups["g"].Value);
         var start = ScoringStartRegex().Match(line);
-        if (start.Success) return new ScoringStartEvent(ParseTimestamp(line), start.Groups["t"].Value, start.Groups["m"].Value);
+        if (start.Success) return new ScoringStartEvent(ParseTimestamp(line), start.Groups["t"].Value, start.Groups["m"].Value, start.Groups["p"].Value);
         var item = ScoringItemRegex().Match(line);
         if (item.Success && int.TryParse(item.Groups["s"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var score))
             return new ScoringItemEvent(ParseTimestamp(line), item.Groups["k"].Value, score,
-                int.TryParse(item.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : 1);
+                int.TryParse(item.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : 1,
+                int.TryParse(item.Groups["x"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var xp) ? xp : 0);
         return null;
     }
 
@@ -165,7 +188,13 @@ public static partial class LogParser
     [GeneratedRegex(@"RB:\s+Scoring:\s+Player (?<name>.+), profile (?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}), Team(?<team>[0-9]{1,4}), grade (?<g>\w+) \((?<v>-?[0-9]+(?:\.[0-9]+)?)\)\s*\z")]
     private static partial Regex ScoringPlayerRegex();
 
-    [GeneratedRegex(@"RB:\s+Scoring:\s+(?<k>\w+) "".*"" x(?<n>[0-9]+), score (?<s>-?[0-9]+) \[")]
+    [GeneratedRegex(@"""trialId"":""(?<t>\w{1,64})""")]
+    private static partial Regex StatusTrialRegex();
+
+    [GeneratedRegex(@"""trialChain"":(?<n>[0-9]{1,4})(?![0-9])")]
+    private static partial Regex StatusStageRegex();
+
+    [GeneratedRegex(@"RB:\s+Scoring:\s+(?<k>\w+) "".*"" x(?<n>[0-9]+), score (?<s>-?[0-9]+) \[(?:[^\]]*\], xp (?<x>-?[0-9]+))?")]
     private static partial Regex ScoringItemRegex();
 
     // "RB:  [local] Player Init Replicated. Player Id = <name> [<tag>] [<profile id>],  Player Slot = <n>, IsLocallyControlled = Yes".

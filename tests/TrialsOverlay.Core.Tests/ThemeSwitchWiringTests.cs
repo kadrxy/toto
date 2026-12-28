@@ -26,7 +26,7 @@ public sealed class ThemeSwitchWiringTests
     public void Release_LetsGoOfEachHostOnItsOwn()
     {
         var shell = Compact(File.ReadAllText(Path.Combine(SafetyGuardTests.RepoRoot(), "src", "TrialsOverlay.App", "ShellView.xaml.cs")));
-        Assert.Contains(Compact("public string? Release() => Steps.RunEach(LiveHost.Release, NotebookHost.Release, SettingsHost.Release, AccessHost.StopMotion);"),
+        Assert.Contains(Compact("public string? Release() => Steps.RunEach(LiveHost.Release, NotebookHost.Release, ProgressHost.Release, SettingsHost.Release, AccessHost.StopMotion);"),
             shell, StringComparison.Ordinal);
         var setup = Compact(File.ReadAllText(Path.Combine(SafetyGuardTests.RepoRoot(), "src", "TrialsOverlay.App", "ShellSetup.cs")));
         Assert.Contains(Compact("next.Release();"), setup, StringComparison.Ordinal);

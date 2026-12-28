@@ -75,7 +75,7 @@ The pictures show made-up sample data.
 
 ## Questions
 
-**Does it touch the game?** No. Of the game's files it reads only the log: no game memory, no injection, no input sent to
+**Does it touch the game?** No. Of the game's files it reads only its logs: no game memory, no injection, no input sent to
 the game. See [What it never does](#what-it-never-does).
 
 **Is it approved by Red Barrels?** No. This is a fan-made tool, not affiliated with or endorsed by Red Barrels, so using it
@@ -133,7 +133,7 @@ built at run time. That is why this repository is meant to be read as well, not 
 
 ## Data and privacy
 
-Your notes stay on your computer. No request carries them.
+Your notes and your progress stay on your computer. No request carries them.
 
 Anyone can sign in with a Discord account; the Discord scope requested is `identify` only. The app checks in with its server
 when it starts and every 5 minutes while it runs. Each of these requests carries the session token, the device id and the
@@ -164,8 +164,9 @@ player count; nothing about you goes along when the server asks for it.
 If you used an earlier version: codes and votes you shared are still stored under your Discord id. You can ask for them to be
 deleted in [Discussions](https://github.com/kadrxy/toto/discussions).
 
-On your computer the app keeps `notes.json`, `settings.json`, the device id, the session (encrypted with Windows DPAPI) and
-downloaded updates in `%LOCALAPPDATA%\TrialsOverlay\`.
+On your computer the app keeps `notes.json`, `progress.json` (the level you entered and what your finished trials gave),
+`settings.json`, the device id, the session (encrypted with Windows DPAPI) and downloaded updates in
+`%LOCALAPPDATA%\TrialsOverlay\`.
 
 ## Updates
 

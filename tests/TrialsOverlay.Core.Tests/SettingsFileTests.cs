@@ -239,6 +239,55 @@ public class SettingsFileTests
     public void Theme_IsWrittenAsItsName(AppTheme t, string name) =>
         Assert.Contains("\"theme\": \"" + name + "\"", Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default with { Theme = t })));
 
+    // The level panel's four fields.
+    [Fact] public void Level_Defaults() => Assert.Equal((true, LevelDesign.Plate, null, 100, HudPlace.LevelDefault),
+        (AppSettings.Default.LevelPanel, AppSettings.Default.LevelDesign, AppSettings.Default.LevelPlace, AppSettings.Default.LevelSize, AppSettings.Default.LevelAt));
+
+    [Fact]
+    public void Level_RoundTrip()
+    {
+        var s = AppSettings.Default with { LevelPanel = false, LevelPlace = new HudPlace(0.25, 0.5), LevelSize = 75 };
+        foreach (var design in Enum.GetValues<LevelDesign>())
+            Assert.Equal(s with { LevelDesign = design }, SettingsFile.Parse(SettingsFile.Serialize(s with { LevelDesign = design })));
+    }
+
+    [Theory]
+    [InlineData(LevelDesign.Plate, "plate")] [InlineData(LevelDesign.Capsule, "capsule")] [InlineData(LevelDesign.Ring, "ring")]
+    [InlineData(LevelDesign.Bar, "bar")] [InlineData(LevelDesign.Paper, "paper")]
+    public void LevelDesign_IsWrittenAsItsName(LevelDesign design, string name) =>
+        Assert.Contains("\"levelDesign\": \"" + name + "\"", Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default with { LevelDesign = design })));
+
+    [Theory]
+    [InlineData("'Ring'")] [InlineData("''")] [InlineData("2")] [InlineData("null")] [InlineData("true")] [InlineData("'halka'")]
+    public void LevelDesign_Invalid_IsPlate(string raw) =>
+        Assert.Equal((LevelDesign.Plate, DesignId.Design6), (SettingsFile.Parse(Fields("'design':6,'levelDesign':" + raw)).LevelDesign, SettingsFile.Parse(Fields("'design':6,'levelDesign':" + raw)).Design));
+
+    [Theory]
+    [InlineData("false", false)] [InlineData("'false'", true)] [InlineData("0", true)] [InlineData("null", true)]
+    public void LevelPanel_OnlyFalseTurnsItOff(string raw, bool expected) =>
+        Assert.Equal(expected, SettingsFile.Parse(Fields("'design':6,'levelPanel':" + raw)).LevelPanel);
+
+    [Theory]
+    [InlineData("60")] [InlineData("0")] [InlineData("'100'")] [InlineData("null")] [InlineData("100.5")]
+    public void LevelSize_Invalid_Is100(string raw) =>
+        Assert.Equal(100, SettingsFile.Parse(Fields("'design':6,'levelSize':" + raw)).LevelSize);
+
+    [Theory]
+    [InlineData("null")] [InlineData("[1,1]")] [InlineData("{'x':0.5}")] [InlineData("{'x':0.5,'y':1.5}")] [InlineData("{'x':'0.5','y':0.5}")]
+    public void LevelPlace_Invalid_IsTheDefault(string raw)
+    {
+        var s = SettingsFile.Parse(Fields("'design':6,'levelPlace':" + raw));
+        Assert.Equal((null, HudPlace.LevelDefault), (s.LevelPlace, s.LevelAt));
+    }
+
+    [Fact]
+    public void Level_InvalidValuesAreNeverWritten()
+    {
+        var text = Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default with { LevelSize = 60, LevelPlace = new HudPlace(2, 0) }));
+        Assert.Contains("\"levelSize\": 100", text);
+        Assert.DoesNotContain("levelPlace", text);
+    }
+
     [Theory]
     [InlineData("'Outlast'")] [InlineData("''")] [InlineData("1")] [InlineData("null")] [InlineData("true")] [InlineData("'dark'")]
     public void Theme_Invalid_IsModern(string raw) =>

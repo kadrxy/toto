@@ -63,6 +63,9 @@ public sealed class StringTable
     /// <summary>The difficulty's game term from the selected file, then the English file, else null.</summary>
     public string? Difficulty(string? logId) => logId is null ? null : Term(_selected?.Difficulties, _english?.Difficulties, logId);
 
+    /// <summary>The program's game term (<c>programchain</c>: Escalation) from the selected file, then the English file, else <c>""</c>.</summary>
+    public string Program(string id) => Term(_selected?.Programs, _english?.Programs, id) ?? "";
+
     /// <summary>
     /// The modifier's term: the selected file's <c>game.variators</c>, then its root <c>variators</c>, then the English file's
     /// <c>game.variators</c>, then its root <c>variators</c>; a blank value counts as missing; else null.

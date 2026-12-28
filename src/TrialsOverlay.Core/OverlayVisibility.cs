@@ -18,4 +18,6 @@ public static class OverlayVisibility
     /// </summary>
     public static bool PanelShows(bool islandShown, bool panelOn, int modifierCount) => islandShown && panelOn && modifierCount > 0;
 
+    /// <summary>The level panel shows only while the island could, its own switch is on and the player entered a level.</summary>
+    public static bool LevelShows(bool islandShown, bool levelOn, bool hasLevel) => islandShown && levelOn && hasLevel;
 }

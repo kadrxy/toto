@@ -44,13 +44,14 @@ public enum PanelFlow
 
 /// <summary>
 /// The user's remembered settings: the design of the Canlı durum tab, the UI language (null means follow Windows),
-/// the cursor, whether the floating island shows over the game (off by default), whether it carries its info row (F2; off by default), its design (Klasik by default), where the island and the modifier panel sit (null: their defaults) and whether the panel shows (on by default), the theme (Modern), the UI scale (Auto), the font (Inter), the ambient light (on), the island and panel sizes in percent (100), how many modifiers the panel shows per row (4) and its flow (rows), the two system-wide shortcuts (null: the defaults; read through <see cref="BoundKeys"/>), whether the app keeps running in the background with a tray icon (off) and whether it starts with Windows (off).
+/// the cursor, whether the floating island shows over the game (off by default), whether it carries its info row (F2; off by default), its design (Klasik by default), where the island and the modifier panel sit (null: their defaults) and whether the panel shows (on by default), the theme (Modern), the UI scale (Auto), the font (Inter), the ambient light (on), the island and panel sizes in percent (100), how many modifiers the panel shows per row (4) and its flow (rows), the two system-wide shortcuts (null: the defaults; read through <see cref="BoundKeys"/>), whether the app keeps running in the background with a tray icon (off) and whether it starts with Windows (off), and the level panel: whether it shows (on; only once a level was entered), its design (Panel), its place (null: the default) and its size in percent (100).
 /// </summary>
 public sealed record AppSettings(DesignId Design, string? Language = null, CursorChoice Cursor = CursorChoice.Game, bool Island = false,
     bool IslandInfo = false, IslandDesign IslandDesign = IslandDesign.Classic, HudPlace? IslandPlace = null, HudPlace? PanelPlace = null,
     bool Panel = true, AppTheme Theme = AppTheme.Modern, UiScale Scale = UiScale.Auto, FontChoice Font = FontChoice.Inter, bool Ambient = true,
     int IslandSize = 100, int PanelSize = 100, int PanelPerRow = 4, PanelFlow PanelFlow = PanelFlow.Rows,
-    KeyBindings? Keys = null, bool Background = false, bool StartWithWindows = false)
+    KeyBindings? Keys = null, bool Background = false, bool StartWithWindows = false,
+    bool LevelPanel = true, LevelDesign LevelDesign = LevelDesign.Plate, HudPlace? LevelPlace = null, int LevelSize = 100)
 {
     public static AppSettings Default { get; } = new(Designs.Default);
 
@@ -70,4 +71,7 @@ public sealed record AppSettings(DesignId Design, string? Language = null, Curso
 
     /// <summary>Where the modifier panel sits: the saved place, else its default (bottom left).</summary>
     public HudPlace PanelAt => PanelPlace ?? HudPlace.PanelDefault;
+
+    /// <summary>Where the level panel sits: the saved place, else its default (right, over the bottom edge).</summary>
+    public HudPlace LevelAt => LevelPlace ?? HudPlace.LevelDefault;
 }

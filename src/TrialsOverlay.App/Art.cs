@@ -155,10 +155,14 @@ public static class Art
     }
 
     /// <summary>
-    /// The art image as <see cref="Image"/> gives it at its own size, but held by whoever draws it alone: Not defteri's photo of the open
-    /// trial, one of sixty the player may walk through. One that is held already (Canlı durum's) is that one.
+    /// The art image as <see cref="Image"/> gives it, but held by whoever draws it alone: a large photo of the open trial, one of sixty the
+    /// player may walk through. One that is held already is that one.
     /// </summary>
-    internal static ImageSource? Passing(string name) => Cache.TryGetValue((name, 0), out var held) ? held : Decode(name, 0);
+    internal static ImageSource? Passing(string name, int decodeWidth = 0)
+    {
+        var width = decodeWidth > 0 && NativeWidth(name) > decodeWidth ? decodeWidth : 0;
+        return Cache.TryGetValue((name, width), out var held) ? held : Decode(name, width);
+    }
 
     /// <summary>
     /// Runs <paramref name="build"/>, which builds one of Tasarım's miniatures, with small art: an image over 256 px wide comes at a quarter

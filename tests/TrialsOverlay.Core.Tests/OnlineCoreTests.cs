@@ -256,6 +256,29 @@ public class OnlineJsonTests
         Assert.Null(r.Profile);
     }
 
+    [Fact] public void Session_TheLevelOfTheStatsPage() =>
+        Assert.Equal(new StatsLevel(17, 89), OnlineJson.Session(200, U("{" + SessionUser + ",\"level\":{\"prestige\":17,\"level\":89}}")).Level);
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("89")]
+    [InlineData("[17,89]")]
+    [InlineData("{}")]
+    [InlineData("{\"prestige\":17}")]
+    [InlineData("{\"level\":89}")]
+    [InlineData("{\"prestige\":null,\"level\":89}")]
+    [InlineData("{\"prestige\":17,\"level\":0}")]
+    [InlineData("{\"prestige\":17,\"level\":100}")]
+    [InlineData("{\"prestige\":-1,\"level\":5}")]
+    [InlineData("{\"prestige\":17.5,\"level\":89}")]
+    [InlineData("{\"prestige\":\"17\",\"level\":89}")]
+    public void Session_ALevelThatIsNotOneIsNull_AndTheAnswerStaysOk(string level)
+    {
+        var r = OnlineJson.Session(200, U("{" + SessionUser + ",\"level\":" + level + "}"));
+        Assert.Equal(SessionStatus.Ok, r.Status);
+        Assert.Null(r.Level);
+    }
+
     [Theory]
     [InlineData("{\"game\":10414,\"app\":7}", 10414, 7)]
     [InlineData("{\"app\":1,\"game\":null}", null, 1)]

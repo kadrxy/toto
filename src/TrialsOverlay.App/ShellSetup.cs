@@ -12,6 +12,7 @@ namespace TrialsOverlay.App;
 /// <see cref="Background"/> keeps and saves Genel's background switch and shows or drops the tray icon. <see cref="Startup"/> keeps and saves
 /// Genel's start with Windows switch and writes or removes the Run value (never in <c>--preview</c>); its answer is the save error, else the
 /// Run value's. <see cref="Ambient"/> keeps and saves Tasarım's Ambiyans ışığı switch (the shell has shown or taken away its light).
+/// <see cref="Level"/> is the level panel's four picks.
 /// </summary>
 public sealed record ShellPicks(
     Func<DesignId, string?> Design,
@@ -32,7 +33,17 @@ public sealed record ShellPicks(
     Action<bool> PauseKeys,
     Func<bool, string?> Background,
     Func<bool, string?> Startup,
-    Func<bool, string?> Ambient);
+    Func<bool, string?> Ambient)
+{
+    public LevelPicks Level { get; init; } = LevelPicks.None;
+}
+
+/// <summary>The app's side of the level panel's picks: its look (Tasarım), its place, its switch and its size (Düzen); the same rules as <see cref="ShellPicks"/>.</summary>
+public sealed record LevelPicks(Func<LevelDesign, string?> Design, Func<HudPlace, string?> Place, Func<bool, string?> Shown, Func<int, string?> Size)
+{
+    /// <summary>Picks that keep nothing.</summary>
+    public static LevelPicks None { get; } = new(_ => null, _ => null, _ => null, _ => null);
+}
 
 /// <summary>
 /// The one place a shell is built and bound, for the app and the render harness alike: the theme in the application's resources,
@@ -72,6 +83,8 @@ public static class ShellSetup
         view.BindLayout(settings.IslandAt, settings.PanelAt, settings.Panel, settings.IslandDesign, picks.LayoutArea,
             (island, panel) => Saved(shell, picks.Places(island, panel)), Pick(shell, picks.Panel));
         view.Layout.BindSizes(settings.IslandSize, PanelShape.Of(settings), Pick(shell, picks.IslandSize), Pick(shell, picks.PanelShape));
+        view.Layout.BindLevel(LevelSetup.Of(settings), Pick(shell, picks.Level.Place), Pick(shell, picks.Level.Shown), Pick(shell, picks.Level.Size));
+        view.Design.BindLevel(settings.LevelDesign, Pick(shell, picks.Level.Design, view.Layout.SetLevelDesign));
         view.BindScale(settings.Scale, Pick(shell, picks.Scale));
         // The shell's fonts are rewritten and the shell re-texted (the letter-spaced labels are rebuilt), so it looks as a shell built
         // with that font does; the island and the panel keep their own fonts.
@@ -92,7 +105,7 @@ public static class ShellSetup
     /// <summary>
     /// Gives <paramref name="to"/> what <paramref name="from"/> shows that no setting holds: first the ambient light of the photo its Canlı
     /// durum shows, at once (Ruling: no glow between a theme switch's two shells; the new Canlı durum's own photo follows at its first
-    /// render), then the lock and its state, the update bar, whether the consent is due and the trial open on Not defteri.
+    /// render), then the lock and its state, the update bar, whether the consent is due, İlerleme's tab and open form and the trial open on Not defteri.
     /// </summary>
     public static void Carry(ShellView from, ShellView to)
     {
@@ -102,6 +115,7 @@ public static class ShellSetup
         from.Consent.CopyTo(to.Consent);
         to.Live.ShowSummary(from.Live.Summary);
         to.Live.ShowOnline(from.Live.Online);
+        from.Progress.CopyTo(to.Progress);
         if (from.Notebook.Chosen is { } trial) to.Notebook.Choose(trial);
     }
 

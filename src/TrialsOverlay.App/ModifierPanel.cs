@@ -118,14 +118,14 @@ public sealed class ModifierPanel : ContentControl, IOverlayContent
             body.Visibility = Visibility.Collapsed;
             Natural = new Size(0, 0);
             Scale = shape.Factor;
-            Round(Scale == 1);
+            BodyFit.Round(this, Scale == 1);
             ExtentChanged?.Invoke(new Size(0, 0));
             return;
         }
 
         // Ruling (plan 2026-12-23-hud-sizing, task 3): the 100 % size is the body in its own DIPs, unrounded, so the fit is the same on
         // every screen (rounded at 150 % a 1 DIP rim takes 2 device pixels, 4/3 DIP, and a column of eight would be 696.67 DIP, not 696).
-        Round(false);
+        BodyFit.Round(this, false);
         var cells = new FrameworkElement[grid.Shown];
         for (var i = 0; i < cells.Length; i++) cells[i] = grid.Plus > 0 && i == cells.Length - 1 ? PlusOf(grid.Plus) : CellOf(modifiers[i]);
         var lines = new StackPanel { Orientation = grid.Columns ? Orientation.Horizontal : Orientation.Vertical, FlowDirection = FlowDirection.LeftToRight };
@@ -159,7 +159,7 @@ public sealed class ModifierPanel : ContentControl, IOverlayContent
             // tall and, at a top or bottom anchor, a short column lines up with a full one slot by slot (centred, a column an odd number
             // of slots shorter sits half a slot off, as spec section 11 has it). Read before the gaps go in (a desired size holds the
             // margin).
-            MeasureAfter(new UIElement[] { body });
+            BodyFit.MeasureAfter(this, new UIElement[] { body });
             var slot = cells.Max(cell => cell.DesiredSize.Height);
             foreach (var cell in cells) cell.MinHeight = slot;
         }
@@ -167,67 +167,9 @@ public sealed class ModifierPanel : ContentControl, IOverlayContent
         foreach (var line in grid.Lines)
             for (var i = line.First + 1; i < line.First + line.Count; i++)
                 cells[i].Margin = grid.Columns ? new Thickness(0, Gap, 0, 0) : new Thickness(Gap, 0, 0, 0);
-        MeasureAfter(cells.Prepend<UIElement>(body));
-        Natural = body.DesiredSize;
-        Scale = room is { } area ? PanelFit.Scale((Natural.Width, Natural.Height), (area.Width, area.Height), shape.Factor) : shape.Factor;
-        if (Scale == 1)
-        {
-            // Drawn at 100 %: whole device pixels. A rounding change only inherits, nothing measures again by itself: every element does.
-            Round(true);
-            MeasureAfter(Below(body).Prepend(body));
-            // Ruling (hardening B, HUD task 3 minor 1): rounded, the body can outgrow the size the fit read (a 1 DIP rim takes 2 device
-            // pixels at 150 %, about 2/3 DIP more a plate; five 76 DIP cells in a row, 522.5 device pixels at 125 %, take 524). Where the
-            // rounded body no longer fits its room it is drawn at 100 % unrounded: its unrounded size is what the fit read, so it fits, and
-            // Scale stays what PanelFit gives. Not scaled down instead: a scale would shrink the whole panel for a device pixel or two.
-            if (room is { } fitRoom && PanelFit.Scale((body.DesiredSize.Width, body.DesiredSize.Height), (fitRoom.Width, fitRoom.Height), 1) < 1)
-            {
-                Round(false);
-                MeasureAfter(Below(body).Prepend(body));
-            }
-        }
-        else
-        {
-            // Ruling (the island's, plan 2026-12-23-hud-sizing task 2, measured on the panel in task 3): no rounding under the scale. A
-            // length rounded in the body's own DIPs lands off the device pixels once scaled, and the body's desired size, which the
-            // window is sized and aligned by, is rounded after the transform while the body is drawn unrounded: an anchored edge up to
-            // half a device pixel off the inset. The body lays itself out in its own DIPs; the window sees the drawn size.
-            var transform = new ScaleTransform(Scale, Scale);
-            transform.Freeze();
-            body.LayoutTransform = transform;
-            MeasureAfter(new UIElement[] { body });
-        }
+        BodyFit.MeasureAfter(this, cells.Prepend<UIElement>(body));
+        (Natural, Scale) = BodyFit.Fit(this, body, room, shape.Factor);
         ExtentChanged?.Invoke(body.DesiredSize);
-    }
-
-    // Layout rounding for the panel and all it holds (the property inherits) and device-pixel snapping, together.
-    void Round(bool on)
-    {
-        UseLayoutRounding = on;
-        SnapsToDevicePixels = on;
-    }
-
-    // The UI elements under <root> in its visual tree.
-    static IEnumerable<UIElement> Below(DependencyObject root)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is UIElement element) yield return element;
-            foreach (var inner in Below(child)) yield return inner;
-        }
-    }
-
-    // Measures the panel with no limit after <changed> changed. A clean element measured at the size it was last measured at keeps its old
-    // size without asking its children, so every element from a changed one up to the panel is marked first (the panel too: before its
-    // first layout the body is not yet its visual child). The panel itself is measured, not the body alone: the body only joins the visual
-    // tree, and takes its window's DPI, when the panel's template is built, and layout rounding makes the size depend on the DPI.
-    void MeasureAfter(IEnumerable<UIElement> changed)
-    {
-        foreach (var element in changed)
-            for (DependencyObject? at = element; at is not null && at != this; at = VisualTreeHelper.GetParent(at))
-                (at as UIElement)?.InvalidateMeasure();
-        InvalidateMeasure();
-        Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
     }
 
     // One column: the icon at the top, centred, and the modifier's name under it; the column is named with the name.

@@ -10,10 +10,11 @@ namespace TrialsOverlay.App;
 
 /// <summary>
 /// The Düzen page: a miniature of the game screen (the aspect of the area the overlay last used, else the window's monitor) holding the
-/// island (the current island design, <see cref="PreviewData.IslandSample"/>) and the modifier panel (<see cref="PreviewData.PanelSample"/>),
-/// each in a <see cref="HudBlock"/> drawn at the frame's scale where the overlay would put it. A drop or an arrow key saves both places
-/// (one save each), and the panel's switch card shows and hides the panel
-/// (its block dims while the panel is off). Beside the screen four <see cref="SegmentRow"/>s set the island's size and the panel's size, per
+/// island (the current island design, <see cref="PreviewData.IslandSample"/>), the modifier panel (<see cref="PreviewData.PanelSample"/>) and
+/// the level panel (its current look, <see cref="PreviewData.LevelSample"/>, <see cref="BindLevel"/>),
+/// each in a <see cref="HudBlock"/> drawn at the frame's scale where the overlay would put it. A drop or an arrow key saves the places
+/// (one save each), and each panel's switch card shows and hides it
+/// (its block dims while it is off). Beside the screen four <see cref="SegmentRow"/>s set the island's size and the panel's size, per
 /// row and direction (<see cref="BindSizes"/>); the miniature follows a pick at once, as the overlay does (the island at its size under its
 /// cap, the panel in its shape under the fit to the area). Varsayılana dön puts the places, the size and the shape back (not the switch). A
 /// save error shows above it. No caption text. The miniature's size follows the page area the settings view hands over
@@ -27,11 +28,18 @@ public partial class LayoutPage : UserControl
 
     readonly IslandPill pill = new();
     readonly ModifierPanel panel = new();
+    readonly LevelPanel levelPanel = new();
     Func<(double Width, double Height)> area = () => (1920, 1080);
     Func<HudPlace, HudPlace, string?> placesPick = (_, _) => null;
     Func<bool, string?> panelPick = _ => null;
     Func<int, string?> islandSizePick = _ => null;
     Func<PanelShape, string?> shapePick = _ => null;
+    Func<HudPlace, string?> levelPlacePick = _ => null;
+    Func<bool, string?> levelPick = _ => null;
+    Func<int, string?> levelSizePick = _ => null;
+    // The level panel's look and size (its place is the block's, its switch the switch's), and what its miniature was last drawn from.
+    LevelSetup level = LevelSetup.Default;
+    (LevelDesign Design, int Size, Size Room)? levelDrawn;
     // What the panel's miniature was last drawn from: its anchors, its shape and the room (the area in DIPs).
     (HudAnchor Horizontal, HudAnchor Vertical, PanelShape Shape, Size Room)? panelDrawn;
     int islandSize = HudSize.Default;
@@ -51,29 +59,38 @@ public partial class LayoutPage : UserControl
         GuideVertical.Fill = GuideHorizontal.Fill = InkScale.Active.Red(0xD9);
         IslandBlock = new HudBlock(pill, HudPlace.IslandDefault);
         PanelBlock = new HudBlock(panel, HudPlace.PanelDefault);
-        // Tab order: the island, then the panel (the dragged block rises above the other, which reorders the drawing only).
+        LevelBlock = new HudBlock(levelPanel, HudPlace.LevelDefault);
+        // Tab order: the island, the panel, the level (the dragged block rises above the others, which reorders the drawing only).
         KeyboardNavigation.SetTabIndex(IslandBlock, 0);
         KeyboardNavigation.SetTabIndex(PanelBlock, 1);
+        KeyboardNavigation.SetTabIndex(LevelBlock, 2);
         Stage.Children.Add(IslandBlock);
         Stage.Children.Add(PanelBlock);
+        Stage.Children.Add(LevelBlock);
         foreach (var block in new[] { IslandBlock, PanelBlock })
         {
             block.Moved += _ => SavePlaces();
             block.Guides += ShowGuides;
         }
         PanelBlock.Moved += _ => DrawPanel();
+        LevelBlock.Moved += place => ShowError(levelPlacePick(place));
+        LevelBlock.Guides += ShowGuides;
         PanelSwitch.FlowDirection = FlowDirection.LeftToRight;
         SwitchHost.Child = PanelSwitch;
         PanelSwitch.Checked += OnSwitch;
         PanelSwitch.Unchecked += OnSwitch;
+        LevelSwitch.FlowDirection = FlowDirection.LeftToRight;
+        LevelSwitchHost.Child = LevelSwitch;
         IslandSizeHost.Child = IslandSizeRow;
         PanelSizeHost.Child = PanelSizeRow;
         PerRowHost.Child = PerRowRow;
         FlowHost.Child = FlowRow;
+        LevelSizeHost.Child = LevelSizeRow;
         IslandSizeRow.Picked += OnIslandSize;
         PanelSizeRow.Picked += _ => OnShape();
         PerRowRow.Picked += _ => OnShape();
         FlowRow.Picked += _ => OnShape();
+        LevelSizeRow.Picked += OnLevelSize;
         Screen.SizeChanged += (_, e) => Screen.Clip = new RectangleGeometry(new Rect(e.NewSize), 6, 6);
         // A game area seen since the last visit (the overlay placed itself on it) gives the screen its aspect.
         IsVisibleChanged += (_, e) =>
@@ -89,11 +106,20 @@ public partial class LayoutPage : UserControl
     /// <summary>The modifier panel's block (Tab stop 2).</summary>
     public HudBlock PanelBlock { get; }
 
+    /// <summary>The level panel's block (Tab stop 3).</summary>
+    public HudBlock LevelBlock { get; }
+
     /// <summary>The screen the blocks sit on; a drag's points are in its coordinates.</summary>
     public FrameworkElement Miniature => Stage;
 
     /// <summary>The panel's switch (on: the panel shows over the game).</summary>
     public ToggleSwitch PanelSwitch { get; } = new();
+
+    /// <summary>The level panel's switch (on: it shows over the game once a level was entered in İlerleme).</summary>
+    public ToggleSwitch LevelSwitch { get; } = new();
+
+    /// <summary>The level panel's size: one option per <see cref="AppSettings.Sizes"/> step.</summary>
+    public SegmentRow LevelSizeRow { get; } = new(AppSettings.Sizes.Count);
 
     /// <summary>The island's size: one option per <see cref="AppSettings.Sizes"/> step.</summary>
     public SegmentRow IslandSizeRow { get; } = new(AppSettings.Sizes.Count);
@@ -175,6 +201,25 @@ public partial class LayoutPage : UserControl
         Refit();
     }
 
+    /// <summary>
+    /// Sets the level panel's switch, look, place and size (an invalid place or size takes its default) without a pick. Each pick applies and
+    /// saves a user's change and returns a save error or null. Works before or after <see cref="Bind"/>.
+    /// </summary>
+    public void BindLevel(LevelSetup setup, Func<HudPlace, string?> placePick, Func<bool, string?> switchPick, Func<int, string?> sizePick)
+    {
+        level = setup with { Size = AppSettings.IsSize(setup.Size) ? setup.Size : HudSize.Default };
+        (levelPlacePick, levelPick, levelSizePick) = (placePick, switchPick, sizePick);
+        LevelSwitch.Bind(setup.On, on =>
+        {
+            LevelBlock.Opacity = on ? 1 : Dimmed;
+            ShowError(levelPick(on));
+        });
+        LevelBlock.Opacity = setup.On ? 1 : Dimmed;
+        LevelSizeRow.Selected = IndexOfSize(level.Size);
+        LevelBlock.Place = setup.Place.IsValid ? setup.Place : HudPlace.LevelDefault;
+        if (bound) DrawLevel();
+    }
+
     static int IndexOfSize(int size)
     {
         for (var i = 0; i < AppSettings.Sizes.Count; i++)
@@ -185,23 +230,37 @@ public partial class LayoutPage : UserControl
     /// <summary>The island design pick: the island's miniature redraws in it at once.</summary>
     public void SetDesign(IslandDesign design) => pill.Design = design;
 
-    /// <summary>Re-texts the page and redraws both samples in the active language.</summary>
+    /// <summary>The level panel's look was picked: its miniature redraws in it at once.</summary>
+    public void SetLevelDesign(LevelDesign design)
+    {
+        level = level with { Design = design };
+        if (bound) DrawLevel();
+    }
+
+    /// <summary>Re-texts the page and redraws the samples in the active language.</summary>
     public void ApplyLanguage()
     {
         PanelLabel.Text = WindowText.LayoutPanel;
         AutomationProperties.SetName(PanelSwitch, WindowText.LayoutPanel);
         AutomationProperties.SetName(IslandBlock, WindowText.LayoutIsland);
         AutomationProperties.SetName(PanelBlock, WindowText.LayoutPanel);
+        LevelLabel.Text = WindowText.LayoutLevel;
+        AutomationProperties.SetName(LevelSwitch, WindowText.LayoutLevel);
+        AutomationProperties.SetName(LevelBlock, WindowText.LayoutLevel);
         ResetButton.Content = WindowText.LayoutReset;
         AutomationProperties.SetName(ResetButton, WindowText.LayoutReset);
         Label(IslandSizeLabel, IslandSizeRow, WindowText.IslandSizeSetting);
         Label(PanelSizeLabel, PanelSizeRow, WindowText.PanelSizeSetting);
         Label(PerRowLabel, PerRowRow, WindowText.PanelPerRowSetting);
         Label(FlowLabel, FlowRow, WindowText.PanelFlowSetting);
+        // The panel's size row has the same label: this one's accessible name says whose it is.
+        Label(LevelSizeLabel, LevelSizeRow, WindowText.PanelSizeSetting);
+        AutomationProperties.SetName(LevelSizeRow, WindowText.LayoutLevel + ", " + WindowText.PanelSizeSetting);
         var culture = Strings.Current.Culture;
         var percents = AppSettings.Sizes.Select(size => HudSize.Text(size, culture)).ToList();
         IslandSizeRow.SetLabels(percents);
         PanelSizeRow.SetLabels(percents);
+        LevelSizeRow.SetLabels(percents);
         PerRowRow.SetLabels(Enumerable.Range(PanelGrid.PerRowLeast, PanelGrid.PerRowMost - PanelGrid.PerRowLeast + 1)
             .Select(n => n.ToString(CultureInfo.InvariantCulture)).ToList());
         FlowRow.SetLabels(new[] { WindowText.PanelFlowRows, WindowText.PanelFlowColumns });
@@ -209,6 +268,7 @@ public partial class LayoutPage : UserControl
         if (!bound) return;
         pill.ApplyLanguage();
         panelDrawn = null;
+        levelDrawn = null;
         DrawSamples();
     }
 
@@ -239,7 +299,7 @@ public partial class LayoutPage : UserControl
 
     // The screen takes the area's aspect in the box the page area gives (MiniatureFit; 620 x 428 in the normal window), and that one scale
     // sizes everything on it: the island is drawn at its size under the overlay's cap on the area, the panel in its shape fitted to the
-    // area, both blocks at that scale move to their places, and their drags and arrow keys measure against the screen.
+    // area, the level panel at its size fitted to it too, the blocks at that scale move to their places, and their drags and arrow keys measure against the screen.
     void Fit()
     {
         var s = ScaleNow();
@@ -251,7 +311,9 @@ public partial class LayoutPage : UserControl
         ShowIslandSize();
         IslandBlock.Fit(s, room.Width * s, room.Height * s);
         PanelBlock.Fit(s, room.Width * s, room.Height * s);
+        LevelBlock.Fit(s, room.Width * s, room.Height * s);
         DrawPanel();
+        DrawLevel();
     }
 
     // The island at its size and the cap that keeps it at most the overlay's width on the area, set together (SetSize redraws the pill
@@ -263,11 +325,12 @@ public partial class LayoutPage : UserControl
         if (pill.Scale != factor || pill.Cap != cap) pill.SetSize(factor, cap);
     }
 
-    // The island sample (no morph) and the panel sample hanging from the panel's anchors, in the active language.
+    // The island sample (no morph), the panel sample hanging from the panel's anchors and the level sample, in the active language.
     void DrawSamples()
     {
         pill.Show(PreviewData.IslandSample(), false);
         DrawPanel();
+        DrawLevel();
     }
 
     // The panel's lines follow its anchors and its shape and fit the area, as the overlay's do: drawn again only when one of them changed.
@@ -277,6 +340,22 @@ public partial class LayoutPage : UserControl
         if (panelDrawn == drawn) return;
         panelDrawn = drawn;
         panel.Show(PreviewData.PanelSample(), drawn.Horizontal, drawn.Vertical, shape, room);
+    }
+
+    // The level panel in its look and size, fitted to the area as the overlay's is: drawn again only when one of them changed.
+    void DrawLevel()
+    {
+        var drawn = (level.Design, level.Size, room);
+        if (levelDrawn == drawn) return;
+        levelDrawn = drawn;
+        levelPanel.Show(PreviewData.LevelSample(), level.Design, level.Factor, room);
+    }
+
+    void OnLevelSize(int index)
+    {
+        level = level with { Size = AppSettings.Sizes[index] };
+        DrawLevel();
+        ShowError(levelSizePick(level.Size));
     }
 
     // The island's size pick: the miniature at once, then the save.
@@ -312,13 +391,17 @@ public partial class LayoutPage : UserControl
         ShowError(panelPick(on));
     }
 
-    // Varsayılana dön: both places, the island's size and the panel's shape back to their defaults (the switch stays). The rows show
+    // Varsayılana dön: the places, the island's size, the panel's shape and the level panel's size back to their defaults (the switches stay). The rows show
     // the defaults (set without a pick), the miniature follows at once, and each value goes through its own pick, as a drop and a row pick
     // do (the overlay redraws, the settings save); the first save error shows on the row, none hides it.
     void OnReset(object sender, RoutedEventArgs e)
     {
         IslandBlock.Place = HudPlace.IslandDefault;
         PanelBlock.Place = HudPlace.PanelDefault;
+        LevelBlock.Place = HudPlace.LevelDefault;
+        level = level with { Size = HudSize.Default };
+        LevelSizeRow.Selected = IndexOfSize(level.Size);
+        DrawLevel();
         islandSize = HudSize.Default;
         shape = PanelShape.Default;
         IslandSizeRow.Selected = IndexOfSize(islandSize);
@@ -330,6 +413,8 @@ public partial class LayoutPage : UserControl
         var placesError = placesPick(IslandBlock.Place, PanelBlock.Place);
         var sizeError = islandSizePick(islandSize);
         var shapeError = shapePick(shape);
-        ShowError(placesError ?? sizeError ?? shapeError);
+        var levelPlaceError = levelPlacePick(LevelBlock.Place);
+        var levelSizeError = levelSizePick(level.Size);
+        ShowError(placesError ?? sizeError ?? shapeError ?? levelPlaceError ?? levelSizeError);
     }
 }

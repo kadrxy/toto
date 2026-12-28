@@ -16,7 +16,7 @@ public sealed record QosPingEvent(DateTime? Time, string DatacenterId, int? Ping
 public sealed record LocalPlayerEvent(DateTime? Time, LocalPlayer Player) : LogEvent(Time);
 
 /// <summary>The first line of the game's end-of-trial scoring block (<c>Scoring: End of trial programCoreCH CHJ_MT02, mode Standard</c>).</summary>
-public sealed record ScoringStartEvent(DateTime? Time, string TrialId, string Mode) : LogEvent(Time);
+public sealed record ScoringStartEvent(DateTime? Time, string TrialId, string Mode, string ProgramId = "") : LogEvent(Time);
 
 /// <summary>
 /// One player's line of the scoring block: the lower-case profile id, the grade id (<c>AMinus</c>) and its value, the cleaned name
@@ -27,5 +27,14 @@ public sealed record ScoringPlayerEvent(DateTime? Time, string ProfileId, string
 /// <summary>A Hunt round's line under a player: <c>Round 1, Reagent, grade APlus (1.000)</c>.</summary>
 public sealed record ScoringRoundEvent(DateTime? Time, int Round, HuntRole Role, string GradeId) : LogEvent(Time);
 
-/// <summary>One scored item of the last <see cref="ScoringPlayerEvent"/> before it; <see cref="Score"/> may be negative.</summary>
-public sealed record ScoringItemEvent(DateTime? Time, string Key, int Score, int Count = 1) : LogEvent(Time);
+/// <summary>One scored item of the last <see cref="ScoringPlayerEvent"/> before it; <see cref="Score"/> may be negative, <see cref="Xp"/> is what it gave.</summary>
+public sealed record ScoringItemEvent(DateTime? Time, string Key, int Score, int Count = 1, int Xp = 0) : LogEvent(Time);
+
+/// <summary>The stage of the Escalation run a trial is played in, from the group's status (<c>"trialChain":17.0</c>).</summary>
+public sealed record EscalationStageEvent(DateTime? Time, string TrialId, int Stage) : LogEvent(Time);
+
+/// <summary>The film the game plays when a Rebirth is done.</summary>
+public sealed record RebirthEvent(DateTime? Time) : LogEvent(Time);
+
+/// <summary>The game opened a page of its menus (<c>PrestigeMenu</c>, <c>RewardMenu</c>...): its class without the <c>_C_</c> number.</summary>
+public sealed record MenuPageEvent(DateTime? Time, string Page) : LogEvent(Time);

@@ -111,7 +111,9 @@ public class MapNamesTests
     [InlineData("release2_havana_easy")]
     [InlineData("Release2_Havana_Hard")]
     [InlineData("release2_havana")]
-    public void For_the_havana_level_names_the_mansion(string id)
+    [InlineData("release2_saigon_hard")]   // Malikane too (the owner, 2026-12-28)
+    [InlineData("Release2_Saigon")]
+    public void For_a_mansion_level_names_the_mansion(string id)
     {
         Assert.Equal("MANSION", With(StringTable.EnglishOnly, () => MapNames.For(id)));
         Assert.Equal("MALİKÂNE", With(Turkish(), () => MapNames.For(id)));
@@ -122,7 +124,9 @@ public class MapNamesTests
     [InlineData("release2_havana_easy")]
     [InlineData("Release2_Havana_Hard")]
     [InlineData("release2_havana")]
-    public void The_havana_level_is_titled_the_mansion(string id)
+    [InlineData("release2_saigon_hard")]
+    [InlineData("Release2_Saigon")]
+    public void A_mansion_level_is_titled_the_mansion(string id)
     {
         Assert.Equal("Mansion", With(StringTable.EnglishOnly, () => TrialCatalog.TrialName(id)));
         Assert.Equal("Malikâne", With(Turkish(), () => TrialCatalog.TrialName(id)));
@@ -159,6 +163,7 @@ public class MapNamesTests
 
     [Theory]
     [InlineData("release2_havanax_hard")]
+    [InlineData("release2_saigonx_hard")]
     [InlineData("release2_other_hard")]
     [InlineData("xrelease2_havana_hard")]
     [InlineData("release2-havana-hard")]
@@ -167,7 +172,7 @@ public class MapNamesTests
         Assert.Equal(id, With(Turkish(), () => TrialCatalog.TrialName(id)));
 
     [Fact]
-    public void The_level_names_are_the_havana_level() => Assert.Equal(new[] { "release2_havana" }, MapNames.LevelNames);
+    public void The_level_names_are_the_two_mansion_levels() => Assert.Equal(new[] { "release2_havana", "release2_saigon" }, MapNames.LevelNames);
 
     // release2_congo carried the Malikane name by mistake (2026-12-23 to 2026-12-24): it is no level any more, in any case and with any
     // suffix, so it names no map and gives no title (its run shows its id until the owner names that map).
@@ -193,6 +198,7 @@ public class MapNamesTests
 
     [Theory]
     [InlineData("release2_havanax_hard")]
+    [InlineData("release2_saigonx_hard")]
     [InlineData("release2_other_hard")]
     [InlineData("xrelease2_havana_hard")]
     [InlineData("release2-havana-hard")]

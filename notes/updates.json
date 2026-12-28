@@ -1,5 +1,10 @@
 {
   "releases": [
+    { "version": "26.12.0", "date": "2026-12-28", "lines": [
+      { "tr": "Genel iyileştirmeler ve hata düzeltmeleri.", "en": "General improvements and bug fixes." },
+      { "tr": "Sayfalar arasında gezerken program daha az bellek kullanıyor.", "en": "The app uses less memory while you go through its pages." },
+      { "tr": "Sürüm numaraları artık yıl ve ayla başlıyor: 26.12, Aralık 2026 demek.", "en": "Version numbers now start with the year and the month: 26.12 is December 2026." }
+    ] },
     { "version": "2.3.0", "date": "2026-12-28", "lines": [
       { "tr": "Not defteri: her imtihan için kendi notunu yaz. Notlar yalnızca bilgisayarında durur.", "en": "Notebook: write your own note for every trial. Notes stay on your computer." },
       { "tr": "Bulmaca şifreleriyle ilgili bölümler bu sürümde yok: şifre girişi, adaylar, kayıtlı şifreler, istatistikler ve oylar.", "en": "The parts about puzzle codes are not in this version: code entry, candidates, saved codes, statistics and votes." },

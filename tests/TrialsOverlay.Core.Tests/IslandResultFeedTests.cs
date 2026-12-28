@@ -37,7 +37,7 @@ public sealed class IslandResultFeedTests : TempLogTestBase
         Append(Scoring + SuccessLine);
         m.Poll();
         Assert.True(m.State.Active);
-        Assert.Equal(new TrialResult("A-", 10150), InfoOf(m, now)!.Result);
+        Assert.Equal(new TrialResult("A-", 10150, new MatchXp(1500, 825, 275, 0, 0)), InfoOf(m, now)!.Result);
         Assert.Equal("10150", IslandInfo.ScoreText(InfoOf(m, now)!.Result!.Score));
 
         Append(ReturnLine + LobbyLine);
@@ -45,6 +45,6 @@ public sealed class IslandResultFeedTests : TempLogTestBase
         Assert.False(m.State.Active);
         var lobby = IslandView.For(new IslandInput(m.State, m.Network, m.LastTrial, now) { Info = true })!;
         Assert.Equal(IslandKind.Lobby, lobby.Kind);
-        Assert.Equal(new TrialResult("A-", 10150), lobby.Info!.Result);
+        Assert.Equal(new TrialResult("A-", 10150, new MatchXp(1500, 825, 275, 0, 0)), lobby.Info!.Result);
     }
 }

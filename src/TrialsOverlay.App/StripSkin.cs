@@ -65,7 +65,7 @@ internal sealed class StripSkin : IIslandSkin
         FrameworkElement? clock = null;
         if (m.Time is { } time) clock = TimeGroup(m.Live ? LiveDot() : ClockGlyph(), m.Live ? 6 : 5, time);
         Group(cells, clock);
-        Group(cells, info?.Result is { } result ? Result(result) : null);
+        Group(cells, info?.Result is { } result ? Result(info, result) : null, IslandGain.Level(info));
         return Bar(cells, title, 7);
     }
 
@@ -87,7 +87,7 @@ internal sealed class StripSkin : IIslandSkin
         var title = Title(m.Title);
         var cells = new List<FrameworkElement?> { ClassicSkin.Logo(22), heading, title };
         Group(cells, m.Time is { } time ? TimeGroup(ClockGlyph(), 5, time) : null);
-        Group(cells, info?.Result is { } result ? Result(result) : null);
+        Group(cells, info?.Result is { } result ? Result(info, result) : null, IslandGain.Level(info));
         return Bar(cells, title, 7);
     }
 
@@ -175,8 +175,8 @@ internal sealed class StripSkin : IIslandSkin
         return new Viewbox { Width = 14, Height = 14, Stretch = Stretch.Uniform, Child = canvas };
     }
 
-    // The grade in the island's amber, then the score; data, left to right in every language.
-    static FrameworkElement Result(TrialResult result)
+    // The grade in the island's amber, then the score and the XP; data, left to right in every language.
+    static FrameworkElement Result(IslandInfo info, TrialResult result)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight };
         var grade = ClassicSkin.Data(result.Grade, Art.TitleFont, 15, FontWeights.Normal, Amber);
@@ -186,6 +186,11 @@ internal sealed class StripSkin : IIslandSkin
         score.Margin = new Thickness(6, 0, 0, 0);
         row.Children.Add(grade);
         row.Children.Add(score);
+        if (IslandGain.Xp(info, Art.MonoFont, 14, FontWeights.Bold) is { } xp)
+        {
+            xp.Margin = new Thickness(9, 0, 0, 0);
+            row.Children.Add(xp);
+        }
         return row;
     }
 }

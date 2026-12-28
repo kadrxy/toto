@@ -1,0 +1,168 @@
+using System.Collections.Immutable;
+
+namespace TrialsOverlay.Core;
+
+/// <summary>The player's own completed trials of one kind, as sums (no single trial is kept).</summary>
+public sealed record TrialRuns(string TrialId, string Difficulty, bool Escalation, int Count, long Completion, long Grade, long Performance,
+    long Bonus, int Timed, double Minutes)
+{
+    /// <summary>The average XP of one of them.</summary>
+    public int Average => Count == 0 ? 0 : (int)Math.Round((Completion + Grade + Performance + Bonus) / (double)Count);
+
+    /// <summary>One of them from lobby to lobby: the average time in the trial and what lies between two trials.</summary>
+    public double MinutesEach => XpRules.LobbyMinutes + (Timed == 0 ? 10 : Minutes / Timed);
+
+    public bool Is(string trialId, string difficulty, bool escalation) =>
+        Escalation == escalation && Difficulty == difficulty && string.Equals(TrialId, trialId, StringComparison.OrdinalIgnoreCase);
+
+    public TrialRuns With(MatchXp xp, double? minutes) => this with
+    {
+        Count = Count + 1, Completion = Completion + xp.Completion, Grade = Grade + xp.Grade, Performance = Performance + xp.Performance,
+        Bonus = Bonus + xp.Secondary + xp.Stage, Timed = Timed + (minutes is null ? 0 : 1), Minutes = Minutes + (minutes ?? 0),
+    };
+}
+
+/// <summary>
+/// What İlerleme knows: the level (0 until the player entered it), its XP, the tokens, the goal, the picked trial and the player's own
+/// averages. <see cref="LevelAt"/> is when the level was entered (only what ended after it raises it), <see cref="LastRun"/> the run
+/// counted last (the log is read again at every start). A prestige taken in the game starts the next one at level 1, whatever level was
+/// thought to be reached.
+/// </summary>
+public sealed record ProgressState
+{
+    public const int MaxPrestige = 999;
+
+    public static ProgressState Empty { get; } = new();
+
+    public int Level { get; init; }
+    public int Xp { get; init; }
+    public int Prestige { get; init; }
+    public int Tokens { get; init; }
+    public int Goal { get; init; } = XpRules.MaxLevel;
+    public DateTime? LevelAt { get; init; }
+    public DateTime? LastRun { get; init; }
+
+    /// <summary>What the last counted trial or Rebirth gave, 0 when none came since the level was entered.</summary>
+    public int LastGain { get; init; }
+
+    /// <summary>A match whose XP the rules do not know came since the level was entered: the level may be behind the game's.</summary>
+    public bool Unsure { get; init; }
+
+    /// <summary>The trial the calculator counts with; null: the player's most played one.</summary>
+    public string? PickTrial { get; init; }
+    public string PickDifficulty { get; init; } = "Insane";
+    public bool PickEscalation { get; init; }
+
+    /// <summary>The XP per trial typed by hand; used while <see cref="Manual"/> is on.</summary>
+    public int ManualXp { get; init; }
+    public bool Manual { get; init; }
+
+    public int Rebirths { get; init; }
+    public double RebirthMinutes { get; init; }
+
+    /// <summary>The older logs were read (once, on the first start).</summary>
+    public bool HistoryRead { get; init; }
+    public ImmutableList<TrialRuns> Runs { get; init; } = ImmutableList<TrialRuns>.Empty;
+
+    public bool HasLevel => Level > 0;
+
+    /// <summary>One Rebirth from lobby to lobby.</summary>
+    public double RebirthEach => Rebirths == 0 ? XpRules.RebirthMinutes : RebirthMinutes / Rebirths + XpRules.LobbyMinutes;
+
+    public TrialRuns? Find(string trialId, string difficulty, bool escalation) => Runs.Find(r => r.Is(trialId, difficulty, escalation));
+
+    /// <summary>The kind of trial the calculator counts with: the picked one, else the most played one, else Solve the Murder.</summary>
+    public (string TrialId, string Difficulty, bool Escalation) Picked
+    {
+        get
+        {
+            if (PickTrial is { } picked) return (picked, PickDifficulty, PickEscalation);
+            var most = Runs.OrderByDescending(r => r.Count).FirstOrDefault();
+            return most is null ? ("RES_MT01", PickDifficulty, false) : (most.TrialId, most.Difficulty, most.Escalation);
+        }
+    }
+
+    /// <summary>The player's own trials of the picked kind, null when there are none yet.</summary>
+    public TrialRuns? PickedRuns => Picked is var p ? Find(p.TrialId, p.Difficulty, p.Escalation) : null;
+
+    /// <summary>The XP per trial the calculator counts with: the typed one, else the average; null when neither is there.</summary>
+    public int? Each => Manual ? (ManualXp > 0 ? ManualXp : null) : PickedRuns?.Average;
+
+    /// <summary>The state after a trial, a Rebirth or the next prestige; the same one when it was counted before.</summary>
+    public ProgressState With(ProgressMatch match)
+    {
+        if (LastRun is { } last && match.Run <= last) return this;
+        var next = this with { LastRun = match.Run };
+        if (match.Prestige)
+            return !HasLevel || match.At <= LevelAt ? next
+                : next with { Prestige = Math.Min(Prestige + 1, MaxPrestige), Level = 1, Xp = 0, LastGain = 0, Unsure = false };
+        if (match.Unknown)
+            return Level is 0 or XpRules.MaxLevel || match.At <= LevelAt ? next : next with { Unsure = true, LastGain = 0 };
+        if (match.Xp is { } xp)
+        {
+            var known = Find(match.TrialId, match.Difficulty, match.Escalation);
+            var runs = (known ?? new TrialRuns(match.TrialId, match.Difficulty, match.Escalation, 0, 0, 0, 0, 0, 0, 0)).With(xp, match.Minutes);
+            next = next with { Runs = known is null ? Runs.Add(runs) : Runs.Replace(known, runs) };
+        }
+        else if (match.Minutes is { } minutes) next = next with { Rebirths = Rebirths + 1, RebirthMinutes = RebirthMinutes + minutes };
+        if (!HasLevel || LevelAt is not { } since || match.At <= since) return next;
+        var (level, left) = XpRules.Advance(Level, Xp, match.Gain);
+        var tokens = match.IsRebirth ? Tokens - XpRules.RebirthTokens : Tokens + XpRules.Tokens(match.TrialId);
+        return next with { Level = level, Xp = left, LastGain = match.Gain, Tokens = Math.Clamp(tokens, 0, XpRules.MaxTokens) };
+    }
+
+    /// <summary>The state with the level the player entered, in the bounds the game has.</summary>
+    public ProgressState Entered(int prestige, int level, int xp, int tokens, DateTime now)
+    {
+        level = Math.Clamp(level, 1, XpRules.MaxLevel);
+        return this with
+        {
+            Prestige = Math.Clamp(prestige, 0, MaxPrestige), Level = level, LevelAt = now, LastGain = 0, Unsure = false,
+            Xp = level == XpRules.MaxLevel ? 0 : Math.Clamp(xp, 0, XpRules.Need(level) - 1),
+            Tokens = Math.Clamp(tokens, 0, XpRules.MaxTokens),
+            Goal = Goal <= level ? XpRules.MaxLevel : Goal,
+        };
+    }
+}
+
+/// <summary>The two ways to the goal (<see cref="Minutes"/> and <see cref="RebirthMinutes"/> from lobby to lobby), null without a level or an XP per trial.</summary>
+public sealed record ProgressPlan(int Remaining, int Each, int Trials, double Minutes, int RebirthTrials, int Rebirths, double RebirthMinutes)
+{
+    /// <summary>The way with Rebirths takes less time.</summary>
+    public bool RebirthIsFaster => Rebirths > 0 && RebirthMinutes < Minutes;
+
+    public static ProgressPlan? For(ProgressState state)
+    {
+        if (!state.HasLevel || state.Each is not { } each) return null;
+        var picked = state.Picked;
+        var minutes = state.PickedRuns?.MinutesEach ?? new TrialRuns(picked.TrialId, picked.Difficulty, picked.Escalation, 0, 0, 0, 0, 0, 0, 0).MinutesEach;
+        return For(state, each, minutes, XpRules.Tokens(picked.TrialId));
+    }
+
+    /// <summary>The way to the goal with one kind of the player's own trials.</summary>
+    public static ProgressPlan? For(ProgressState state, TrialRuns runs) =>
+        state.HasLevel && runs.Average > 0 ? For(state, runs.Average, runs.MinutesEach, XpRules.Tokens(runs.TrialId)) : null;
+
+    static ProgressPlan For(ProgressState state, int each, double minutes, int tokensEach)
+    {
+        var remaining = XpRules.Remaining(state.Level, state.Xp, state.Goal);
+        var only = XpRules.Trials(remaining, each);
+        var (trials, rebirths) = XpRules.WithRebirths(remaining, each, state.Tokens, tokensEach);
+        return new ProgressPlan(remaining, each, only, only * minutes, trials, rebirths, trials * minutes + rebirths * state.RebirthEach);
+    }
+
+    /// <summary>How many trials each level up to the goal takes, from now: at most <paramref name="bars"/> of them, evenly picked, the goal last.</summary>
+    public static IReadOnlyList<(int Level, int Trials)> Steps(ProgressState state, int bars)
+    {
+        if (!state.HasLevel || state.Each is not { } each || state.Goal <= state.Level) return Array.Empty<(int, int)>();
+        var levels = state.Goal - state.Level;
+        var count = Math.Clamp(bars, 1, levels);
+        var list = new List<(int, int)>(count);
+        for (var i = 1; i <= count; i++)
+        {
+            var level = state.Level + (int)Math.Round(levels * (double)i / count, MidpointRounding.AwayFromZero);
+            list.Add((level, XpRules.Trials(XpRules.Remaining(state.Level, state.Xp, level), each)));
+        }
+        return list;
+    }
+}

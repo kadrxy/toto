@@ -29,11 +29,12 @@ public static class MapNames
     // Levels the log names in place of a trial id, by the level's name (any case; any difficulty suffix after an underscore): their
     // map code and their English title. release2_havana_hard is the Malikane map and its run is titled Malikane too (the owner,
     // 2026-12-24, in a run the log named release2_havana_hard: the name had been put on release2_congo by mistake on 2026-12-23, so
-    // release2_congo has no name and its run shows its id until the owner names that map). A level code is longer than two letters,
-    // so a trial id's prefix never matches it.
+    // release2_congo has no name and its run shows its id until the owner names that map). release2_saigon_hard is Malikane too (the
+    // owner, 2026-12-28). A level code is longer than two letters, so a trial id's prefix never matches it.
     static readonly (string Level, string Code, string Title)[] Levels =
     {
         ("release2_havana", "HAVANA", "Mansion"),
+        ("release2_saigon", "HAVANA", "Mansion"),
     };
 
     /// <summary>The map codes, in the order above.</summary>

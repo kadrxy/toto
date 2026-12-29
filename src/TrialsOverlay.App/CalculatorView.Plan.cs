@@ -19,6 +19,7 @@ public sealed partial class CalculatorView
     readonly PageCard planPhoto;
     readonly TextBlock wayText = ProgressParts.Figures("", 22, FontWeights.Bold);
     readonly TextBlock remainingText = ProgressParts.Figures("", 18, FontWeights.Bold);
+    readonly EventSwitch eventSwitch = new();
     readonly Grid results = Columns(Star, new GridLength(14), Star);
     readonly StackPanel stepsLabel = LabelHost();
     readonly Grid steps = Rows(Star, new GridLength(1), new GridLength(26));
@@ -31,10 +32,13 @@ public sealed partial class CalculatorView
     {
         var shade = new Border { Background = PlanShade };
         shade.SetResourceReference(Border.CornerRadiusProperty, "GlassRadius");
-        var head = Columns(Star, GridLength.Auto);
+        var head = Columns(Star, GridLength.Auto, GridLength.Auto);
         head.Margin = new Thickness(20, 18, 20, 0);
+        eventSwitch.Margin = new Thickness(12, 0, 14, 0);
+        eventSwitch.Picked += on => store?.UseEvents(on);
         Place(head, wayText, 0);
-        Place(head, remainingText, 1);
+        Place(head, eventSwitch, 1);
+        Place(head, remainingText, 2);
         results.Margin = new Thickness(20, 0, 20, 20);
 
         var body = Rows(new GridLength(62), Star);
@@ -79,7 +83,7 @@ public sealed partial class CalculatorView
         var compared = plan is { Rebirths: > 0 };
         Place(results, Result(WindowText.PlanTrialsOnly, only, plan is null ? None : Time(plan.Minutes), compared && !plan!.RebirthIsFaster), 0);
         Place(results, Result(WindowText.PlanWithRebirth, both, plan is null ? None : compared ? Time(plan.RebirthMinutes) : null,
-            compared && plan!.RebirthIsFaster), 2);
+            compared && plan!.RebirthIsFaster, plan?.ReadyRebirths ?? 0, new TokenIcon(TokenKind.Rebirth, 22)), 2);
 
         static string Time(double minutes) => "≈ " + ProgressParts.Span(minutes);
     }
@@ -92,6 +96,9 @@ public sealed partial class CalculatorView
         var level = state.HasLevel ? state.Level : Typed(levelBox) is >= 1 and <= XpRules.MaxLevel and var typed ? typed : 0;
         wayText.Text = Reached(state) ? Plain(level) : $"{(level > 0 ? Plain(level) : None)} → {Plain(state.Goal)}";
         remainingText.Inlines.Clear();
+        var events = state.HasLevel ? state.EventWorth : 0;
+        eventSwitch.Show(state.UseEvents, events);
+        eventSwitch.Visibility = events > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!state.HasLevel || Reached(state)) return;
         remainingText.Inlines.Add(Part(ProgressParts.Number(XpRules.Remaining(state.Level, state.Xp, state.Goal)), 18, FontWeights.Bold));
         remainingText.Inlines.Add(Part(" " + WindowText.ProgressXp, 13, FontWeights.SemiBold, Soft));
@@ -113,12 +120,27 @@ public sealed partial class CalculatorView
         return card;
     }
 
-    /// <summary>One way to the goal: its name, what it takes and the time; no <paramref name="time"/> leaves the last row empty.</summary>
-    static PageCard Result(string name, TextBlock sum, string? time, bool best)
+    /// <summary>
+    /// One way to the goal: its name (after its <paramref name="icon"/>), what it takes, the time and how many Rebirths have their tokens
+    /// (<paramref name="ready"/>, none: not shown); no <paramref name="time"/> leaves the last row empty.
+    /// </summary>
+    static PageCard Result(string name, TextBlock sum, string? time, bool best, int ready = 0, FrameworkElement? icon = null)
     {
         var head = Columns(Star, GridLength.Auto);
         head.Height = 24;
-        Place(head, ProgressParts.Text(name, 14, FontWeights.SemiBold, Soft), 0);
+        // In the language's direction: the icon stands where the name begins.
+        var title = new DockPanel();
+        title.SetResourceReference(FlowDirectionProperty, ShellView.TextFlowKey);
+        if (icon is not null)
+        {
+            icon.Margin = new Thickness(0, 0, 8, 0);
+            title.Children.Add(icon);
+        }
+        var words = ProgressParts.Text(name, 14, FontWeights.SemiBold, Soft);
+        // It takes the direction of its row: with a reference of its own to the same resource it stays left to right.
+        words.ClearValue(FlowDirectionProperty);
+        title.Children.Add(words);
+        Place(head, title, 0);
         if (best)
         {
             var text = ChipText(ProgressParts.Good);
@@ -133,6 +155,13 @@ public sealed partial class CalculatorView
             var text = ProgressParts.Text(time, 14, FontWeights.SemiBold, Soft);
             text.Margin = new Thickness(7, 0, 0, 0);
             foot.Children.Add(ProgressParts.Icon(ClockFigure, 14, Soft));
+            foot.Children.Add(text);
+        }
+        if (ready > 0)
+        {
+            var text = ProgressParts.Text(WindowText.PlanReady(ready), 14, FontWeights.SemiBold, TokenEdge);
+            text.Margin = new Thickness(7, 0, 0, 0);
+            foot.Children.Add(new TokenIcon(TokenKind.Rebirth, 18) { Margin = new Thickness(time is null ? 0 : 18, 0, 0, 0) });
             foot.Children.Add(text);
         }
         var rows = Rows(GridLength.Auto, Star, GridLength.Auto);

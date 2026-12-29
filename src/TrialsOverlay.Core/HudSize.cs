@@ -8,6 +8,14 @@ public static class HudSize
     /// <summary>The default size, in percent.</summary>
     public const int Default = 100;
 
+    /// <summary>A piece that hides nothing of the game behind it lets nothing through, in percent.</summary>
+    public const int Opaque = 100;
+
+    /// <summary>The opacity steps, in percent.</summary>
+    public static IReadOnlyList<int> Opacities { get; } = Array.AsReadOnly([40, 55, 70, 85, 100]);
+
+    public static bool IsOpacity(int percent) => Opacities.Contains(percent);
+
     /// <summary>The scale factor of a size step (50 gives 0.5); anything that is not one of <see cref="AppSettings.Sizes"/> gives 1.</summary>
     public static double Factor(int percent) => AppSettings.IsSize(percent) ? percent / 100.0 : 1;
 

@@ -3,6 +3,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
@@ -16,10 +17,15 @@ namespace TrialsOverlay.App;
 /// during a drag or on Esc. Every point is
 /// in the frame's own coordinates (what <see cref="MouseEventArgs.GetPosition"/> gives for the frame), never in screen pixels, so a
 /// scaled window (maximized at 150 %) drops the block where the pointer is.
+/// A part that hangs on another block (the goal counter on the level panel) is a clear block over that part (<see cref="Cover"/>): the other
+/// block draws it. While it is dragged <see cref="Docking"/> says for every point where it hangs or that it is free, then the block draws
+/// itself under the pointer; docked, the arrow keys pick its side (<see cref="SidePicked"/>).
 /// </summary>
 public sealed class HudBlock : Button
 {
     const double Step = 0.01, ShiftStep = 0.05;
+    // A press that moves less than this is a click: it picks the block.
+    const double Slop = 3;
     // A block at an inset edge saves the area's edge itself (0 or 1), so it hugs that edge on any screen.
     const double Hug = 1e-6;
 
@@ -34,9 +40,10 @@ public sealed class HudBlock : Button
     Size drawn, extent;
     double scale = 1, frameWidth, frameHeight, left, top;
     HudPlace place;
-    bool dragging;
+    bool dragging, moved, wasCovered;
     Vector grab;
-    Point dragStart;
+    Point dragStart, pressedAt;
+    Rect? cover;
 
     public HudBlock(IOverlayContent content, HudPlace place)
     {
@@ -74,6 +81,77 @@ public sealed class HudBlock : Button
         }
     }
 
+    /// <summary>
+    /// The rectangle on the frame of the part this block stands for, which another block draws; null: the block draws itself at its place.
+    /// </summary>
+    public Rect? Cover
+    {
+        get => cover;
+        set
+        {
+            if (cover == value) return;
+            cover = value;
+            holder.Visibility = value is null ? Visibility.Visible : Visibility.Collapsed;
+            (Width, Height) = value is { } rect ? (rect.Width, rect.Height) : (double.NaN, double.NaN);
+            if (value is not null || !dragging) Settle();
+            // A part that comes off its piece is lifted, one that hangs on it again is not.
+            if (dragging && moved) Lift(true);
+        }
+    }
+
+    /// <summary>Asked for every point of a drag: the rectangle of the part where it hangs for a pointer there, null where it is free.</summary>
+    public Func<Point, Rect?>? Docking { get; set; }
+
+    /// <summary>A drag ended with the part hanging on another block.</summary>
+    public event Action? Docked;
+
+    /// <summary>An arrow key was pressed on a part that hangs on another block: the side it asks for.</summary>
+    public event Action<HudSide>? SidePicked;
+
+    /// <summary>A drag begins (before anything moved), and one is over: after its drop, or without one (a click, Esc).</summary>
+    public event Action? DragStarted, DragEnded;
+
+    /// <summary>The block was pressed or took the keyboard: it is the one the player means.</summary>
+    public event Action? Chosen;
+
+    /// <summary>The block moved on the frame or changed its size, however it did.</summary>
+    public event Action? Shifted;
+
+    /// <summary>The block is the picked one: an outline in the theme's accent.</summary>
+    public bool Picked
+    {
+        get => picked;
+        set
+        {
+            if (picked == value) return;
+            picked = value;
+            ApplyTemplate();
+            if (GetTemplateChild("PickRing") is not UIElement ring) return;
+            ring.BeginAnimation(OpacityProperty, null);
+            ring.Opacity = value ? 1 : 0;
+            if (value && Motion.Animates && IsVisible) ring.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, PickTime) { FillBehavior = FillBehavior.Stop });
+        }
+    }
+
+    static readonly Duration PickTime = new(TimeSpan.FromMilliseconds(140));
+    bool picked;
+
+    /// <summary>How much of the picture shows, 0 to 1; the outlines are not its own.</summary>
+    public double Fade
+    {
+        get => holder.Opacity;
+        set => holder.Opacity = value;
+    }
+
+    /// <summary>Where <paramref name="part"/> of the content's body (in its drawn coordinates) is on the frame.</summary>
+    public Rect On(Rect part)
+    {
+        if (part.IsEmpty) return part;
+        var x = place.Horizontal switch { HudAnchor.Start => 0, HudAnchor.End => extent.Width - drawn.Width, _ => (extent.Width - drawn.Width) / 2 };
+        var y = place.Vertical switch { HudAnchor.Start => 0, HudAnchor.End => extent.Height - drawn.Height, _ => (extent.Height - drawn.Height) / 2 };
+        return new Rect(left + (x + part.X) * scale, top + (y + part.Y) * scale, part.Width * scale, part.Height * scale);
+    }
+
     /// <summary>A drop or a key press moved the block: its new place (once per drop or press).</summary>
     public event Action<HudPlace>? Moved;
 
@@ -86,8 +164,8 @@ public sealed class HudBlock : Button
     /// <summary>A drag is under way.</summary>
     public bool Dragging => dragging;
 
-    double BlockWidth => extent.Width * scale;
-    double BlockHeight => extent.Height * scale;
+    double BlockWidth => cover?.Width ?? extent.Width * scale;
+    double BlockHeight => cover?.Height ?? extent.Height * scale;
     double Edge => HudFit.Edge * scale;
 
     /// <summary>
@@ -142,10 +220,11 @@ public sealed class HudBlock : Button
     public void BeginDrag(Point at)
     {
         if (dragging || frameWidth <= 0 || frameHeight <= 0) return;
-        dragging = true;
+        (dragging, moved, wasCovered) = (true, false, cover is not null);
+        pressedAt = at;
         grab = at - new Point(left, top);
         dragStart = new Point(left, top);
-        Lift(true);
+        DragStarted?.Invoke();
     }
 
     /// <summary>
@@ -161,6 +240,24 @@ public sealed class HudBlock : Button
     public void DragTo(Point at)
     {
         if (!dragging) return;
+        if (!moved)
+        {
+            if ((at - pressedAt).Length < Slop) return;
+            moved = true;
+            Lift(true);
+        }
+        if (Docking?.Invoke(at) is { } rect)
+        {
+            Cover = rect;
+            Guides?.Invoke(false, false);
+            return;
+        }
+        if (cover is not null)
+        {
+            // Off the other block: the part draws itself, held in its middle.
+            Cover = null;
+            grab = new Vector(BlockWidth / 2, BlockHeight / 2);
+        }
         var corner = at - grab;
         var (l, t, vertical, horizontal) = HudSnap.Snap(corner.X, corner.Y, BlockWidth, BlockHeight, frameWidth, frameHeight, Edge);
         MoveTo(l, t);
@@ -185,6 +282,7 @@ public sealed class HudBlock : Button
         Guides?.Invoke(false, false);
         // The place only changes on a drop, so it is still the one the drag started from.
         Settle();
+        DragEnded?.Invoke();
         if (IsMouseCaptured) ReleaseMouseCapture();
     }
 
@@ -195,8 +293,9 @@ public sealed class HudBlock : Button
         dragging = false;
         Lift(false);
         Guides?.Invoke(false, false);
-        if (left == dragStart.X && top == dragStart.Y) return;
-        Commit(left, top);
+        if (moved && cover is not null) Docked?.Invoke();
+        else if (moved && (wasCovered || left != dragStart.X || top != dragStart.Y)) Commit(left, top);
+        DragEnded?.Invoke();
     }
 
     /// <summary>
@@ -225,6 +324,11 @@ public sealed class HudBlock : Button
             _ => (0, 0),
         };
         if (dx == 0 && dy == 0) return false;
+        if (cover is not null)
+        {
+            SidePicked?.Invoke(dx < 0 ? HudSide.Left : dx > 0 ? HudSide.Right : dy < 0 ? HudSide.Above : HudSide.Below);
+            return true;
+        }
         var step = (modifiers & ModifierKeys.Shift) != 0 ? ShiftStep : Step;
         var l = Inside(left + dx * step * frameWidth, BlockWidth, frameWidth, Edge);
         var t = Inside(top + dy * step * frameHeight, BlockHeight, frameHeight, Edge);
@@ -248,7 +352,14 @@ public sealed class HudBlock : Button
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
+        Chosen?.Invoke();
         if (IsMouseCaptured) BeginDrag(e.GetPosition);
+    }
+
+    protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnGotKeyboardFocus(e);
+        Chosen?.Invoke();
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -294,6 +405,11 @@ public sealed class HudBlock : Button
     // The block where the overlay would put the element on this frame.
     void Settle()
     {
+        if (cover is { } rect)
+        {
+            MoveTo(rect.Left, rect.Top);
+            return;
+        }
         if (frameWidth <= 0 || frameHeight <= 0) return;
         var (l, t) = HudFit.Place(0, 0, frameWidth, frameHeight, place, BlockWidth, BlockHeight, Edge);
         MoveTo(l, t);
@@ -305,19 +421,20 @@ public sealed class HudBlock : Button
         top = t;
         Canvas.SetLeft(this, l);
         Canvas.SetTop(this, t);
+        Shifted?.Invoke();
     }
 
     // The dragged block rises above the other and shows its lift, the theme's shadow or outline, at once: a block can be large, and the app
-    // draws in software.
+    // draws in software. A part over another block stays above both.
     void Lift(bool up)
     {
-        Panel.SetZIndex(this, up ? 1 : 0);
+        Panel.SetZIndex(this, (Docking is null ? 0 : 2) + (up ? 1 : 0));
         ApplyTemplate();
-        if (GetTemplateChild("Shade") is UIElement shade) shade.Opacity = up ? 1 : 0;
+        if (GetTemplateChild("Shade") is UIElement shade) shade.Opacity = up && cover is null ? 1 : 0;
     }
 
     // The lift (LiftShade: a shadow or an outline, by the theme; hidden until a drag), the part Motion animates (hover glow, press)
-    // holding the picture, and the keyboard focus frame.
+    // holding the picture, the picked block's outline and the keyboard focus frame.
     static ControlTemplate BuildFace()
     {
         var root = new FrameworkElementFactory(typeof(Grid));
@@ -335,8 +452,16 @@ public sealed class HudBlock : Button
         ring.SetValue(MarginProperty, new Thickness(-3));
         ring.SetValue(IsHitTestVisibleProperty, false);
         ring.SetValue(VisibilityProperty, Visibility.Collapsed);
+        var pick = new FrameworkElementFactory(typeof(Border), "PickRing");
+        pick.SetResourceReference(Border.BorderBrushProperty, "Accent");
+        pick.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+        pick.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
+        pick.SetValue(MarginProperty, new Thickness(-5));
+        pick.SetValue(IsHitTestVisibleProperty, false);
+        pick.SetValue(OpacityProperty, 0.0);
         root.AppendChild(shade);
         root.AppendChild(feedback);
+        root.AppendChild(pick);
         root.AppendChild(ring);
         return new ControlTemplate(typeof(HudBlock)) { VisualTree = root };
     }

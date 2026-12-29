@@ -7,8 +7,8 @@
             <Style TargetType="ScrollBar" BasedOn="{StaticResource PageScrollBar}"/>
         </ResourceDictionary>
     </UserControl.Resources>
-    <!-- Two columns in the page's flow (Arabic swaps them): the screen in miniature, and the controls beside it, centred in the page
-         area (the settings view gives Düzen the page area's width; the screen's size follows it, MiniatureFit). -->
+    <!-- Two columns in the page's flow (Arabic swaps them): the screen in miniature, and the picked piece's settings beside it, centred in the
+         page area (the settings view gives Düzen the page area's width; the screen's size follows it, MiniatureFit). -->
     <Grid Margin="0,8,0,0" HorizontalAlignment="Center" FlowDirection="{DynamicResource TextFlow}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
@@ -23,64 +23,50 @@
                 <!-- Data: left to right in every language. -->
                 <Grid x:Name="Screen" HorizontalAlignment="Center" FlowDirection="LeftToRight">
                     <Border Background="{StaticResource SceneBack}" CornerRadius="6"/>
+                    <!-- A trial's photo, faint: only while the page is shown. -->
+                    <Border x:Name="Scene" Opacity="0.42" CornerRadius="6" IsHitTestVisible="False"/>
                     <Canvas x:Name="Stage" KeyboardNavigation.TabNavigation="Local"/>
                     <Rectangle x:Name="GuideVertical" Width="1" HorizontalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
                     <Rectangle x:Name="GuideHorizontal" Height="1" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
                     <Border BorderBrush="{StaticResource SceneEdge}" BorderThickness="1" CornerRadius="6" IsHitTestVisible="False"/>
                 </Grid>
+                <TextBlock x:Name="ErrorLine" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}" FlowDirection="{DynamicResource TextFlow}"
+                           TextTrimming="CharacterEllipsis" Margin="0,8,0,0" Visibility="Collapsed"/>
             </StackPanel>
         </ScrollViewer>
-        <!-- The controls scroll when the page runs out of room (Outlast's tall title under the update bar, or a save error). As on Genel the
-             scroller is 20 px wider on both sides and ends 12 px lower: room for the scroll bar, the cards' shades and the button's glow. -->
+        <!-- The controls scroll when the page runs out of room. As on Genel the scroller is 20 px wider on both sides and ends 12 px lower:
+             room for the scroll bar, the card's shade and the button's glow. -->
         <ScrollViewer x:Name="ControlsScroll" Grid.Column="2" VerticalAlignment="Top" Margin="-20,0,-20,0" Focusable="False"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="Controls" Width="356" HorizontalAlignment="Left" Margin="20,0,0,12">
-                <StackPanel x:Name="IslandSizeLabel" Margin="0,0,0,6"/>
-                <Border x:Name="IslandSizeHost"/>
-                <!-- The panel's switch card. -->
-                <Grid Margin="0,11,0,0" Height="46">
+                <!-- The four pieces and the reset of them all; the picked one's card: its name, a legible picture of it and its settings (all
+                     set in code). -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="PieceHost"/>
+                    <Border x:Name="ResetHost" Grid.Column="1" Margin="8,0,0,0"/>
+                </Grid>
+                <Grid Margin="0,10,0,0">
                     <local:SoftShadow Style="{StaticResource CardShade}"/>
-                    <local:PageCard x:Name="PanelCard" Style="{StaticResource PageCard}">
-                        <Grid Margin="16,0,12,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="PanelLabel" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold"
-                                       FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center"/>
-                            <Border x:Name="SwitchHost" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center"/>
-                        </Grid>
+                    <local:PageCard Style="{StaticResource PageCard}" Padding="14,10,14,14">
+                        <StackPanel x:Name="PieceCard">
+                            <Grid Height="32">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="PieceName" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15"
+                                           FontWeight="SemiBold" FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <Border x:Name="PieceResetHost" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Border x:Name="SampleHost" Height="88" Margin="0,8,0,0" CornerRadius="6" Background="{StaticResource SceneBack}"/>
+                            <StackPanel x:Name="Lines"/>
+                        </StackPanel>
                     </local:PageCard>
                 </Grid>
-                <StackPanel x:Name="PanelSizeLabel" Margin="0,11,0,6"/>
-                <Border x:Name="PanelSizeHost"/>
-                <StackPanel x:Name="PerRowLabel" Margin="0,11,0,6"/>
-                <Border x:Name="PerRowHost"/>
-                <StackPanel x:Name="FlowLabel" Margin="0,11,0,6"/>
-                <Border x:Name="FlowHost"/>
-                <!-- The level panel's switch card and its size. -->
-                <Grid Margin="0,11,0,0" Height="46">
-                    <local:SoftShadow Style="{StaticResource CardShade}"/>
-                    <local:PageCard x:Name="LevelCard" Style="{StaticResource PageCard}">
-                        <Grid Margin="16,0,12,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="LevelLabel" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold"
-                                       FlowDirection="{DynamicResource TextFlow}" VerticalAlignment="Center"/>
-                            <Border x:Name="LevelSwitchHost" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center"/>
-                        </Grid>
-                    </local:PageCard>
-                </Grid>
-                <StackPanel x:Name="LevelSizeLabel" Margin="0,11,0,6"/>
-                <Border x:Name="LevelSizeHost"/>
-                <!-- A save error, then Varsayılana dön. -->
-                <StackPanel x:Name="Row" Margin="0,11,0,0">
-                    <TextBlock x:Name="ErrorLine" Style="{StaticResource BodyText}" Foreground="{StaticResource Red}"
-                               FlowDirection="{DynamicResource TextFlow}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" Visibility="Collapsed"/>
-                    <Button x:Name="ResetButton" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" Click="OnReset"/>
-                </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </Grid>

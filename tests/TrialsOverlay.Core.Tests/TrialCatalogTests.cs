@@ -3,7 +3,7 @@ namespace TrialsOverlay.Core.Tests;
 [Collection("Language")]
 public class TrialCatalogTests
 {
-    [Theory][InlineData("PSB_MT02", "Kilitlenmeyi Engelle")][InlineData("SMC_MT01", "Minotor'u İncele")][InlineData("AET_MT02", "KAÇ!")][InlineData("psb_mt02", "Kilitlenmeyi Engelle")][InlineData("release2_congo_hard", "release2_congo_hard")]
+    [Theory][InlineData("PSB_MT02", "Kilitlenmeyi Engelle")][InlineData("SMC_MT01", "Minotor'u İncele")][InlineData("AET_MT02", "KAÇ!")][InlineData("psb_mt02", "Kilitlenmeyi Engelle")][InlineData("release2_congo_hard", "Rebirth")]
     public void TrialName_LooksUp(string id, string name) => Assert.Equal(name, TrialCatalog.TrialName(id));
 
     [Theory][InlineData("Easy", "Introductory")][InlineData("Normal", "Standard")][InlineData("Hard", "Intensive")][InlineData("Insane", "Psychosurgery")][InlineData("Undefined", null)][InlineData(null, null)]

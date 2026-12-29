@@ -161,9 +161,11 @@ public sealed class EdgedFigure : FrameworkElement
 
     public static EdgedFigure Text(string text, FontFamily font, double size, FontWeight weight, Brush ink)
     {
-        // The figure holds the glyphs at 1 DIP per unit: the pixels per DIP only matter to a text that is drawn as text.
+        // The figure holds the glyphs at 1 DIP per unit: the pixels per DIP only matter to a text that is drawn as text. The digits stay
+        // the ones of the other looks beside Arabic letters too.
         var line = new FormattedText(text, Strings.Current.Culture, ModifierPanel.FlowOf(text),
-            new Typeface(font, FontStyles.Normal, weight, FontStretches.Normal), size, ink, 1);
+            new Typeface(font, FontStyles.Normal, weight, FontStretches.Normal), size, ink,
+            new NumberSubstitution(NumberCultureSource.Text, null, NumberSubstitutionMethod.European), 1);
         var width = line.WidthIncludingTrailingWhitespace;
         // A text that flows right to left hangs from its right end.
         var figure = line.BuildGeometry(new Point(line.FlowDirection == FlowDirection.RightToLeft ? width : 0, 0));

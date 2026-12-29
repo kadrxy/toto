@@ -80,6 +80,7 @@ public partial class App : Application
         UiLanguage.Use(Language);
         // Before the first window, the overlays' included.
         DrawInSoftware();
+        TipFace.ShowSooner();
 
         try
         {
@@ -186,6 +187,8 @@ public partial class App : Application
         {
             target.Bind(notes);
             target.Progress.Bind(progress);
+            target.Settings.Design.BindGoal(progress);
+            target.Settings.Layout.BindGoal(progress);
             collector.Follow(target);
         }
         BindData(window.Shell);
@@ -197,13 +200,13 @@ public partial class App : Application
         {
             var bounds = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle).Bounds;
             return new ScreenRect(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
-        }, _settings.IslandInfo, on =>
+        }, _settings.Hud, on =>
         {
-            // the info key toggled the info row: one settings object, saved like every other pick.
+            // the info key toggled the info row: one settings object, saved like every other pick; Düzen shows it.
             _settings = _settings with { IslandInfo = on };
+            window.Shell.Settings.Layout.Use(_settings.Hud);
             return SaveAndClear(preview);
-        }, _settings.IslandDesign, _settings.IslandAt, _settings.PanelAt, _settings.Panel,
-            _settings.IslandSize, PanelShape.Of(_settings), level: LevelSetup.Of(_settings));
+        });
 
         if (preview)
         {
@@ -355,12 +358,6 @@ public partial class App : Application
             _settings = _settings with { Design = design };
             return SaveSettings(preview);
         },
-        IslandDesign: design =>
-        {
-            // The overlay's pill redraws at once, as the Düzen tab's island did.
-            _island?.SetDesign(design);
-            return Keep(IslandDesignPick.Apply(_settings, design, preview, DataFolder.SaveSettings));
-        },
         Language: id =>
         {
             _island?.ApplyLanguage();
@@ -381,17 +378,11 @@ public partial class App : Application
             return SaveSettings(preview);
         },
         LayoutArea: LayoutArea,
-        // Ayarlar > Düzen: a drop, an arrow key or Varsayılana dön moves both overlay windows at once and saves both places; the switch
-        // shows or hides the panel.
-        Places: (island, panel) =>
+        // Ayarlar > Düzen and the looks on Tasarım: the overlay takes the whole setup at once.
+        Hud: hud =>
         {
-            _island?.SetPlaces(island, panel);
-            return Keep(LayoutPick.Places(_settings, island, panel, preview, DataFolder.SaveSettings));
-        },
-        Panel: on =>
-        {
-            _island?.SetPanel(on);
-            return Keep(LayoutPick.Panel(_settings, on, preview, DataFolder.SaveSettings));
+            _island?.Use(hud);
+            return Keep(LayoutPick.Hud(_settings, hud, preview, DataFolder.SaveSettings));
         },
         // Ayarlar > Tasarım > Tema: kept and saved now; the shell is replaced once the click is done (SwitchTheme), and a failed save
         // shows on the new shell's theme row, so the old shell shows no error.
@@ -417,17 +408,6 @@ public partial class App : Application
         {
             _settings = _settings with { Font = font };
             return SaveSettings(preview);
-        },
-        // The island's size, the panel's size, per row and direction: the overlay draws them at once.
-        IslandSize: size =>
-        {
-            _island?.SetIslandSize(size);
-            return Keep(LayoutPick.IslandSize(_settings, size, preview, DataFolder.SaveSettings));
-        },
-        PanelShape: shape =>
-        {
-            _island?.SetPanelShape(shape);
-            return Keep(LayoutPick.Shape(_settings, shape, preview, DataFolder.SaveSettings));
         },
         // Ayarlar > Kısayollar: the island holds the new chords (when the capture's pause ends), the settings keep and save them.
         Keys: keys =>
@@ -460,32 +440,12 @@ public partial class App : Application
         {
             _settings = _settings with { Ambient = on };
             return SaveSettings(preview);
-        })
-    {
-        Level = LevelPicks(preview),
-    };
+        });
 
     // The probe a captured chord is tried on: a manager on the main window's handle that only registers a chord and lets it go at once,
     // made at the first capture (the island's own manager exists only while the island is on) and disposed in Cleanup.
     IHotkeys KeyProbe() => _probe ??= new HotkeyManager(
         new WindowInteropHelper(_window ?? throw new InvalidOperationException("A chord is captured only in the window.")).EnsureHandle(), _ => { });
-
-    // The level panel's picks: kept and saved, then handed to the overlay whole.
-    LevelPicks LevelPicks(bool preview)
-    {
-        return new(
-            design => Set(LayoutPick.LevelLook(_settings, design, preview, DataFolder.SaveSettings)),
-            place => Set(LayoutPick.LevelPlace(_settings, place, preview, DataFolder.SaveSettings)),
-            on => Set(LayoutPick.LevelShown(_settings, on, preview, DataFolder.SaveSettings)),
-            size => Set(LayoutPick.LevelSize(_settings, size, preview, DataFolder.SaveSettings)));
-
-        string? Set((AppSettings Settings, string? Error) picked)
-        {
-            var error = Keep(picked);
-            _island?.SetLevel(LevelSetup.Of(_settings));
-            return error;
-        }
-    }
 
     // A pick's new settings kept; its save error passed on.
     string? Keep((AppSettings Settings, string? Error) picked)

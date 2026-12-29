@@ -28,7 +28,6 @@ public sealed partial class CalculatorView : UserControl
     static readonly Geometry PenFigure = ProgressParts.Figure(
         "M21.2,6.8 a2.8,2.8 0 0 0 -4,-4 L4,16 l-2,6 6,-2 z", "M15,5 l4,4");
     static readonly Geometry BoltFigure = ProgressParts.Figure("M13,2 L4,14 h7 l-1,8 9,-12 h-7 z");
-    static readonly Geometry MinusFigure = ProgressParts.Figure("M5,12 h14");
     static readonly Geometry PlusFigure = ProgressParts.Figure("M5,12 h14", "M12,5 v14");
     static readonly Geometry DownFigure = ProgressParts.Figure("M6,9 l6,6 6,-6");
     static readonly Geometry AlertFigure = ProgressParts.Figure("M12,4 L21,20 H3 z", "M12,10 v4", "M12,17 v0.2");
@@ -39,8 +38,8 @@ public sealed partial class CalculatorView : UserControl
     static readonly Brush ShieldFill = SpacedText.Hex("#17120A");
     static readonly Brush ShieldEdge = SpacedText.Hex("#D98A14");
     static readonly Brush ShieldInk = SpacedText.Hex("#FFB02E");
-    static readonly Brush TokenFill = SpacedText.Hex("#1D5FA8");
     static readonly Brush TokenEdge = SpacedText.Hex("#8FC0EE");
+    static readonly Brush EventEdge = SpacedText.Hex("#FFADAD");
     static readonly Brush ChipFill = SpacedText.Hex("#59000000");
     static readonly Brush ChipEdge = SpacedText.Hex("#24FFFFFF");
 
@@ -62,11 +61,11 @@ public sealed partial class CalculatorView : UserControl
     // The goal and the tokens.
     readonly Grid goalCard;
     readonly StackPanel goalLabel = LabelHost();
-    readonly TextBlock goalNumber = ProgressParts.Figures("", 30, FontWeights.ExtraBold);
-    readonly StepButton lessButton = new(MinusFigure);
-    readonly StepButton moreButton = new(PlusFigure);
+    readonly GoalPicker goalPicker = new();
     readonly StackPanel tokensLabel = LabelHost();
     readonly TextBlock tokensNumber = ProgressParts.Figures("", 22, FontWeights.Bold);
+    readonly TextBlock eventNumber = ProgressParts.Figures("", 22, FontWeights.Bold);
+    readonly StackPanel tokensRow, eventRow, tokensPart;
 
     readonly Grid formCard, trialCard, planCard, stepsCard;
 
@@ -78,10 +77,14 @@ public sealed partial class CalculatorView : UserControl
         autoChip = Chip(BoltFigure, autoText, ProgressParts.Good);
         checkChip = Chip(AlertFigure, checkText, ShieldInk);
         levelCard = BuildLevel();
+        tokensRow = TokenRow(TokenKind.Rebirth, tokensNumber);
+        eventRow = TokenRow(TokenKind.Event, eventNumber);
+        tokensPart = Middle(tokensLabel, tokensRow, eventRow);
         goalCard = BuildGoal();
         levelField = Field(levelBox, false);
         xpField = Field(xpBox, true, needText);
         tokensField = Field(tokensBox, true);
+        eventField = Field(eventBox, true);
         formCard = BuildForm();
         trialCard = BuildTrial();
         planCard = BuildPlan(out planPhoto);
@@ -97,7 +100,9 @@ public sealed partial class CalculatorView : UserControl
         Place(page, planCard, 2, 0, 3);
         Place(page, stepsCard, 2, 4);
         page.Children.Add(picker);
+        page.Children.Add(adder);
         picker.Closed += OnPickerClosed;
+        adder.Closed += OnAddClosed;
         Content = page;
 
         // What was typed is kept when the page goes, and its list never stays open behind it.
@@ -117,6 +122,7 @@ public sealed partial class CalculatorView : UserControl
     public void Bind(ProgressStore next)
     {
         store = next;
+        goalPicker.Bind(next);
         editing = false;
         typed.Clear();
     }
@@ -124,14 +130,16 @@ public sealed partial class CalculatorView : UserControl
     public void ApplyLanguage()
     {
         autoText.Text = WindowText.ProgressAuto;
+        autoChip.ToolTip = WindowText.ProgressAuto;
         checkText.Text = WindowText.ProgressCheck;
         checkChip.ToolTip = WindowText.ProgressCheckHint;
         AutomationProperties.SetHelpText(checkText, WindowText.ProgressCheckHint);
         Caption(editButton, WindowText.Edit);
+        Caption(addButton, WindowText.ProgressAddXp);
         SettingsView.SetLabel(goalLabel, WindowText.ProgressGoal);
         SettingsView.SetLabel(tokensLabel, WindowText.ProgressTokens);
-        Caption(lessButton, WindowText.ProgressLess);
-        Caption(moreButton, WindowText.ProgressMore);
+        tokensRow.ToolTip = WindowText.ProgressTokens;
+        eventRow.ToolTip = WindowText.ProgressEventTokens;
         NameForm();
         NameTrial();
         SettingsView.SetLabel(stepsLabel, WindowText.PlanPerLevel);
@@ -163,33 +171,37 @@ public sealed partial class CalculatorView : UserControl
     void LeavePage()
     {
         CommitManual();
+        goalPicker.Commit();
         store?.Keep();
-        picker.IsOpen = false;
+        picker.IsOpen = adder.IsOpen = false;
     }
 
     // --- The level card ---
 
     Grid BuildLevel()
     {
-        editButton.SetResourceReference(StyleProperty, "SecondaryButton");
-        editButton.MinHeight = 0;
-        editButton.Width = editButton.Height = 32;
-        editButton.Padding = default;
-        editButton.Content = ProgressParts.Icon(PenFigure, 15, Strong);
+        foreach (var (button, figure) in new[] { (editButton, PenFigure), (addButton, PlusFigure) })
+        {
+            button.SetResourceReference(StyleProperty, "SecondaryButton");
+            button.MinHeight = 0;
+            button.Width = button.Height = 32;
+            button.Padding = default;
+            button.Content = ProgressParts.Icon(figure, 15, Strong);
+        }
+        addButton.Margin = new Thickness(0, 0, 6, 0);
+        addButton.Click += (_, _) => OpenAdd();
         editButton.Click += (_, _) => BeginEdit();
         levelNumber.Margin = new Thickness(0, -4, 0, -4);
         badge.Margin = new Thickness(0, 0, 12, 0);
 
-        var head = Columns(GridLength.Auto, GridLength.Auto, Star, GridLength.Auto, GridLength.Auto);
+        var head = Columns(GridLength.Auto, GridLength.Auto, Star, GridLength.Auto, GridLength.Auto, GridLength.Auto);
         head.Height = 52;
         Place(head, badge, 0);
         Place(head, levelNumber, 1);
-        foreach (var chip in new[] { autoChip, checkChip })
-        {
-            chip.Margin = new Thickness(12, 0, 8, 0);
-            Place(head, chip, 3);
-        }
-        Place(head, editButton, 4);
+        var chips = new ChipSlot((autoChip, autoText), (checkChip, checkText)) { Margin = new Thickness(8, 0, 8, 0) };
+        Place(head, chips, 2);
+        Place(head, addButton, 4);
+        Place(head, editButton, 5);
 
         var fill = new StackPanel { Orientation = Orientation.Horizontal, RenderTransform = barScale, Children = { earlierBar, gainBar } };
         var bar = new Grid
@@ -217,6 +229,7 @@ public sealed partial class CalculatorView : UserControl
         checkChip.Visibility = state.Unsure ? Visibility.Visible : Visibility.Collapsed;
 
         var top = state.Level >= XpRules.MaxLevel;
+        addButton.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
         double need = XpRules.Need(state.Level);
         var share = top ? 1 : Math.Clamp(state.Xp / need, 0, 1);
         var gained = top ? 0 : Math.Clamp(state.LastGain, 0, state.Xp) / need;
@@ -241,39 +254,43 @@ public sealed partial class CalculatorView : UserControl
 
     Grid BuildGoal()
     {
-        lessButton.Click += (_, _) => store?.SetGoal(State.Goal - 1, !lessButton.IsPressed);
-        moreButton.Click += (_, _) => store?.SetGoal(State.Goal + 1, !moreButton.IsPressed);
-        lessButton.Released += () => store?.Keep();
-        moreButton.Released += () => store?.Keep();
-        moreButton.Margin = new Thickness(8, 0, 0, 0);
-        goalNumber.Margin = new Thickness(0, 3, 0, 0);
-        goalNumber.LineHeight = 30;
-        goalNumber.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-        goalNumber.HorizontalAlignment = tokensNumber.HorizontalAlignment = HorizontalAlignment.Left;
+        var pick = goalPicker.Row();
+        pick.Margin = new Thickness(0, 7, 0, 0);
 
-        var token = new Ellipse { Width = 16, Height = 16, Fill = TokenFill, Stroke = TokenEdge, StrokeThickness = 2, Margin = new Thickness(0, 0, 8, 0) };
-        var row = Columns(GridLength.Auto, Star, GridLength.Auto, Star, GridLength.Auto, Star, GridLength.Auto);
+        var row = Columns(GridLength.Auto, Star, GridLength.Auto, Star, GridLength.Auto);
         // Both labels start on one line, whatever stands under them.
-        var goal = Middle(goalLabel, goalNumber);
-        var tokens = Middle(tokensLabel,
-            new StackPanel { Orientation = Orientation.Horizontal, Height = 27, Margin = new Thickness(0, 3, 0, 0), Children = { token, tokensNumber } });
-        goal.VerticalAlignment = tokens.VerticalAlignment = VerticalAlignment.Top;
-        goal.Margin = tokens.Margin = new Thickness(0, 6, 0, 0);
+        var goal = Middle(goalLabel, pick);
+        goal.VerticalAlignment = tokensPart.VerticalAlignment = VerticalAlignment.Top;
+        goal.Margin = new Thickness(0, 4, 0, 0);
         Place(row, goal, 0);
-        Place(row, Middle(new StackPanel { Orientation = Orientation.Horizontal, Children = { lessButton, moreButton } }), 2);
-        Place(row, new Border { Width = 1, Height = 44, Background = ProgressParts.Line }, 4);
-        Place(row, tokens, 6);
+        Place(row, new Border { Width = 1, Height = 44, Background = ProgressParts.Line }, 2);
+        Place(row, tokensPart, 4);
         return ProgressParts.Card(row, CardPadding);
+    }
+
+    static StackPanel TokenRow(TokenKind kind, TextBlock number)
+    {
+        number.Margin = new Thickness(8, 0, 0, 0);
+        // Both tokens stand on one middle line. Without a fill the gap between the token and its number has no tooltip.
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Height = 27, Margin = new Thickness(0, 3, 0, 0), Background = Brushes.Transparent,
+            Children = { new Border { Width = 24, Child = new TokenIcon(kind, 20) }, number },
+        };
     }
 
     void ShowGoal(ProgressState state)
     {
-        goalNumber.Text = Plain(state.Goal);
-        lessButton.AtEnd = state.Goal <= state.Level + 1;
-        moreButton.AtEnd = state.Goal >= XpRules.MaxLevel;
-        AutomationProperties.SetName(lessButton, $"{WindowText.ProgressGoal} {goalNumber.Text}, {WindowText.ProgressLess}");
-        AutomationProperties.SetName(moreButton, $"{WindowText.ProgressGoal} {goalNumber.Text}, {WindowText.ProgressMore}");
+        goalPicker.Show();
         tokensNumber.Text = ProgressParts.Number(state.Tokens);
+        eventNumber.Text = ProgressParts.Number(state.EventTokens);
+        AutomationProperties.SetName(tokensNumber, $"{WindowText.ProgressTokens} {tokensNumber.Text}");
+        AutomationProperties.SetName(eventNumber, $"{WindowText.ProgressEventTokens} {eventNumber.Text}");
+        // Event tokens take the label's place: two kinds are told apart by their shapes.
+        var events = state.EventTokens > 0;
+        tokensLabel.Visibility = events ? Visibility.Collapsed : Visibility.Visible;
+        eventRow.Visibility = events ? Visibility.Visible : Visibility.Collapsed;
+        tokensPart.Margin = new Thickness(0, events ? 0 : 4, 0, 0);
     }
 
     // --- What the parts share ---
@@ -374,15 +391,52 @@ public sealed partial class CalculatorView : UserControl
 
     static TextBlock ChipText(Brush ink) => ProgressParts.Text("", 12, FontWeights.SemiBold, ink);
 
+    // The gap before a chip's word, and what the chip is besides the word: the icon, the padding, the edge.
+    const double ChipWord = 6, ChipRest = 12 + 17 + 2;
+
     static Border Chip(Geometry figure, TextBlock text, Brush ink)
     {
-        text.Margin = new Thickness(6, 0, 0, 0);
+        text.Margin = new Thickness(ChipWord, 0, 0, 0);
         return new Border
         {
             Height = 24, CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 0, 9, 0), Background = ChipFill, BorderBrush = ChipEdge,
             BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center,
             Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { ProgressParts.Icon(figure, 12, ink), text } },
         };
+    }
+
+    /// <summary>
+    /// The place of the level card's chips: a chip shrinks a little when it has less room than it needs; a word that would get too small to read
+    /// leaves its icon alone (the word stays for a screen reader, the tooltip says it).
+    /// </summary>
+    sealed class ChipSlot : Decorator
+    {
+        const double Least = 0.78;
+
+        readonly (Border Chip, TextBlock Word)[] chips;
+
+        public ChipSlot(params (Border Chip, TextBlock Word)[] chips)
+        {
+            this.chips = chips;
+            var both = new Grid();
+            foreach (var (chip, _) in chips) both.Children.Add(chip);
+            Child = Shrink(both, HorizontalAlignment.Right);
+        }
+
+        protected override Size MeasureOverride(Size room)
+        {
+            foreach (var (chip, word) in chips)
+            {
+                // Measured on a copy: a word changed here would ask for the next measure, and so on.
+                var copy = ChipText(word.Foreground);
+                copy.Text = word.Text;
+                copy.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                var fits = (copy.DesiredSize.Width + ChipWord + ChipRest) * Least <= room.Width;
+                word.Margin = new Thickness(fits ? ChipWord : 0, 0, 0, 0);
+                word.Width = fits ? double.NaN : 0;
+            }
+            return base.MeasureOverride(room);
+        }
     }
 
     /// <summary>Lets a transform go from one value to another once; without <paramref name="animate"/> it is there at once.</summary>
@@ -393,69 +447,5 @@ public sealed partial class CalculatorView : UserControl
         if (!animate) return;
         target.BeginAnimation(property,
             new DoubleAnimation(from, to, GrowTime) { EasingFunction = Motion.OutCurve, FillBehavior = FillBehavior.Stop });
-    }
-
-    /// <summary>A square button of the theme's secondary look that repeats while it is held.</summary>
-    sealed class StepButton : RepeatButton
-    {
-        readonly Border face;
-        readonly Border ring;
-        bool atEnd;
-
-        /// <summary>No step is left this way: it looks disabled but keeps the keyboard.</summary>
-        public bool AtEnd
-        {
-            set
-            {
-                if (atEnd == value) return;
-                atEnd = value;
-                Paint();
-            }
-        }
-
-        /// <summary>The button was let go.</summary>
-        public event Action? Released;
-
-        public StepButton(Geometry figure)
-        {
-            // Every step draws the page: slower than the keyboard's own repeat.
-            Interval = 90;
-            Width = Height = 32;
-            FocusVisualStyle = null;
-            SetResourceReference(CursorProperty, "PointerCursor");
-            Template = new ControlTemplate(typeof(RepeatButton)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
-            // The theme's buttons are a step less round than its cards.
-            var round = FindResource("GlassRadius") is CornerRadius card ? card.TopLeft * 0.7 : 8;
-            face = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(round), Child = ProgressParts.Icon(figure, 15, Strong) };
-            ring = new Border
-            {
-                BorderBrush = Brushes.White, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(round + 3), Margin = new Thickness(-3),
-                IsHitTestVisible = false, Visibility = Visibility.Collapsed,
-            };
-            Content = new Grid { Children = { face, ring } };
-            MouseEnter += (_, _) => Paint();
-            MouseLeave += (_, _) => Paint();
-            GotKeyboardFocus += (_, _) =>
-                ring.Visibility = InputManager.Current.MostRecentInputDevice is KeyboardDevice ? Visibility.Visible : Visibility.Collapsed;
-            LostKeyboardFocus += (_, _) => ring.Visibility = Visibility.Collapsed;
-            Paint();
-        }
-
-        protected override void OnIsPressedChanged(DependencyPropertyChangedEventArgs e)
-        {
-            base.OnIsPressedChanged(e);
-            Paint();
-            if (!IsPressed) Released?.Invoke();
-        }
-
-        void Paint()
-        {
-            face.Opacity = atEnd ? 0.45 : 1;
-            var hover = !atEnd && IsMouseOver;
-            face.Background = Fill("SecondaryBack" + (!atEnd && IsPressed ? "Pressed" : hover ? "Hover" : "Idle"));
-            face.BorderBrush = Fill("SecondaryBorder" + (hover ? "Hover" : "Idle"));
-        }
-
-        Brush? Fill(string key) => TryFindResource(key + "Color") is Color color ? new SolidColorBrush(color).Frozen() : null;
     }
 }

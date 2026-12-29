@@ -10,12 +10,12 @@ public class OldSettingsKeysTests
     [Fact]
     public void The_old_rival_keys_do_not_touch_the_other_values()
     {
-        var settings = AppSettings.Default with { Island = true, Panel = false, IslandPlace = new HudPlace(0.25, 0.75), PanelSize = 150 };
+        var settings = AppSettings.Default with { Island = true, PanelWhen = HudWhen.Never, IslandPlace = new HudPlace(0.25, 0.75), PanelSize = 150 };
         var text = Encoding.UTF8.GetString(SettingsFile.Serialize(settings));
         var old = "{\"rivals\":false,\"rivalPlace\":{\"x\":1,\"y\":0},\"rivalSize\":150," + text[(text.IndexOf('{') + 1)..];
         var read = SettingsFile.Parse(Encoding.UTF8.GetBytes(old));
         Assert.Equal(Encoding.UTF8.GetString(SettingsFile.Serialize(settings)), Encoding.UTF8.GetString(SettingsFile.Serialize(read)));
-        Assert.Equal((true, false, 150), (read.Island, read.Panel, read.PanelSize));
+        Assert.Equal((true, HudWhen.Never, 150), (read.Island, read.PanelWhen, read.PanelSize));
     }
 
     // Any other key this build does not know (a switch, a key's text, a rectangle, a list) is passed over the same way.

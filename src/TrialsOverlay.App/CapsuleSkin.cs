@@ -8,14 +8,16 @@ namespace TrialsOverlay.App;
 
 /// <summary>
 /// Kapsül: up to three black 36 DIP pods in one row (the start photo, the main pod, a data pod), centred together, and an optional
-/// line under them (map and difficulty; on the start card the map). A pod with nothing to show is not drawn. The pods draw their
-/// own ground, rim and corners, so the body is clear: it is only their bounding box (and the pill's 4 DIP of air above and below),
-/// and the gaps between pods show the game.
+/// line under them (map and difficulty; on the start card the map), or over, left or right of them (<see cref="IslandPill.MapSide"/>). A
+/// pod with nothing to show is not drawn. The pods draw their own ground, rim and corners, so the body is clear: it is only their
+/// bounding box (and the pill's 4 DIP of air above and below), and the gaps between pods show the game.
 /// </summary>
 internal sealed class CapsuleSkin : IIslandSkin
 {
     const double PodHeight = 36, PodGap = 7, UnderGap = 4, UnderItemGap = 6, CellGap = 8, TitleLeast = 48;
     const double MainLeft = 7, MainRight = 12, SidePad = 12;
+    // A trimmed map never gets narrower than this.
+    const double MapLeast = 32;
 
     static readonly Brush PodBack = SpacedText.Hex("#030303");
     static readonly Brush PodRim = SpacedText.Hex("#0FFFFFFF");
@@ -62,8 +64,8 @@ internal sealed class CapsuleSkin : IIslandSkin
         if (m.Time is { } time) main.Add(StripSkin.TimeGroup(m.Live ? StripSkin.LiveDot() : StripSkin.ClockGlyph(), m.Live ? 5 : 4, time));
         var right = new List<FrameworkElement?>();
         if (info?.Result is { } result) right.AddRange(Result(info, result));
-        var row = Row(null, new Plan(main, MainLeft, MainRight), title, new Plan(right, SidePad, SidePad));
-        return Stack(row, Under(info?.MapName, info?.Difficulty));
+        var pods = new Pods(null, new Plan(main, MainLeft, MainRight), title, new Plan(right, SidePad, SidePad));
+        return Stack(pods, info?.MapName, info?.Difficulty);
     }
 
     FrameworkElement Start(IslandModel m)
@@ -75,8 +77,7 @@ internal sealed class CapsuleSkin : IIslandSkin
         var title = Title(m.Title);
         var main = new List<FrameworkElement?> { ClassicSkin.Logo(22), title };
         var right = new List<FrameworkElement?> { m.Difficulty is { } badge ? StripSkin.Badge(badge) : null };
-        var row = Row(photo, new Plan(main, MainLeft, MainRight), title, new Plan(right, SidePad, SidePad));
-        return Stack(row, Under(m.MapName, null));
+        return Stack(new Pods(photo, new Plan(main, MainLeft, MainRight), title, new Plan(right, SidePad, SidePad)), m.MapName, null);
     }
 
     FrameworkElement Lobby(IslandModel m)
@@ -88,8 +89,7 @@ internal sealed class CapsuleSkin : IIslandSkin
         var right = new List<FrameworkElement?>();
         if (m.Time is { } time) right.Add(StripSkin.TimeGroup(StripSkin.ClockGlyph(), 4, time));
         if (info?.Result is { } result) right.AddRange(Result(info, result));
-        var row = Row(null, new Plan(main, MainLeft, MainRight), title, new Plan(right, SidePad, SidePad));
-        return Stack(row, null);
+        return Stack(new Pods(null, new Plan(main, MainLeft, MainRight), title, new Plan(right, SidePad, SidePad)), null, null);
     }
 
     // ---- the row of pods ----
@@ -100,11 +100,23 @@ internal sealed class CapsuleSkin : IIslandSkin
         public List<FrameworkElement> Present => Cells.OfType<FrameworkElement>().ToList();
     }
 
-    // The pods in one row, centred: [photo] [main] [data]. Under the cap the title gives up its room (an ellipsis); the row never
-    // passes the cap.
-    FrameworkElement Row(FrameworkElement? photo, Plan main, TextBlock title, Plan right)
+        // What a row of pods is built from: the photo, the main pod with its title and the data pod.
+        sealed record Pods(FrameworkElement? Photo, Plan Main, TextBlock Title, Plan Right)
+        {
+        /// <summary>The row's width with every cell at its natural width.</summary>
+        public double Whole => (Photo is null ? 0 : PodHeight + PodGap) + PlanWidth(Main) + (Right is { Present.Count: > 0 } right ? PodGap + PlanWidth(right) : 0);
+
+        /// <summary>The row's width with the texts that trim at their least.</summary>
+        public double Least => Whole - Spare(Title, TitleLeast);
+
+        static double Spare(TextBlock? text, double least) => text is null ? 0 : Math.Max(0, Width(text) - least);
+    }
+
+    // The pods in one row, centred: [photo] [main] [data]. Under <limit> (the pill's cap, less what a line beside them takes) the title
+    // gives up its room (an ellipsis); the row never passes the limit.
+    FrameworkElement Row(Pods pods, double limit)
     {
-        var limit = pill.Limit;
+        var (photo, main, title, right) = pods;
         var rightPresent = right.Present.Count > 0;
         var photoWidth = photo is null ? 0 : PodHeight;
         var count = (photo is null ? 0 : 1) + 1 + (rightPresent ? 1 : 0);
@@ -122,24 +134,42 @@ internal sealed class CapsuleSkin : IIslandSkin
         return row;
     }
 
-    // The row of pods, and under it (4 DIP below) the optional line.
-    static FrameworkElement Stack(FrameworkElement row, FrameworkElement? under)
+    // The row of pods and the optional line on its side (<see cref="IslandPill.MapSide"/>): 4 DIP under or over it, or as far left or right of it
+    // as the pods are from each other, at its middle. A line beside the pods shares the cap with them: the map trims first, then the pods have
+    // what is left. Where the texts of both would be trimmed under their least (a very narrow cap) the line goes under the pods.
+    FrameworkElement Stack(Pods pods, string? map, DifficultyBadge? badge)
     {
-        var column = new StackPanel { FlowDirection = FlowDirection.LeftToRight };
-        column.Children.Add(row);
-        if (under is not null)
+        var side = pill.MapSide;
+        var beside = side is HudSide.Left or HudSide.Right;
+        var room = pill.Limit - PodGap - Slack;
+        var line = Line(map, badge, beside ? room - pods.Whole : pill.Limit);
+        if (line is null) return Row(pods, pill.Limit);
+        if (beside && Width(line) + pods.Least > room) (side, beside, line) = (HudSide.Below, false, Line(map, badge, pill.Limit)!);
+        var row = Row(pods, beside ? room - Width(line) : pill.Limit);
+        line.VerticalAlignment = row.VerticalAlignment = VerticalAlignment.Center;
+        (pill.MapPart, pill.PodsPart) = (line, row);
+        var first = side is HudSide.Above or HudSide.Left;
+        line.Margin = side switch
         {
-            under.Margin = new Thickness(0, UnderGap, 0, 0);
-            column.Children.Add(under);
-        }
-        return column;
+            HudSide.Above => new Thickness(0, 0, 0, UnderGap),
+            HudSide.Left => new Thickness(0, 0, PodGap, 0),
+            HudSide.Right => new Thickness(PodGap, 0, 0, 0),
+            _ => new Thickness(0, UnderGap, 0, 0),
+        };
+        return new StackPanel
+        {
+            Orientation = beside ? Orientation.Horizontal : Orientation.Vertical, FlowDirection = FlowDirection.LeftToRight,
+            Children = { first ? line : row, first ? row : line },
+        };
     }
 
-    // The line under the pods: the map and the difficulty badge (on the start card the map alone). It stays inside the cap: the map trims
-    // when the line is too wide.
-    FrameworkElement? Under(string? map, DifficultyBadge? badge)
+    // The room the pods and a line beside them leave for the layout's rounding of both, only where the pill rounds its layout.
+    double Slack => pill.UseLayoutRounding ? 2 : 0;
+
+    // The line with the map and the difficulty badge (on the start card the map alone). It stays inside <limit>: the map trims, down to its
+    // least, when the line is too wide.
+    static FrameworkElement? Line(string? map, DifficultyBadge? badge, double limit)
     {
-        var limit = pill.Limit;
         var items = new List<FrameworkElement>();
         TextBlock? mapText = null;
         if (map is not null)
@@ -156,7 +186,7 @@ internal sealed class CapsuleSkin : IIslandSkin
         if (mapText is not null)
         {
             var others = items.Where(i => !ReferenceEquals(i, mapText)).Sum(Width) + UnderItemGap * (items.Count - 1);
-            mapText.MaxWidth = Math.Max(0, limit - others);
+            mapText.MaxWidth = Math.Max(MapLeast, limit - others);
         }
         var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center };
         for (var i = 0; i < items.Count; i++)

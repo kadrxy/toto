@@ -135,20 +135,9 @@ public partial class SettingsView : UserControl
     public void Release()
     {
         KeysPageView.Cancel();
+        DesignPageView.ReleaseGoal();
+        LayoutPageView.ReleaseGoal();
     }
-
-    /// <summary>
-    /// Builds the Düzen page: the island and the modifier panel at their places on a miniature of the game screen (the aspect of
-    /// <paramref name="area"/>, the game area in DIPs, read again whenever the page shows), the island in <paramref name="design"/>, and the
-    /// panel's switch. <paramref name="placesPick"/> takes both places after a drop, an arrow key or Varsayılana dön, <paramref name="panelPick"/>
-    /// the switch; each hands the change to the overlay, saves it and returns a save error or null, shown on the row under the screen.
-    /// </summary>
-    public void BindLayout(HudPlace island, HudPlace panel, bool panelOn, IslandDesign design, Func<(double Width, double Height)> area,
-        Func<HudPlace, HudPlace, string?> placesPick, Func<bool, string?> panelPick) =>
-        LayoutPageView.Bind(island, panel, panelOn, design, area, placesPick, panelPick);
-
-    /// <summary>The island design pick: the Düzen page's island redraws in it.</summary>
-    public void SetLayoutDesign(IslandDesign design) => LayoutPageView.SetDesign(design);
 
     /// <summary>The Düzen page (the render harness drags its blocks).</summary>
     public LayoutPage Layout => LayoutPageView;

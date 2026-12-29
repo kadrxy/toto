@@ -132,6 +132,19 @@ public sealed class MatchCountTests : TempLogTestBase
         Assert.Empty(Read(Info("10.01.00", "programCoreAR", "SRR_MT02", "Normal") + Started("10.02.00") + Line("10.19.42", cutscene)).TakeMatches());
     }
 
+    // The owner's game of 2026-12-28 (release2_morphogenic_hard): a Rebirth with a block, 10,000 XP on its reward page whatever the grade.
+    [Fact] public void ARebirthInTheMansion_IsOne_WhateverItsBlockSays()
+    {
+        const string id = "release2_morphogenic_hard";
+        var run = Info("10.01.00", "None", id, "Normal") + Started("10.02.00");
+        var match = Assert.Single(Read(run + Block("10.13.35", "None", id) + Success("10.13.36")).TakeMatches());
+        Assert.Equal((10000, true, false, (MatchXp?)null), (match.Gain, match.IsRebirth, match.Unknown, match.Xp));
+        Assert.Equal(11.583, match.Minutes!.Value, 3);
+        // Not completed: what it gives is not known. Another trial with no program is none.
+        Assert.True(Assert.Single(Read(run + Block("10.13.35", "None", id, completed: false) + Success("10.13.36") + Lobby("10.15.00")).TakeMatches()).Unknown);
+        Assert.True(Assert.Single(Read(run.Replace(id, "RES_MT01") + Block("10.13.35", "None", "RES_MT01") + Success("10.13.36") + Lobby("10.15.00")).TakeMatches()).Unknown);
+    }
+
     static string Page(string time, string page) => Line(time, "RB:  Pushing menu page: " + page + "_C_2146120135");
 
     // The prestige page alone is only a look at it; the reward right after it is the prestige taken.

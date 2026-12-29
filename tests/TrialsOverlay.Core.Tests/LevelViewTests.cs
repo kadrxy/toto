@@ -106,13 +106,47 @@ public sealed class LevelViewTests
     [Fact] public void AMatchWithUnknownXp_IsShownAsUnsure() =>
         Assert.True(LevelView.For(Level87 with { Unsure = true }, TrialState.Inactive, null, null)!.Unsure);
 
+    // The goal counter: the calculator's goal and the quicker way to it.
+    [Fact] public void TheGoal_IsCountedTheQuickerWay()
+    {
+        var state = Level87 with { Manual = true, ManualXp = 2650, Goal = 90, Tokens = 0 };
+        LevelGoal? Goal(ProgressState s) => LevelView.For(s, TrialState.Inactive, null, null, counter: true)!.Goal;
+        var plan = ProgressPlan.For(state)!;
+        Assert.Equal(new LevelGoal(90, plan.Trials, 0, 0, false), Goal(state));
+        // Rebirths that have their tokens, and trials too slow to do without them.
+        var rebirth = state with { Goal = 99, Tokens = 1000, ManualXp = 500 };
+        plan = ProgressPlan.For(rebirth)!;
+        Assert.True(plan.RebirthIsFaster);
+        Assert.Equal(new LevelGoal(99, plan.RebirthTrials, plan.Rebirths, 0, false), Goal(rebirth));
+        // The event tokens alone are enough: how many of them. Left out of the plan, trials again.
+        var events = state with { Goal = 88, EventTokens = 397 };
+        Assert.Equal(new LevelGoal(88, 0, 0, 150, false), Goal(events));
+        Assert.Equal(new LevelGoal(88, 1, 0, 0, false), Goal(events with { UseEvents = false }));
+        // No XP per trial is known: the goal alone.
+        Assert.Equal(new LevelGoal(90, null, 0, 0, false), Goal(Level87 with { Goal = 90 }));
+    }
+
+    [Fact] public void TheGoal_IsReachedByAMatch_AndGoneAtTheLastLevel()
+    {
+        LevelGoal? Goal(ProgressState s, bool counter = true) => LevelView.For(s, TrialState.Inactive, null, null, counter)!.Goal;
+        var state = Level87 with { Goal = 88 };
+        Assert.Equal(new LevelGoal(88, null, 0, 0, false), Goal(state));
+        state = state.With(Match(First));
+        Assert.Equal(new LevelGoal(88, 0, 0, 0, true), Goal(state));
+        Assert.True(Goal(state.With(Match(Second)))!.Reached);
+        Assert.Null(Goal(state, counter: false));
+        Assert.Null(Goal(state with { Level = XpRules.MaxLevel, Xp = 0 }));
+        // The next prestige starts over: the goal is there again.
+        Assert.False(Goal(state with { Level = 1, Xp = 0 })!.Reached);
+    }
+
     [Fact] public void Setup_IsTheSettings()
     {
-        Assert.Equal(new LevelSetup(true, LevelDesign.Plate, new HudPlace(1, 0.85), 100), LevelSetup.Default);
-        Assert.Equal(LevelSetup.Default, LevelSetup.Of(AppSettings.Default));
+        Assert.Equal(new LevelSetup(LevelDesign.Plate, new HudPlace(1, 0.85), 100, 100, HudWhen.Always, LevelParts.All), LevelSetup.Default);
+        Assert.Equal(LevelSetup.Default, AppSettings.Default.Hud.Level);
         var place = new HudPlace(0.2, 0.4);
-        var setup = LevelSetup.Of(AppSettings.Default with { LevelPanel = false, LevelDesign = LevelDesign.Ring, LevelPlace = place, LevelSize = 150 });
-        Assert.Equal(new LevelSetup(false, LevelDesign.Ring, place, 150), setup);
+        var setup = (AppSettings.Default with { LevelWhen = HudWhen.Never, LevelDesign = LevelDesign.Ring, LevelPlace = place, LevelSize = 150 }).Hud.Level;
+        Assert.Equal(new LevelSetup(LevelDesign.Ring, place, 150, 100, HudWhen.Never, LevelParts.All), setup);
         Assert.Equal((1.5, 1d), (setup.Factor, LevelSetup.Default.Factor));
     }
 

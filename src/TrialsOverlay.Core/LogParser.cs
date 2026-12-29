@@ -75,10 +75,15 @@ public static partial class LogParser
 
     static LogEvent? ParsePage(string line)
     {
-        var page = line[(line.IndexOf(PageMarker, StringComparison.Ordinal) + PageMarker.Length)..];
+        var page = PageName(line, PageMarker);
+        return page.StartsWith("RebirthCutscene", StringComparison.Ordinal) ? new RebirthEvent(ParseTimestamp(line)) : new MenuPageEvent(ParseTimestamp(line), page);
+    }
+
+    static string PageName(string line, string marker)
+    {
+        var page = line[(line.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
         var end = page.IndexOf("_C_", StringComparison.Ordinal);
-        if (end >= 0) page = page[..end];
-        return page.StartsWith("RebirthCutscene", StringComparison.Ordinal) ? new RebirthEvent(ParseTimestamp(line)) : new MenuPageEvent(ParseTimestamp(line), page.TrimEnd());
+        return (end >= 0 ? page[..end] : page).TrimEnd();
     }
 
     // The game ends every player line with this, after the name.

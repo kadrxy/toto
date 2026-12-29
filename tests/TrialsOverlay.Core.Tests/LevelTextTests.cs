@@ -1,11 +1,12 @@
 namespace TrialsOverlay.Core.Tests;
 
-// The level panel's texts: the switch and the block of Düzen, the five designs of Tasarım, the stamp of the paper and the two trial words.
+// The level panel's texts: the switch and the block of Düzen, the five designs and the goal counter of Tasarım, the stamp of the paper and the
+// two trial words.
 [Collection("Language")]
 public class LevelTextTests
 {
     static readonly string[] Keys =
-        { "LayoutLevel", "LevelDesignPlate", "LevelDesignRing", "LevelDesignBar", "LevelDesignPaper", "LevelRaised", "PlanTrialOne", "PlanTrialFew", "PlanTrialUnit" };
+        { "LayoutLevel", "LevelCounter", "PlanUseEvents", "LevelDesignPlate", "LevelDesignRing", "LevelDesignBar", "LevelDesignPaper", "LevelRaised", "PlanTrialOne", "PlanTrialFew", "PlanTrialUnit" };
 
     static T In<T>(string id, Func<T> read)
     {
@@ -37,6 +38,12 @@ public class LevelTextTests
     [InlineData("en-US", "Level panel", "Panel|Capsule|Ring|Bar|Paper", "Level up")]
     public void Texts_InTurkishAndEnglish(string id, string panel, string designs, string raised) =>
         Assert.Equal((panel, designs, raised), In(id, () => (WindowText.LayoutLevel, Designs(), WindowText.LevelRaised)));
+
+    [Theory]
+    [InlineData("tr-TR", "Hedef sayacı", "Etkinlik jetonlarını hesaba kat")]
+    [InlineData("en-US", "Goal counter", "Count the event tokens")]
+    public void Texts_OfTheGoalCounter(string id, string counter, string events) =>
+        Assert.Equal((counter, events), In(id, () => (WindowText.LevelCounter, WindowText.PlanUseEvents)));
 
     [Fact] public void Texts_EveryLanguage_NamesTheFiveDesignsApart()
     {

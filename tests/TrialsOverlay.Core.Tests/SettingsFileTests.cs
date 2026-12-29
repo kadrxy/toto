@@ -161,14 +161,14 @@ public class SettingsFileTests
 
     [Fact] public void Places_RoundTrip()
     {
-        var s = SettingsFile.Parse(SettingsFile.Serialize(AppSettings.Default with { IslandPlace = new HudPlace(0.1, 0.9), PanelPlace = new HudPlace(1, 0), Panel = false }));
-        Assert.Equal((new HudPlace(0.1, 0.9), new HudPlace(1, 0), false), (s.IslandAt, s.PanelAt, s.Panel));
+        var s = SettingsFile.Parse(SettingsFile.Serialize(AppSettings.Default with { IslandPlace = new HudPlace(0.1, 0.9), PanelPlace = new HudPlace(1, 0), PanelWhen = HudWhen.Never }));
+        Assert.Equal((new HudPlace(0.1, 0.9), new HudPlace(1, 0), HudWhen.Never), (s.IslandAt, s.PanelAt, s.PanelWhen));
     }
 
     [Fact] public void Places_MissingGiveDefaults()
     {
         var s = SettingsFile.Parse(U(Head + "}"));
-        Assert.Equal((HudPlace.IslandDefault, HudPlace.PanelDefault, true), (s.IslandAt, s.PanelAt, s.Panel));
+        Assert.Equal((HudPlace.IslandDefault, HudPlace.PanelDefault, HudWhen.Always), (s.IslandAt, s.PanelAt, s.PanelWhen));
     }
 
     [Fact] public void Places_DefaultsAreNotWritten()
@@ -176,7 +176,8 @@ public class SettingsFileTests
         var text = Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default));
         Assert.DoesNotContain("islandPlace", text);
         Assert.DoesNotContain("panelPlace", text);
-        Assert.Contains("\"panel\": true", text);
+        Assert.DoesNotContain("goalPlace", text);
+        Assert.Contains("\"panelShow\": \"always\"", text);
     }
 
     [Theory]
@@ -185,24 +186,30 @@ public class SettingsFileTests
     public void BadPlace_GivesThatElementItsDefaultAndKeepsTheOthers(string bad)
     {
         var s = SettingsFile.Parse(U(Head + ",\"islandPlace\":" + bad + ",\"panelPlace\":{\"x\":0.25,\"y\":0.75},\"panel\":false}"));
-        Assert.Equal((HudPlace.IslandDefault, new HudPlace(0.25, 0.75), false), (s.IslandAt, s.PanelAt, s.Panel));
+        Assert.Equal((HudPlace.IslandDefault, new HudPlace(0.25, 0.75), HudWhen.Never), (s.IslandAt, s.PanelAt, s.PanelWhen));
         s = SettingsFile.Parse(U(Head + ",\"panelPlace\":" + bad + ",\"islandPlace\":{\"x\":0.25,\"y\":0.75}}"));
         Assert.Equal((new HudPlace(0.25, 0.75), HudPlace.PanelDefault), (s.IslandAt, s.PanelAt));
     }
 
+    // The switches of 26.12 and before: a file that says when the piece shows no longer asks them.
     [Theory, InlineData("\"no\"", true), InlineData("false", false), InlineData("true", true), InlineData("null", true), InlineData("0", true)]
-    public void Panel_OnlyAJsonFalseTurnsItOff(string value, bool expected) =>
-        Assert.Equal(expected, SettingsFile.Parse(U(Head + ",\"panel\":" + value + "}")).Panel);
+    public void TheOldSwitches_OnlyAJsonFalseTurnsThePieceOff(string value, bool on)
+    {
+        var expected = on ? HudWhen.Always : HudWhen.Never;
+        Assert.Equal(expected, SettingsFile.Parse(U(Head + ",\"panel\":" + value + "}")).PanelWhen);
+        Assert.Equal(expected, SettingsFile.Parse(U(Head + ",\"levelPanel\":" + value + "}")).LevelWhen);
+        Assert.Equal(new HudWhen(HudShow.Trial), SettingsFile.Parse(U(Head + ",\"panel\":" + value + ",\"panelShow\":\"trial\"}")).PanelWhen);
+    }
 
     [Theory]
     [InlineData(double.NaN, 0.5)] [InlineData(0.5, double.PositiveInfinity)] [InlineData(2.0, 0.5)] [InlineData(0.5, -0.1)]
     public void InvalidPlace_IsLeftOutOfTheFileAndReadsAsTheDefault(double x, double y)
     {
-        var settings = AppSettings.Default with { Island = true, IslandPlace = new HudPlace(x, y), PanelPlace = new HudPlace(1, 0), Panel = false };
+        var settings = AppSettings.Default with { Island = true, IslandPlace = new HudPlace(x, y), PanelPlace = new HudPlace(1, 0), PanelWhen = HudWhen.Never };
         var bytes = SettingsFile.Serialize(settings);
         Assert.DoesNotContain("islandPlace", Encoding.UTF8.GetString(bytes));
         var s = SettingsFile.Parse(bytes);
-        Assert.Equal((HudPlace.IslandDefault, new HudPlace(1, 0), false, true), (s.IslandAt, s.PanelAt, s.Panel, s.Island));
+        Assert.Equal((HudPlace.IslandDefault, new HudPlace(1, 0), HudWhen.Never, true), (s.IslandAt, s.PanelAt, s.PanelWhen, s.Island));
     }
 
     [Fact] public void Places_AreWrittenWithDotDecimalsUnderGermanCulture()
@@ -239,14 +246,14 @@ public class SettingsFileTests
     public void Theme_IsWrittenAsItsName(AppTheme t, string name) =>
         Assert.Contains("\"theme\": \"" + name + "\"", Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default with { Theme = t })));
 
-    // The level panel's four fields.
-    [Fact] public void Level_Defaults() => Assert.Equal((true, LevelDesign.Plate, null, 100, HudPlace.LevelDefault),
-        (AppSettings.Default.LevelPanel, AppSettings.Default.LevelDesign, AppSettings.Default.LevelPlace, AppSettings.Default.LevelSize, AppSettings.Default.LevelAt));
+    // The level panel's fields.
+    [Fact] public void Level_Defaults() => Assert.Equal((HudWhen.Always, LevelDesign.Plate, null, 100, HudPlace.LevelDefault),
+        (AppSettings.Default.LevelWhen, AppSettings.Default.LevelDesign, AppSettings.Default.LevelPlace, AppSettings.Default.LevelSize, AppSettings.Default.LevelAt));
 
     [Fact]
     public void Level_RoundTrip()
     {
-        var s = AppSettings.Default with { LevelPanel = false, LevelPlace = new HudPlace(0.25, 0.5), LevelSize = 75 };
+        var s = AppSettings.Default with { LevelWhen = HudWhen.Never, LevelPlace = new HudPlace(0.25, 0.5), LevelSize = 75 };
         foreach (var design in Enum.GetValues<LevelDesign>())
             Assert.Equal(s with { LevelDesign = design }, SettingsFile.Parse(SettingsFile.Serialize(s with { LevelDesign = design })));
     }
@@ -262,10 +269,48 @@ public class SettingsFileTests
     public void LevelDesign_Invalid_IsPlate(string raw) =>
         Assert.Equal((LevelDesign.Plate, DesignId.Design6), (SettingsFile.Parse(Fields("'design':6,'levelDesign':" + raw)).LevelDesign, SettingsFile.Parse(Fields("'design':6,'levelDesign':" + raw)).Design));
 
+    // Everything Düzen sets, each value unlike its default.
+    static readonly HudSetup Moved = new(
+        new IslandSetup(IslandDesign.Capsule, new HudPlace(0.1, 0.2), 125, 85, new HudWhen(HudShow.Trial, 5), true, IslandParts.Time | IslandParts.Map, HudSide.Left),
+        new PanelSetup(new HudPlace(0.3, 0.4), new PanelShape(75, 3, PanelFlow.Columns), 70, new HudWhen(HudShow.Change, 30), false),
+        new LevelSetup(LevelDesign.Ring, new HudPlace(0.5, 0.6), 150, 55, new HudWhen(HudShow.Lobby, 60), LevelParts.Numbers),
+        new GoalSetup(HudSide.Free, new HudPlace(0.7, 0.8), 50, 40, new HudWhen(HudShow.Off, 20)));
+
+    [Fact]
+    public void Hud_RoundTrips()
+    {
+        var s = AppSettings.Default.With(Moved);
+        Assert.Equal(Moved, s.Hud);
+        var read = SettingsFile.Parse(SettingsFile.Serialize(s));
+        Assert.Equal(s, read);
+        Assert.Equal(Moved, read.Hud);
+        foreach (var side in Enum.GetValues<HudSide>())
+            Assert.Equal(side, SettingsFile.Parse(SettingsFile.Serialize(AppSettings.Default with { GoalSide = side })).GoalSide);
+    }
+
+    [Fact]
+    public void Hud_DefaultsAreTheSettingsOwn_AndADefaultPlaceIsNotSaved()
+    {
+        Assert.Equal(HudSetup.Default, AppSettings.Default.Hud);
+        Assert.Equal(AppSettings.Default, AppSettings.Default.With(Moved).With(HudSetup.Default));
+        Assert.Equal(new AppSettings(DesignId.Design6), SettingsFile.Parse(Fields("'design':6")));
+    }
+
     [Theory]
-    [InlineData("false", false)] [InlineData("'false'", true)] [InlineData("0", true)] [InlineData("null", true)]
-    public void LevelPanel_OnlyFalseTurnsItOff(string raw, bool expected) =>
-        Assert.Equal(expected, SettingsFile.Parse(Fields("'design':6,'levelPanel':" + raw)).LevelPanel);
+    [InlineData("'islandShow':'sometimes'")] [InlineData("'islandShow':'Off'")] [InlineData("'islandShow':4")] [InlineData("'islandSeconds':7")] [InlineData("'islandSeconds':'5'")]
+    [InlineData("'islandOpacity':0")] [InlineData("'islandOpacity':99")] [InlineData("'islandHides':'map'")] [InlineData("'islandHides':['Map',3,'all','none']")]
+    [InlineData("'levelHides':{}")] [InlineData("'panelNames':'no'")] [InlineData("'mapSide':'free'")] [InlineData("'mapSide':'under'")] [InlineData("'goalSide':1")]
+    [InlineData("'goalPlace':{'x':3,'y':0}")] [InlineData("'goalSize':90")]
+    public void Hud_AValueThatIsNoneOfItsOwnIsTheDefault(string field) =>
+        Assert.Equal(HudSetup.Default, SettingsFile.Parse(Fields("'design':6," + field)).Hud);
+
+    [Fact]
+    public void HiddenParts_AreSavedByName()
+    {
+        var text = Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default with { IslandParts = IslandParts.Time, LevelParts = LevelParts.Prestige | LevelParts.Next }));
+        Assert.Contains("\"islandHides\":[\"map\",\"difficulty\",\"result\"]", text.Replace(" ", "").Replace("\r", "").Replace("\n", ""));
+        Assert.Contains("\"levelHides\":[\"numbers\"]", text.Replace(" ", "").Replace("\r", "").Replace("\n", ""));
+    }
 
     [Theory]
     [InlineData("60")] [InlineData("0")] [InlineData("'100'")] [InlineData("null")] [InlineData("100.5")]

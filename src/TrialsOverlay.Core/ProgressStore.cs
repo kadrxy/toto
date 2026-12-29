@@ -53,11 +53,17 @@ public sealed class ProgressStore
         if (!State.HistoryRead) Commit(State with { HistoryRead = true });
     }
 
-    public void Enter(int prestige, int level, int xp, int tokens, DateTime now)
+    public void Enter(int prestige, int level, int xp, int tokens, DateTime now, int eventTokens = 0)
     {
         // The level is the player's own from here on, not what a trial raised.
         LevelUp = null;
-        Commit(State.Entered(prestige, level, xp, tokens, now));
+        Commit(State.Entered(prestige, level, xp, tokens, now, eventTokens));
+    }
+
+    public void Add(int xp, int eventPacks = 0)
+    {
+        var next = State.Added(xp, eventPacks);
+        if (!ReferenceEquals(next, State)) Commit(next);
     }
 
     /// <summary>Without <paramref name="keep"/> (a button that is held) it is saved with the next change or <see cref="Keep"/>.</summary>
@@ -77,6 +83,11 @@ public sealed class ProgressStore
 
     public void Pick(string trialId, string difficulty, bool escalation) =>
         Commit(State with { PickTrial = trialId, PickDifficulty = difficulty, PickEscalation = escalation });
+
+    public void UseEvents(bool on)
+    {
+        if (on != State.UseEvents) Commit(State with { UseEvents = on });
+    }
 
     public void UseManual(bool on)
     {

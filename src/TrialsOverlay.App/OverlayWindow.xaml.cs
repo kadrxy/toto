@@ -19,6 +19,9 @@ public partial class OverlayWindow : Window
     ScreenRect? _area;
     double _scale = 1;
     Size _extent;
+    // It is fading out (the count tells a fade's end from an earlier one's).
+    bool _leaving;
+    int _fades;
     HudPlace _place = HudPlace.IslandDefault;
 
     public OverlayWindow(IOverlayContent content)
@@ -109,16 +112,19 @@ public partial class OverlayWindow : Window
         _area = areaPx;
         _scale = scale;
         Resize();
-        if (IsVisible) return;
+        if (IsVisible && !_leaving) return;
 
+        var from = _leaving ? Opacity : 0;
+        _leaving = false;
         Opacity = 0;
         Show();
         if (!Motion.Animates)
         {
+            BeginAnimation(OpacityProperty, null);
             Opacity = 1;
             return;
         }
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, FadeDuration) { EasingFunction = FadeEase });
+        BeginAnimation(OpacityProperty, new DoubleAnimation(from, 1, FadeDuration) { EasingFunction = FadeEase });
     }
 
     // The window is its content's extent (R14), placed again on the last area whenever the extent or the place changes.
@@ -138,8 +144,28 @@ public partial class OverlayWindow : Window
         Top = frame.Top;
     }
 
+    /// <summary>Hides the window while the others stay over the game: it fades, and a show before it is gone brings it back from there.</summary>
+    public void FadeOut()
+    {
+        if (!IsVisible || _leaving) return;
+        if (!Motion.Animates)
+        {
+            HideOverlay();
+            return;
+        }
+        _leaving = true;
+        var fade = ++_fades;
+        var away = new DoubleAnimation(0, FadeDuration) { EasingFunction = FadeEase };
+        away.Completed += (_, _) =>
+        {
+            if (_leaving && fade == _fades) HideOverlay();
+        };
+        BeginAnimation(OpacityProperty, away);
+    }
+
     public void HideOverlay()
     {
+        _leaving = false;
         if (!IsVisible) return;
         BeginAnimation(OpacityProperty, null);
         Opacity = 0;

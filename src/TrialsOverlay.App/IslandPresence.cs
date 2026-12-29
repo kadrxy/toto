@@ -65,8 +65,8 @@ public sealed class IslandPresence
         if (info) Hold(IslandKeys.InfoId, value.Info);
     }
 
-    /// <summary>The island's info row is on (the info key toggles it).</summary>
-    public bool Info { get; private set; }
+    /// <summary>The island's info row is on (the info key toggles it; Düzen sets it, without a save).</summary>
+    public bool Info { get; set; }
 
     /// <summary>The kind of card the island draws now (null: nothing); the host sets it after each draw. The info key is blind, so does nothing, unless <see cref="IslandKeys.InfoRowVisible"/>.</summary>
     public IslandKind? Drawn { get; set; }

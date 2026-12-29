@@ -28,9 +28,10 @@ public sealed record TrialRuns(string TrialId, string Difficulty, bool Escalatio
 /// counted last (the log is read again at every start). A prestige taken in the game starts the next one at level 1, whatever level was
 /// thought to be reached.
 /// </summary>
-public sealed record ProgressState
+public sealed partial record ProgressState
 {
     public const int MaxPrestige = 999;
+    public const int MaxAdded = 99999;
 
     public static ProgressState Empty { get; } = new();
 
@@ -38,6 +39,12 @@ public sealed record ProgressState
     public int Xp { get; init; }
     public int Prestige { get; init; }
     public int Tokens { get; init; }
+
+    /// <summary>The event tokens as they were typed or shown by the game's pages: the log never names them, so no trial changes them.</summary>
+    public int EventTokens { get; init; }
+
+    /// <summary>The plan counts what the event tokens give; off leaves them out, the tokens stay.</summary>
+    public bool UseEvents { get; init; } = true;
     public int Goal { get; init; } = XpRules.MaxLevel;
     public DateTime? LevelAt { get; init; }
     public DateTime? LastRun { get; init; }
@@ -65,6 +72,12 @@ public sealed record ProgressState
     public ImmutableList<TrialRuns> Runs { get; init; } = ImmutableList<TrialRuns>.Empty;
 
     public bool HasLevel => Level > 0;
+
+    /// <summary>The XP the event tokens would give on the way to the goal, counted or not.</summary>
+    public int EventWorth => XpRules.EventXp(EventTokens, XpRules.Remaining(Level, Xp, Goal));
+
+    /// <summary>The XP of the event tokens the plan counts: none while they are left out.</summary>
+    public int EventXp => UseEvents ? EventWorth : 0;
 
     /// <summary>One Rebirth from lobby to lobby.</summary>
     public double RebirthEach => Rebirths == 0 ? XpRules.RebirthMinutes : RebirthMinutes / Rebirths + XpRules.LobbyMinutes;
@@ -111,8 +124,20 @@ public sealed record ProgressState
         return next with { Level = level, Xp = left, LastGain = match.Gain, Tokens = Math.Clamp(tokens, 0, XpRules.MaxTokens) };
     }
 
+    /// <summary>
+    /// The state after XP the log does not tell, added by hand: a task's reward, or packs of event tokens spent (no more than there are).
+    /// </summary>
+    public ProgressState Added(int xp, int eventPacks = 0)
+    {
+        eventPacks = Math.Clamp(eventPacks, 0, EventTokens / XpRules.EventPack);
+        var gain = Math.Clamp(xp, 0, MaxAdded) + eventPacks * XpRules.EventPackXp;
+        if (!HasLevel || Level >= XpRules.MaxLevel || gain == 0) return this;
+        var (level, left) = XpRules.Advance(Level, Xp, gain);
+        return this with { Level = level, Xp = left, LastGain = gain, EventTokens = EventTokens - eventPacks * XpRules.EventPack };
+    }
+
     /// <summary>The state with the level the player entered, in the bounds the game has.</summary>
-    public ProgressState Entered(int prestige, int level, int xp, int tokens, DateTime now)
+    public ProgressState Entered(int prestige, int level, int xp, int tokens, DateTime now, int eventTokens = 0)
     {
         level = Math.Clamp(level, 1, XpRules.MaxLevel);
         return this with
@@ -120,13 +145,18 @@ public sealed record ProgressState
             Prestige = Math.Clamp(prestige, 0, MaxPrestige), Level = level, LevelAt = now, LastGain = 0, Unsure = false,
             Xp = level == XpRules.MaxLevel ? 0 : Math.Clamp(xp, 0, XpRules.Need(level) - 1),
             Tokens = Math.Clamp(tokens, 0, XpRules.MaxTokens),
+            EventTokens = Math.Clamp(eventTokens, 0, XpRules.MaxEventTokens),
             Goal = Goal <= level ? XpRules.MaxLevel : Goal,
         };
     }
 }
 
-/// <summary>The two ways to the goal (<see cref="Minutes"/> and <see cref="RebirthMinutes"/> from lobby to lobby), null without a level or an XP per trial.</summary>
-public sealed record ProgressPlan(int Remaining, int Each, int Trials, double Minutes, int RebirthTrials, int Rebirths, double RebirthMinutes)
+/// <summary>
+/// The two ways to the goal (<see cref="Minutes"/> and <see cref="RebirthMinutes"/> from lobby to lobby), null without a level or an XP per
+/// trial. Both count what the event tokens give (<see cref="ProgressState.EventXp"/>) first. <see cref="ReadyRebirths"/> of the Rebirths have
+/// their tokens already.
+/// </summary>
+public sealed record ProgressPlan(int Remaining, int Each, int Trials, double Minutes, int RebirthTrials, int Rebirths, double RebirthMinutes, int ReadyRebirths)
 {
     /// <summary>The way with Rebirths takes less time.</summary>
     public bool RebirthIsFaster => Rebirths > 0 && RebirthMinutes < Minutes;
@@ -146,9 +176,11 @@ public sealed record ProgressPlan(int Remaining, int Each, int Trials, double Mi
     static ProgressPlan For(ProgressState state, int each, double minutes, int tokensEach)
     {
         var remaining = XpRules.Remaining(state.Level, state.Xp, state.Goal);
-        var only = XpRules.Trials(remaining, each);
-        var (trials, rebirths) = XpRules.WithRebirths(remaining, each, state.Tokens, tokensEach);
-        return new ProgressPlan(remaining, each, only, only * minutes, trials, rebirths, trials * minutes + rebirths * state.RebirthEach);
+        var left = remaining - state.EventXp;
+        var only = XpRules.Trials(left, each);
+        var (trials, rebirths) = XpRules.WithRebirths(left, each, state.Tokens, tokensEach);
+        return new ProgressPlan(remaining, each, only, only * minutes, trials, rebirths, trials * minutes + rebirths * state.RebirthEach,
+            Math.Min(rebirths, state.Tokens / XpRules.RebirthTokens));
     }
 
     /// <summary>How many trials each level up to the goal takes, from now: at most <paramref name="bars"/> of them, evenly picked, the goal last.</summary>
@@ -161,7 +193,8 @@ public sealed record ProgressPlan(int Remaining, int Each, int Trials, double Mi
         for (var i = 1; i <= count; i++)
         {
             var level = state.Level + (int)Math.Round(levels * (double)i / count, MidpointRounding.AwayFromZero);
-            list.Add((level, XpRules.Trials(XpRules.Remaining(state.Level, state.Xp, level), each)));
+            var remaining = XpRules.Remaining(state.Level, state.Xp, level);
+            list.Add((level, XpRules.Trials(remaining - (state.UseEvents ? XpRules.EventXp(state.EventTokens, remaining) : 0), each)));
         }
         return list;
     }

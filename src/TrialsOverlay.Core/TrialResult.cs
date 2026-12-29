@@ -98,6 +98,9 @@ public sealed class ScoringTally
     public TrialResult? For(string? profileId, string? difficulty = null, int? stage = null) =>
         profileId is not null && players.TryGetValue(profileId, out var p) ? TrialResult.From(p.Line.GradeId, p.Score, XpOf(p, difficulty, stage)) : null;
 
+    /// <summary>The player with this (lower-case) profile id completed the trial of the block, as far as it was read.</summary>
+    public bool Completed(string? profileId) => profileId is not null && players.TryGetValue(profileId, out var p) && p.Completed;
+
     MatchXp? XpOf(Entry p, string? difficulty, int? stage) =>
         TrialId is { } trial && mode == "Standard" && p.Completed && secondary.Count <= 1 && players.Values.All(other => other.Line.Team == p.Line.Team)
             ? XpRules.For(program, trial, difficulty, p.Line.GradeId, p.Xp, secondary.Count == 1, stage) : null;

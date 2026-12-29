@@ -136,6 +136,7 @@ public static class PreviewData
         new[] { "BadTrip1", "ColdMines", "PrimeTime", "NoPlaceToHide2", "LimitedIntel", "CollectGifts" }
             .Select(id => new IslandModifier(id, ModifierNames.Text(id))).ToArray();
 
-    /// <summary>What the level panel's miniatures draw: a trial just gave its XP.</summary>
-    public static LevelView LevelSample() => new(17, 97, 3085, 3950, 2575, 1, false, false);
+    /// <summary>What the level panel's miniatures draw: a trial just gave its XP, two are left to the goal.</summary>
+    public static LevelView LevelSample(bool counter = true) =>
+        new(17, 97, 3085, 3950, 2575, 1, false, false, counter ? new LevelGoal(XpRules.MaxLevel, 2, 0, 0, false) : null);
 }

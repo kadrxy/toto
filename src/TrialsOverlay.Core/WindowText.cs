@@ -32,6 +32,8 @@ public static class WindowText
     public static string ProgressLevel => Strings.Current.Get(nameof(ProgressLevel));
     public static string ProgressPrestige => Strings.Current.Get(nameof(ProgressPrestige));
     public static string ProgressTokens => Strings.Current.Get(nameof(ProgressTokens));
+    public static string ProgressEventTokens => Strings.Current.Get(nameof(ProgressEventTokens));
+    public static string ProgressAddXp => Strings.Current.Get(nameof(ProgressAddXp));
     public static string ProgressGoal => Strings.Current.Get(nameof(ProgressGoal));
     public static string ProgressLess => Strings.Current.Get(nameof(ProgressLess));
     public static string ProgressMore => Strings.Current.Get(nameof(ProgressMore));
@@ -61,7 +63,9 @@ public static class WindowText
     };
 
     public static string PlanRebirthUnit => Strings.Current.Get(nameof(PlanRebirthUnit));
+    public static string PlanReady(int count) => Strings.Current.Format(nameof(PlanReady), (nameof(count), count));
     public static string PlanPerLevel => Strings.Current.Get(nameof(PlanPerLevel));
+    public static string PlanUseEvents => Strings.Current.Get(nameof(PlanUseEvents));
     public static string PlanReached => Strings.Current.Get(nameof(PlanReached));
     public static string SpanMinutes(int minutes) => Strings.Current.Format(nameof(SpanMinutes), (nameof(minutes), minutes));
     public static string SpanHours(int hours, int minutes) => Strings.Current.Format(nameof(SpanHours), (nameof(hours), hours), (nameof(minutes), minutes));
@@ -191,17 +195,64 @@ public static class WindowText
         _ => LevelDesignPlate,
     };
 
+    /// <summary>The level panel's goal counter (Ayarlar > Düzen).</summary>
+    public static string LevelCounter => Strings.Current.Get(nameof(LevelCounter));
+
     /// <summary>The stamp of the level panel's paper design when a trial raised the level.</summary>
     public static string LevelRaised => Strings.Current.Get(nameof(LevelRaised));
 
     public static string IslandHint => Strings.Current.Get(nameof(IslandHint));
 
-    // The Düzen tab (Ayarlar): the miniature's two blocks, the panel's switch and the reset button.
+    // The Düzen tab (Ayarlar): its pieces (the goal counter is LevelCounter) and the reset button.
     public static string SettingsLayout => Strings.Current.Get(nameof(SettingsLayout));
     public static string LayoutIsland => Strings.Current.Get(nameof(LayoutIsland));
     public static string LayoutPanel => Strings.Current.Get(nameof(LayoutPanel));
     public static string LayoutLevel => Strings.Current.Get(nameof(LayoutLevel));
     public static string LayoutReset => Strings.Current.Get(nameof(LayoutReset));
+    public static string LayoutResetAll => Strings.Current.Get(nameof(LayoutResetAll));
+
+    // Düzen: when a piece shows, how it looks, what it says and where a part of it hangs.
+    public static string HudVisible => Strings.Current.Get(nameof(HudVisible));
+    public static string HudAlways => Strings.Current.Get(nameof(HudAlways));
+    public static string HudTrial => Strings.Current.Get(nameof(HudTrial));
+    public static string HudLobby => Strings.Current.Get(nameof(HudLobby));
+    public static string HudChange => Strings.Current.Get(nameof(HudChange));
+    public static string HudOff => Strings.Current.Get(nameof(HudOff));
+    public static string HudSeconds => Strings.Current.Get(nameof(HudSeconds));
+    public static string HudLook => Strings.Current.Get(nameof(HudLook));
+    public static string HudOpacity => Strings.Current.Get(nameof(HudOpacity));
+    public static string HudParts => Strings.Current.Get(nameof(HudParts));
+    public static string HudTime => Strings.Current.Get(nameof(HudTime));
+    public static string HudMap => Strings.Current.Get(nameof(HudMap));
+    public static string HudDifficulty => Strings.Current.Get(nameof(HudDifficulty));
+    public static string HudResult => Strings.Current.Get(nameof(HudResult));
+    public static string HudNames => Strings.Current.Get(nameof(HudNames));
+    public static string HudNext => Strings.Current.Get(nameof(HudNext));
+    public static string HudPosition => Strings.Current.Get(nameof(HudPosition));
+    public static string HudMapSide => Strings.Current.Get(nameof(HudMapSide));
+    public static string HudBelow => Strings.Current.Get(nameof(HudBelow));
+    public static string HudAbove => Strings.Current.Get(nameof(HudAbove));
+    public static string HudLeft => Strings.Current.Get(nameof(HudLeft));
+    public static string HudRight => Strings.Current.Get(nameof(HudRight));
+    public static string HudFree => Strings.Current.Get(nameof(HudFree));
+
+    public static string HudShowName(HudShow show) => show switch
+    {
+        HudShow.Trial => HudTrial,
+        HudShow.Lobby => HudLobby,
+        HudShow.Change => HudChange,
+        HudShow.Off => HudOff,
+        _ => HudAlways,
+    };
+
+    public static string HudSideName(HudSide side) => side switch
+    {
+        HudSide.Above => HudAbove,
+        HudSide.Left => HudLeft,
+        HudSide.Right => HudRight,
+        HudSide.Free => HudFree,
+        _ => HudBelow,
+    };
     // The match summary.
     public static string RivalTeam => Strings.Current.Get(nameof(RivalTeam));
     public static string OwnTeam => Strings.Current.Get(nameof(OwnTeam));
@@ -240,7 +291,6 @@ public static class WindowText
     /// <summary>A Hunt role's name.</summary>
     public static string Role(HuntRole role) => role == HuntRole.Imposter ? RoleImposter : RoleReagent;
 
-    public static string IslandSizeSetting => Strings.Current.Get(nameof(IslandSizeSetting));
     public static string PanelSizeSetting => Strings.Current.Get(nameof(PanelSizeSetting));
     public static string PanelPerRowSetting => Strings.Current.Get(nameof(PanelPerRowSetting));
     public static string PanelFlowSetting => Strings.Current.Get(nameof(PanelFlowSetting));

@@ -18,4 +18,8 @@ public static class ModifierPanelView
         if (source is null) return Array.Empty<IslandModifier>();
         return source.Modifiers.Where(id => !ModifierNames.IsHidden(id)).Select(id => new IslandModifier(id, ModifierNames.Text(id))).ToArray();
     }
+
+    /// <summary>What the panel says as one value: a new run says something new, also with the modifiers of the one before it; a language does not.</summary>
+    public static (DateTime? Run, string Ids) Says(TrialState state, LastTrial? last) =>
+        Source(state, last) is { } source ? (source.RunStart, string.Join('|', source.Modifiers.Where(id => !ModifierNames.IsHidden(id)))) : (null, "");
 }

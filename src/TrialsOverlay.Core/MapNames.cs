@@ -29,13 +29,16 @@ public static class MapNames
     // Levels the log names in place of a trial id, by the level's name (any case; any difficulty suffix after an underscore): their
     // map code and their English title. release2_havana_hard is the Malikane map and its run is titled Malikane too (the owner,
     // 2026-12-24, in a run the log named release2_havana_hard: the name had been put on release2_congo by mistake on 2026-12-23, so
-    // release2_congo has no name and its run shows its id until the owner names that map). release2_saigon_hard is Malikane too (the
-    // owner, 2026-12-28). A level code is longer than two letters, so a trial id's prefix never matches it.
+    // release2_congo has no map name until the owner names it). release2_saigon_hard is Malikane too (the
+    // owner, 2026-12-28), and so is release2_morphogenic_hard: the log gives both the stage MansionEscape2 (2026-12-28). A level code is longer than two letters, so a trial id's prefix never matches it.
     static readonly (string Level, string Code, string Title)[] Levels =
     {
         ("release2_havana", "HAVANA", "Mansion"),
         ("release2_saigon", "HAVANA", "Mansion"),
+        ("release2_morphogenic", "HAVANA", "Mansion"),
     };
+
+    const string Rebirth = "Rebirth";
 
     /// <summary>The map codes, in the order above.</summary>
     public static IReadOnlyList<string> Codes { get; } = Maps.Select(m => m.Code).ToArray();
@@ -45,13 +48,15 @@ public static class MapNames
 
     /// <summary>
     /// The title of a run the log names by a known level (<see cref="Levels"/>, such as <c>release2_havana_hard</c>): the level's
-    /// name in the active language's <c>trials</c> group, else its English title. A Hunt run (<see cref="HuntCode"/>) is titled by its
+    /// name in the active language's <c>trials</c> group, else its English title, and what it is: a Rebirth (Malikâne · Rebirth, the word
+    /// in every language; a Rebirth on a level without a name is just Rebirth). A Hunt run (<see cref="HuntCode"/>) is titled by its
     /// map and the mode, in the game menu's order (Polis Karakolu · Av). Null for any other id.
     /// </summary>
     public static string? LevelTitle(string id)
     {
         foreach (var (level, _, title) in Levels)
-            if (IsLevel(id, level)) return Strings.Current.Trial(level) ?? title;
+            if (IsLevel(id, level)) return (Strings.Current.Trial(level) ?? title) + " · " + Rebirth;
+        if (XpRules.IsRebirthTrial(id)) return Rebirth;
         return HuntCode(id) is { } code ? HuntTitle(code) : null;
     }
 

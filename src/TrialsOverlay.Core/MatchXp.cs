@@ -24,7 +24,12 @@ public static class XpRules
     public const int RebirthTokens = 100;
     public const int MaxTokens = 1000;
 
-    /// <summary>The program of a Rebirth's own trial, which has no scoring block.</summary>
+    /// <summary>What the game gives for event tokens, as often as there are enough of them (the owner, 2026-12-29).</summary>
+    public const int EventPack = 30;
+    public const int EventPackXp = 500;
+    public const int MaxEventTokens = 9999;
+
+    /// <summary>The program of a Rebirth's own trial, which has no scoring block. The other kind: <see cref="IsRebirthTrial"/>.</summary>
     public const string RebirthProgram = "programReborn";
 
     /// <summary>The lobby and the loading between two trials (the median of the owner's log), and a whole Rebirth until one was timed.</summary>
@@ -60,7 +65,16 @@ public static class XpRules
 
     public static bool IsEscalation(string program) => program.StartsWith("programCHAIN", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// A Rebirth played alone in the mansion (the owner, 2026-12-28: every id that starts with release is one). The log names it by its
+    /// level (<c>release2_morphogenic_hard</c>) and gives it no program; its scoring block says nothing about what it pays.
+    /// </summary>
+    public static bool IsRebirthTrial(string trialId) => trialId.StartsWith("release2_", StringComparison.OrdinalIgnoreCase);
+
     static bool IsCore(string program) => program.StartsWith("programCore", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The winter event's trials pay what the same trial pays outside of it (the owner's level after them, 2026-12-29).</summary>
+    static bool IsEvent(string program) => program.StartsWith("programChristmas", StringComparison.OrdinalIgnoreCase);
 
     static int? Completion(string? difficulty, bool main) => difficulty switch
     {
@@ -79,7 +93,7 @@ public static class XpRules
     public static MatchXp? For(string program, string trialId, string? difficulty, string gradeId, int performance, bool secondary, int? stage)
     {
         var escalation = IsEscalation(program);
-        if (!escalation && !IsCore(program)) return null;
+        if (!escalation && !IsCore(program) && !IsEvent(program)) return null;
         if (escalation && stage is null) return null;
         if (IsMain(trialId) is not { } main || Completion(difficulty, main) is not { } done || !Grades.TryGetValue(gradeId, out var grade)) return null;
         return new MatchXp(done, main ? grade.Main : grade.Mk, Math.Clamp(performance, 0, MaxPerformance), secondary ? SecondaryXp : 0,
@@ -102,6 +116,9 @@ public static class XpRules
         for (var l = level; l < goal; l++) sum += Need(l);
         return Math.Max(0, sum);
     }
+
+    /// <summary>The XP event tokens give on the way to a sum: no more packs than it needs.</summary>
+    public static int EventXp(int tokens, int remaining) => Math.Min(tokens / EventPack, Trials(remaining, EventPackXp)) * EventPackXp;
 
     /// <summary>How many trials of <paramref name="each"/> XP a sum takes.</summary>
     public static int Trials(int remaining, int each) => remaining <= 0 ? 0 : (remaining + Math.Max(1, each) - 1) / Math.Max(1, each);

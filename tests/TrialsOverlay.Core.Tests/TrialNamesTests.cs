@@ -78,6 +78,7 @@ public class TrialNamesTests
         Assert.Equal(TrialCatalog.Ids.Concat(MapNames.LevelNames).OrderBy(i => i, StringComparer.Ordinal), trials.Keys.OrderBy(i => i, StringComparer.Ordinal));
         Assert.Equal("Malikâne", trials["release2_havana"]);
         Assert.Equal("Malikâne", trials["release2_saigon"]);
+        Assert.Equal("Malikâne", trials["release2_morphogenic"]);
         Assert.All(trials.Values, name => Assert.False(string.IsNullOrWhiteSpace(name)));
         Assert.Equal("Cinayeti Çöz", trials["RES_MT01"]);
         Assert.Equal("Yayını İptal Et", trials["TSR_MT01"]);

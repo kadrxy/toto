@@ -236,6 +236,8 @@
             </Setter.Value>
         </Setter>
         <Setter Property="ToolTipService.Placement" Value="Right"/>
+        <Setter Property="ToolTipService.HorizontalOffset" Value="2"/>
+        <Setter Property="ToolTipService.VerticalOffset" Value="7"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
@@ -279,6 +281,23 @@
                             <Setter TargetName="Icon" Property="Opacity" Value="0.5"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Every tooltip of the app (a dark plate in the cards' manner): the implicit style, so no element names it. TipFace writes the text. -->
+    <Style TargetType="ToolTip">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="HasDropShadow" Value="False"/>
+        <Setter Property="Placement" Value="Custom"/>
+        <Setter Property="CustomPopupPlacementCallback" Value="{x:Static local:TipFace.Under}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <local:TipFace Target="{Binding PlacementTarget, RelativeSource={RelativeSource TemplatedParent}}" Says="{TemplateBinding Content}"
+                                   Background="#F7141417" BorderBrush="#3D3D42" BorderThickness="1" CornerRadius="9" Padding="11,7,11,8"
+                                   SnapsToDevicePixels="True" UseLayoutRounding="True"/>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

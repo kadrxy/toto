@@ -32,6 +32,8 @@ public static class ProgressFile
             w.WriteNumber("level", s.Level);
             w.WriteNumber("xp", s.Xp);
             w.WriteNumber("tokens", s.Tokens);
+            w.WriteNumber("eventTokens", s.EventTokens);
+            w.WriteBoolean("useEvents", s.UseEvents);
             w.WriteNumber("goal", s.Goal);
             WriteTime(w, "levelAt", s.LevelAt);
             WriteTime(w, "lastRun", s.LastRun);
@@ -101,6 +103,8 @@ public static class ProgressFile
             Level = level,
             Xp = level is 0 or XpRules.MaxLevel ? 0 : (int)Whole(root, "xp", 0, XpRules.Need(level) - 1),
             Tokens = (int)Whole(root, "tokens", 0, XpRules.MaxTokens),
+            EventTokens = (int)Whole(root, "eventTokens", 0, XpRules.MaxEventTokens),
+            UseEvents = !(root.TryGetProperty("useEvents", out var use) && use.ValueKind == JsonValueKind.False),
             Goal = goal == 0 ? XpRules.MaxLevel : goal,
             LevelAt = Time(root, "levelAt"),
             LastRun = Time(root, "lastRun"),

@@ -142,6 +142,51 @@ public sealed class IslandPill : UserControl, IOverlayContent
         }
     }
 
+    HudSide mapSide = HudSide.Below;
+
+    /// <summary>
+    /// Where Kapsül hangs its line with the map and the difficulty (Ayarlar &gt; Düzen; no other design has one): under, over, left or right of its
+    /// pods. Beside them it shares <see cref="Limit"/> with them, and goes under them where the two have no room side by side. A change draws the
+    /// current model again at once, with no morph.
+    /// </summary>
+    public HudSide MapSide
+    {
+        get => mapSide;
+        set
+        {
+            if (value == mapSide) return;
+            mapSide = value;
+            if (Model is not null && design == IslandDesign.Capsule) Redraw();
+        }
+    }
+
+    // Kapsül's line with the map and its row of pods in the content drawn last, while there is such a line.
+    internal FrameworkElement? MapPart { get; set; }
+    internal FrameworkElement? PodsPart { get; set; }
+
+    /// <summary>
+    /// That line as it is drawn, in the drawn body's own coordinates (the ones of <see cref="ExtentChanged"/>'s size); empty where none is drawn.
+    /// Between two morphs, as <see cref="Show"/> without one leaves the pill.
+    /// </summary>
+    public Rect MapBounds => MapPart is { } part ? Drawn(part) : Rect.Empty;
+
+    /// <summary>The same for the pods beside that line; the whole body where no line is drawn.</summary>
+    public Rect PodsBounds => Drawn(MapPart is null ? body : PodsPart ?? body);
+
+    // Right after a redraw the body has not been laid out: it is here, as the window's layout would do it.
+    Rect Drawn(FrameworkElement part)
+    {
+        if (!host.IsMeasureValid || !host.IsArrangeValid || !body.IsMeasureValid || !body.IsArrangeValid)
+        {
+            BodyFit.MeasureAfter(this, new UIElement[] { host });
+            body.Arrange(new Rect(body.DesiredSize));
+        }
+        var box = new Rect(part.RenderSize);
+        if (part != body) box = part.TransformToAncestor(body).TransformBounds(box);
+        box.Scale(scale, scale);
+        return box;
+    }
+
     IIslandSkin SkinFor(IslandDesign value) => value switch
     {
         IslandDesign.Strip => new StripSkin(this),
@@ -381,5 +426,9 @@ public sealed class IslandPill : UserControl, IOverlayContent
 
     /// <summary>The air above and below every island kind, in DIPs (the owner, round 2: the pill looked cramped).</summary>
     public const double VerticalPadding = 4;
-    FrameworkElement Build(IslandModel m) => skin.Build(m);
+    FrameworkElement Build(IslandModel m)
+    {
+        MapPart = PodsPart = null;
+        return skin.Build(m);
+    }
 }

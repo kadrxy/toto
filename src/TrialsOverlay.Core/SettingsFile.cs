@@ -27,7 +27,6 @@ public static class SettingsFile
             w.WriteString("islandDesign", DesignName(settings.IslandDesign));
             WritePlace(w, "islandPlace", settings.IslandPlace);
             WritePlace(w, "panelPlace", settings.PanelPlace);
-            w.WriteBoolean("panel", settings.Panel);
             w.WriteString("theme", settings.Theme == AppTheme.Outlast ? "outlast" : "modern");
             w.WriteString("scale", ScaleName(settings.Scale));
             w.WriteString("font", FontName(settings.Font));
@@ -41,10 +40,20 @@ public static class SettingsFile
             WriteChord(w, "infoKey", keys.Info);
             w.WriteBoolean("background", settings.Background);
             w.WriteBoolean("startup", settings.StartWithWindows);
-            w.WriteBoolean("levelPanel", settings.LevelPanel);
             w.WriteString("levelDesign", LevelDesignName(settings.LevelDesign));
             WritePlace(w, "levelPlace", settings.LevelPlace);
             w.WriteNumber("levelSize", AppSettings.IsSize(settings.LevelSize) ? settings.LevelSize : 100);
+            WriteWhen(w, "island", settings.IslandWhen, settings.IslandOpacity);
+            WriteWhen(w, "panel", settings.PanelWhen, settings.PanelOpacity);
+            WriteWhen(w, "level", settings.LevelWhen, settings.LevelOpacity);
+            WriteWhen(w, "goal", settings.GoalWhen, settings.GoalOpacity);
+            WriteHidden(w, "islandHides", settings.IslandParts, IslandParts.All);
+            WriteHidden(w, "levelHides", settings.LevelParts, LevelParts.All);
+            w.WriteBoolean("panelNames", settings.PanelNames);
+            w.WriteString("mapSide", NameOf(settings.MapSide));
+            w.WriteString("goalSide", NameOf(settings.GoalSide));
+            WritePlace(w, "goalPlace", settings.GoalPlace);
+            w.WriteNumber("goalSize", AppSettings.IsSize(settings.GoalSize) ? settings.GoalSize : 100);
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -71,10 +80,73 @@ public static class SettingsFile
         if (!root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String || format.GetString() != FormatName) return AppSettings.Default;
         if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1) return AppSettings.Default;
         return new AppSettings(ReadDesign(root), ReadLanguage(root), ReadCursor(root), ReadTrue(root, "island"), ReadTrue(root, "islandInfo"), ReadIslandDesign(root),
-            ReadPlace(root, "islandPlace"), ReadPlace(root, "panelPlace"), ReadOn(root, "panel"), ReadTheme(root), ReadScale(root), ReadFont(root), ReadAmbient(root),
+            ReadPlace(root, "islandPlace"), ReadPlace(root, "panelPlace"), ReadTheme(root), ReadScale(root), ReadFont(root), ReadAmbient(root),
             ReadSize(root, "islandSize"), ReadSize(root, "panelSize"), ReadPerRow(root), ReadPanelFlow(root),
             ReadKeys(root), ReadTrue(root, "background"), ReadTrue(root, "startup"),
-            ReadOn(root, "levelPanel"), ReadLevelDesign(root), ReadPlace(root, "levelPlace"), ReadSize(root, "levelSize"));
+            ReadLevelDesign(root), ReadPlace(root, "levelPlace"), ReadSize(root, "levelSize"))
+        {
+            // "panel" and "levelPanel" are the switches of 26.12 and before.
+            IslandWhen = ReadWhen(root, "island", null), PanelWhen = ReadWhen(root, "panel", "panel"), LevelWhen = ReadWhen(root, "level", "levelPanel"),
+            GoalWhen = ReadWhen(root, "goal", null),
+            IslandOpacity = ReadOpacity(root, "island"), PanelOpacity = ReadOpacity(root, "panel"), LevelOpacity = ReadOpacity(root, "level"), GoalOpacity = ReadOpacity(root, "goal"),
+            IslandParts = IslandParts.All & ~ReadHidden<IslandParts>(root, "islandHides").Aggregate(IslandParts.None, (all, part) => all | part),
+            LevelParts = LevelParts.All & ~ReadHidden<LevelParts>(root, "levelHides").Aggregate(LevelParts.None, (all, part) => all | part),
+            PanelNames = ReadOn(root, "panelNames"),
+            MapSide = ReadNamed(root, "mapSide", HudSide.Below) is var side && side == HudSide.Free ? HudSide.Below : side,
+            GoalSide = ReadNamed(root, "goalSide", HudSide.Below), GoalPlace = ReadPlace(root, "goalPlace"), GoalSize = ReadSize(root, "goalSize"),
+        };
+    }
+
+    // "<piece>Show", "<piece>Seconds" and "<piece>Opacity".
+    static void WriteWhen(Utf8JsonWriter w, string piece, HudWhen when, int opacity)
+    {
+        when = when.Valid();
+        w.WriteString(piece + "Show", NameOf(when.Show));
+        w.WriteNumber(piece + "Seconds", when.Seconds);
+        w.WriteNumber(piece + "Opacity", HudSize.IsOpacity(opacity) ? opacity : HudSize.Opaque);
+    }
+
+    /// <summary>The piece's show and time; without a show, the old switch <paramref name="was"/> says never when it is exactly false.</summary>
+    static HudWhen ReadWhen(JsonElement root, string piece, string? was)
+    {
+        var show = ReadNamed(root, piece + "Show", was is not null && !ReadOn(root, was) ? HudShow.Off : HudShow.Always);
+        return new HudWhen(show, Number(root, piece + "Seconds") ?? HudWhen.DefaultSeconds).Valid();
+    }
+
+    static int ReadOpacity(JsonElement root, string piece) =>
+        Number(root, piece + "Opacity") is { } percent && HudSize.IsOpacity(percent) ? percent : HudSize.Opaque;
+
+    static int? Number(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
+
+    // The parts left out, by name, so a part a later version adds shows in older settings.
+    static void WriteHidden<T>(Utf8JsonWriter w, string name, T shown, T all) where T : struct, Enum
+    {
+        w.WriteStartArray(name);
+        foreach (var part in Enum.GetValues<T>())
+            if (IsOne(part) && all.HasFlag(part) && !shown.HasFlag(part)) w.WriteStringValue(NameOf(part));
+        w.WriteEndArray();
+    }
+
+    static IEnumerable<T> ReadHidden<T>(JsonElement root, string name) where T : struct, Enum
+    {
+        if (!root.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array) return Array.Empty<T>();
+        var names = list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()).ToHashSet();
+        return Enum.GetValues<T>().Where(part => IsOne(part) && names.Contains(NameOf(part)));
+    }
+
+    // One part, not none, nor several under one name.
+    static bool IsOne<T>(T part) where T : struct, Enum => System.Numerics.BitOperations.PopCount(Convert.ToUInt32(part)) == 1;
+
+    static string NameOf<T>(T value) where T : struct, Enum => value.ToString().ToLowerInvariant();
+
+    static T ReadNamed<T>(JsonElement root, string name, T fallback) where T : struct, Enum
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String) return fallback;
+        var text = value.GetString();
+        foreach (var known in Enum.GetValues<T>())
+            if (NameOf(known) == text) return known;
+        return fallback;
     }
 
     static DesignId ReadDesign(JsonElement root) =>

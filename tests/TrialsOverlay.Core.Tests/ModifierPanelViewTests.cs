@@ -34,6 +34,22 @@ public sealed class ModifierPanelViewTests
         Assert.Equal(new[] { "ColdMines", "PrimeTime" }, Ids(list));
     }
 
+    [Fact] public void Says_ANewRunIsNews_TheEndOfOneIsNot()
+    {
+        var at = new DateTime(2026, 12, 29, 20, 0, 0, DateTimeKind.Utc);
+        var run = Run("CHJ_MT02", "ColdMines", "invasion_global", "PrimeTime") with { RunStart = at };
+        var said = ModifierPanelView.Says(run, null);
+        Assert.Equal((at, "ColdMines|PrimeTime"), said);
+        // Back in the lobby the panel still shows that run's.
+        var last = new LastTrial(run with { EndedAt = at.AddMinutes(20) }, NetworkInfo.Unknown);
+        Assert.Equal(said, ModifierPanelView.Says(TrialState.Inactive, last));
+        // The same trial again, with the same modifiers, and one that comes later in the run.
+        var again = run with { RunStart = at.AddMinutes(25) };
+        Assert.NotEqual(said, ModifierPanelView.Says(again, last));
+        Assert.NotEqual(ModifierPanelView.Says(again, last), ModifierPanelView.Says(again with { Modifiers = again.Modifiers.Add("BadTrip1") }, last));
+        Assert.Equal((null, ""), ModifierPanelView.Says(TrialState.Inactive, null));
+    }
+
     [Fact] public void NoActiveRun_GivesTheLastTrialsModifiers()
     {
         var list = ModifierPanelView.For(TrialState.Inactive, Last("EasyMode", "LargeGiftsSecondaryObj"));

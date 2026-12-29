@@ -17,11 +17,11 @@ public sealed partial class CalculatorView
     readonly TextBox levelBox = NumberBox(18, 2);
     readonly TextBox xpBox = NumberBox(18, 4);
     readonly TextBox tokensBox = NumberBox(18, 4);
+    readonly TextBox eventBox = NumberBox(18, 4);
     readonly StackPanel levelLabel = LabelHost();
     readonly StackPanel xpLabel = LabelHost();
-    readonly StackPanel formTokensLabel = LabelHost();
     readonly TextBlock needText = ProgressParts.Figures("", 12, FontWeights.SemiBold, Faint);
-    readonly Border levelField, xpField, tokensField;
+    readonly Border levelField, xpField, tokensField, eventField;
     readonly Button saveButton = new();
     readonly Button cancelButton = new();
 
@@ -30,7 +30,7 @@ public sealed partial class CalculatorView
     readonly HashSet<TextBox> typed = [];
     bool filling;
 
-    TextBox[] FormBoxes => [prestigeBox, levelBox, xpBox, tokensBox];
+    TextBox[] FormBoxes => [prestigeBox, levelBox, xpBox, tokensBox, eventBox];
 
     Grid BuildForm()
     {
@@ -52,11 +52,14 @@ public sealed partial class CalculatorView
         Place(head, shield, 0);
         Place(head, formTitle, 1);
 
-        needText.Margin = new Thickness(0, 0, 11, 0);
-        var fields = Columns(new GridLength(88), Star, new GridLength(124), Star, new GridLength(76));
+        needText.Margin = new Thickness(0, 0, 9, 0);
+        var fields = Columns(new GridLength(48), Star, new GridLength(117), Star, new GridLength(62), Star, new GridLength(65));
         Place(fields, Middle(LabelRow(levelLabel), levelField), 0);
         Place(fields, Middle(LabelRow(xpLabel), xpField), 2);
-        Place(fields, Middle(LabelRow(formTokensLabel), tokensField), 4);
+        Place(fields, Middle(TokenLabel(TokenKind.Rebirth), tokensField), 4);
+        Place(fields, Middle(TokenLabel(TokenKind.Event), eventField), 6);
+        // A label that had to shrink is lower than the others; the fields stand on one line all the same.
+        foreach (FrameworkElement field in fields.Children) field.VerticalAlignment = VerticalAlignment.Bottom;
 
         saveButton.SetResourceReference(StyleProperty, "PrimaryButton");
         cancelButton.SetResourceReference(StyleProperty, "SecondaryButton");
@@ -71,7 +74,8 @@ public sealed partial class CalculatorView
 
         prestigeBox.TextChanged += (_, _) => prestigeBox.FontSize = BadgeSize(prestigeBox.Text);
         levelBox.TextChanged += (_, _) => ShowNeed();
-        foreach (var (box, field) in new[] { (prestigeBox, null), (levelBox, levelField), (xpBox, xpField), (tokensBox, (Border?)tokensField) })
+        foreach (var (box, field) in new[]
+                 { (prestigeBox, null), (levelBox, levelField), (xpBox, xpField), (tokensBox, tokensField), (eventBox, (Border?)eventField) })
             box.TextChanged += (_, _) => OnTyped(box, field);
 
         var rows = Rows(GridLength.Auto, Star, GridLength.Auto, Star, GridLength.Auto);
@@ -87,11 +91,11 @@ public sealed partial class CalculatorView
         formTitle.Text = WindowText.ProgressYourLevel;
         SettingsView.SetLabel(levelLabel, WindowText.ProgressLevel);
         SettingsView.SetLabel(xpLabel, WindowText.ProgressXp);
-        SettingsView.SetLabel(formTokensLabel, WindowText.ProgressTokens);
         Caption(prestigeBox, WindowText.ProgressPrestige);
         AutomationProperties.SetName(levelBox, WindowText.ProgressLevel);
         AutomationProperties.SetName(xpBox, WindowText.ProgressXp);
-        AutomationProperties.SetName(tokensBox, WindowText.ProgressTokens);
+        Caption(tokensBox, WindowText.ProgressTokens);
+        Caption(eventBox, WindowText.ProgressEventTokens);
         saveButton.Content = WindowText.Save;
         AutomationProperties.SetName(saveButton, WindowText.Save);
         cancelButton.Content = WindowText.AccessCancel;
@@ -107,14 +111,17 @@ public sealed partial class CalculatorView
         // The first form takes the level of the stats page, whenever it comes, until the player typed something.
         if (editing || typed.Count > 0) return;
         var known = store?.Suggested;
-        Fill(known is { Prestige: > 0 } p ? Plain(p.Prestige) : "", known is { } l ? Plain(l.Level) : "", "", "");
+        Fill(known is { Prestige: > 0 } p ? Plain(p.Prestige) : "", known is { } l ? Plain(l.Level) : "", "", "", "");
     }
 
-    void Fill(string prestige, string level, string xp, string tokens)
+    void Fill(string prestige, string level, string xp, string tokens, string events)
     {
         filling = true;
         foreach (var (box, field, text) in new[]
-                 { (prestigeBox, null, prestige), (levelBox, levelField, level), (xpBox, xpField, xp), (tokensBox, (Border?)tokensField, tokens) })
+                 {
+                     (prestigeBox, null, prestige), (levelBox, levelField, level), (xpBox, xpField, xp), (tokensBox, tokensField, tokens),
+                     (eventBox, (Border?)eventField, events),
+                 })
         {
             if (box.Text == text || typed.Contains(box)) continue;
             box.Text = text;
@@ -126,7 +133,8 @@ public sealed partial class CalculatorView
     void FillState()
     {
         var state = State;
-        Fill(state.Prestige > 0 ? Plain(state.Prestige) : "", Plain(state.Level), Plain(state.Xp), Plain(state.Tokens));
+        Fill(state.Prestige > 0 ? Plain(state.Prestige) : "", Plain(state.Level), Plain(state.Xp), Plain(state.Tokens),
+            state.EventTokens > 0 ? Plain(state.EventTokens) : "");
     }
 
     /// <summary>Gives <paramref name="other"/> the open form and what is typed in it (a theme switch).</summary>
@@ -134,7 +142,7 @@ public sealed partial class CalculatorView
     {
         if (!editing && typed.Count == 0) return;
         other.editing = editing;
-        other.Fill(prestigeBox.Text, levelBox.Text, xpBox.Text, tokensBox.Text);
+        other.Fill(prestigeBox.Text, levelBox.Text, xpBox.Text, tokensBox.Text, eventBox.Text);
         foreach (var (mine, its) in FormBoxes.Zip(other.FormBoxes))
             if (typed.Contains(mine)) other.typed.Add(its);
     }
@@ -151,7 +159,7 @@ public sealed partial class CalculatorView
     {
         editing = false;
         typed.Clear();
-        foreach (var field in new[] { levelField, xpField, tokensField }) Mark(field, false);
+        foreach (var field in new[] { levelField, xpField, tokensField, eventField }) Mark(field, false);
         Refresh(false);
         editButton.Focus();
     }
@@ -175,7 +183,7 @@ public sealed partial class CalculatorView
         }
         editing = false;
         typed.Clear();
-        store.Enter(Typed(prestigeBox) ?? 0, level!.Value, Typed(xpBox) ?? 0, Typed(tokensBox) ?? 0, DateTime.Now);
+        store.Enter(Typed(prestigeBox) ?? 0, level!.Value, Typed(xpBox) ?? 0, Typed(tokensBox) ?? 0, DateTime.Now, Typed(eventBox) ?? 0);
         Refresh(true);
         editButton.Focus();
     }
@@ -226,7 +234,7 @@ public sealed partial class CalculatorView
         int.TryParse(box.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
 
     /// <summary>A text box without a look of its own that takes digits only, however they come (keys, a paste, an input method).</summary>
-    static TextBox NumberBox(double size, int length)
+    internal static TextBox NumberBox(double size, int length)
     {
         var box = new TextBox
         {
@@ -272,6 +280,9 @@ public sealed partial class CalculatorView
 
     static void HideWhenTyped(UIElement hint, TextBox box) =>
         box.TextChanged += (_, _) => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+
+    // The game's own token over its field; the field has the name.
+    static TokenIcon TokenLabel(TokenKind kind) => new(kind, 20) { Margin = new Thickness(1, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Left };
 
     static Viewbox LabelRow(StackPanel label)
     {

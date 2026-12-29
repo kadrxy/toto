@@ -13,34 +13,11 @@ namespace TrialsOverlay.App;
 /// The Tasarım page: the theme row (two cards with a vector picture of each theme, <see cref="ThemePreview"/>), in the Modern theme the
 /// Ambiyans ışığı switch card (<see cref="BindAmbient"/>), in the Outlast theme the three cards that pick the Canlı durum design, each
 /// with a picture of the live view in that design (drawn the first time the page shows, <see cref="EnsureCards"/>), the island-design
-/// row and the level panel's (<see cref="BindLevel"/>); all but the theme row scroll when the page runs out of room.
+/// row and the level panel's (<see cref="BindLevel"/>), drawn from the player's own level (<see cref="BindGoal"/>); all but the theme row
+/// scroll when the page runs out of room.
 /// </summary>
 public partial class DesignPage : UserControl
 {
-    // Hosts a picker miniature: a picture only. Hidden from the accessibility tree (the card button carries the
-    // name) and unreachable by any keyboard navigation, so its inner buttons can never be invoked.
-    sealed class PictureHost : Decorator
-    {
-        public PictureHost()
-        {
-            Focusable = false;
-            IsHitTestVisible = false;
-            KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.None);
-            KeyboardNavigation.SetControlTabNavigation(this, KeyboardNavigationMode.None);
-            KeyboardNavigation.SetDirectionalNavigation(this, KeyboardNavigationMode.None);
-        }
-
-        protected override AutomationPeer OnCreateAutomationPeer() => new HiddenPeer(this);
-
-        sealed class HiddenPeer : FrameworkElementAutomationPeer
-        {
-            public HiddenPeer(FrameworkElement owner) : base(owner) { }
-            protected override List<AutomationPeer>? GetChildrenCore() => null;
-            protected override bool IsControlElementCore() => false;
-            protected override bool IsContentElementCore() => false;
-        }
-    }
-
     // One entry per picker card.
     sealed class DesignCard
     {
@@ -111,6 +88,10 @@ public partial class DesignPage : UserControl
     string? _islandError;
     string? _levelError;
     string? _ambientError;
+    // İlerleme's state: the player's own level in the miniatures; null in a shell without data.
+    ProgressStore? _progress;
+    // What the level miniatures show; null: their texts are of an earlier language or font.
+    LevelView? _levelsDrawn;
 
     public DesignPage()
     {
@@ -122,6 +103,49 @@ public partial class DesignPage : UserControl
         AmbientSwitch.FlowDirection = FlowDirection.LeftToRight;
         AmbientSwitchHost.Child = AmbientSwitch;
         ApplyAmbientText();
+        IsVisibleChanged += (_, _) => FollowGoal();
+    }
+
+    /// <summary>The player's own level comes from <paramref name="progress"/>; the page follows it while it is shown.</summary>
+    public void BindGoal(ProgressStore progress)
+    {
+        ReleaseGoal();
+        _progress = progress;
+        progress.Changed += FollowGoal;
+        DrawLevels();
+    }
+
+    /// <summary>Stops following the store (the shell is being replaced).</summary>
+    public void ReleaseGoal()
+    {
+        if (_progress is not null) _progress.Changed -= FollowGoal;
+    }
+
+    void FollowGoal()
+    {
+        if (IsVisible) DrawLevels();
+    }
+
+    /// <summary>The looks in use, picked on Düzen: their cards show the picked state, without a pick.</summary>
+    public void ShowLooks(IslandDesign island, LevelDesign level)
+    {
+        if (_islandDesign != island)
+        {
+            _islandDesign = island;
+            UpdateIslandCards(false);
+        }
+        if (_levelDesign == level) return;
+        _levelDesign = level;
+        UpdateLevelCards(false);
+    }
+
+    void DrawLevels()
+    {
+        if (_levelCards.Count == 0) return;
+        var view = HudSamples.Level(_progress?.State, false);
+        if (view == _levelsDrawn) return;
+        _levelsDrawn = view;
+        foreach (var card in _levelCards) card.Panel.Show(view, card.Design);
     }
 
     /// <summary>The Ambiyans ışığı switch (on: the ambient light shows behind the Modern shell).</summary>
@@ -355,8 +379,9 @@ public partial class DesignPage : UserControl
             var levelName = WindowText.LevelDesignName(card.Design);
             card.Label.Text = levelName;
             AutomationProperties.SetName(card.Card.Button, LevelCardName(levelName));
-            card.Panel.Show(PreviewData.LevelSample(), card.Design);
         }
+        _levelsDrawn = null;
+        DrawLevels();
         foreach (var card in _cards)
         {
             var name = WindowText.DesignName(card.Design);
@@ -427,14 +452,15 @@ public partial class DesignPage : UserControl
         ShowLevelError(null);
         SettingsView.SetLabel(LevelLabel, WindowText.LayoutLevel);
         var designs = Enum.GetValues<LevelDesign>();
+        var view = _levelsDrawn = HudSamples.Level(_progress?.State, false);
         Columns(LevelCards, designs.Length);
         for (var i = 0; i < designs.Length; i++)
         {
             var design = designs[i];
             var panel = new LevelPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            panel.Show(PreviewData.LevelSample(), design);
+            panel.Show(view, design);
             var name = WindowText.LevelDesignName(design);
-            var (card, label) = SceneCard(panel, name, LevelCardName(name));
+            var (card, label) = SceneCard(panel, name, LevelCardName(name), LevelSceneHeight);
             card.Button.Click += (_, _) =>
             {
                 if (design == _levelDesign) return;
@@ -471,13 +497,13 @@ public partial class DesignPage : UserControl
     }
 
     // A picker card: the element scaled down to a dark scene, its name under it.
-    (PickCard Card, TextBlock Label) SceneCard(UIElement element, string name, string fullName)
+    (PickCard Card, TextBlock Label) SceneCard(UIElement element, string name, string fullName, double height = IslandSceneHeight)
     {
         var scene = new Border
         {
             Background = (Brush)FindResource("SceneBack"),
             CornerRadius = new CornerRadius(6),
-            Height = IslandSceneHeight,
+            Height = height,
             Child = new Viewbox { Child = element, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(8, 6, 8, 6) },
         };
         var picture = new PictureHost { Child = scene };
@@ -498,6 +524,8 @@ public partial class DesignPage : UserControl
     }
 
     const double IslandSceneHeight = 72;
+    // The level panel is higher than the island, most of all the ring.
+    const double LevelSceneHeight = 96;
 
     void UpdateIslandCards(bool animate)
     {

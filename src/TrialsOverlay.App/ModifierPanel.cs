@@ -10,6 +10,7 @@ namespace TrialsOverlay.App;
 /// The trial's modifiers as the game's ESC menu lists them: up to sixteen 76 DIP columns, each the game's own 40 DIP icon with the
 /// modifier's name under it (Courier Prime bold, upper case, up to three lines, an ellipsis past that), in lines of
 /// <see cref="PanelShape.PerRow"/> cells side by side (rows) or one under the other (columns) as <see cref="PanelGrid"/> arranges them.
+/// Without the names (Ayarlar &gt; Düzen) a cell is its icon alone, and as wide.
 /// Each line has a dark plate of its own and the window stays clear between and around the plates. The panel is drawn at its
 /// <see cref="PanelShape.Size"/>, smaller when it would not fit the game's area (<see cref="PanelFit.Scale"/>). The grid reads left to
 /// right in every language (a symbol is data); a name flows right to left only when it holds an Arabic letter
@@ -104,8 +105,9 @@ public sealed class ModifierPanel : ContentControl, IOverlayContent
     /// The panel is drawn at the shape's size, or at what <see cref="PanelFit.Scale"/> leaves of it in <paramref name="room"/> (the game's
     /// area in DIPs; null: no fit). At 100 % it snaps to the screen's device pixels, unless its size so rounded outgrows the room: then it is
     /// drawn at 100 % unrounded. Raises <see cref="ExtentChanged"/> once with the drawn size (0 x 0 for an empty list, which draws no plate).
+    /// <paramref name="names"/> false: only the icons, in cells of their own size; a cell keeps its accessible name.
     /// </summary>
-    public void Show(IReadOnlyList<IslandModifier> modifiers, HudAnchor horizontal, HudAnchor vertical, PanelShape? shape = null, Size? room = null)
+    public void Show(IReadOnlyList<IslandModifier> modifiers, HudAnchor horizontal, HudAnchor vertical, PanelShape? shape = null, Size? room = null, bool names = true)
     {
         shape ??= PanelShape.Default;
         var grid = PanelGrid.Of(modifiers.Count, shape.PerRow, shape.Flow, horizontal, vertical);
@@ -127,7 +129,7 @@ public sealed class ModifierPanel : ContentControl, IOverlayContent
         // every screen (rounded at 150 % a 1 DIP rim takes 2 device pixels, 4/3 DIP, and a column of eight would be 696.67 DIP, not 696).
         BodyFit.Round(this, false);
         var cells = new FrameworkElement[grid.Shown];
-        for (var i = 0; i < cells.Length; i++) cells[i] = grid.Plus > 0 && i == cells.Length - 1 ? PlusOf(grid.Plus) : CellOf(modifiers[i]);
+        for (var i = 0; i < cells.Length; i++) cells[i] = grid.Plus > 0 && i == cells.Length - 1 ? PlusOf(grid.Plus, names) : CellOf(modifiers[i], names);
         var lines = new StackPanel { Orientation = grid.Columns ? Orientation.Horizontal : Orientation.Vertical, FlowDirection = FlowDirection.LeftToRight };
         foreach (var line in grid.Lines)
         {
@@ -173,20 +175,21 @@ public sealed class ModifierPanel : ContentControl, IOverlayContent
     }
 
     // One column: the icon at the top, centred, and the modifier's name under it; the column is named with the name.
-    static FrameworkElement CellOf(IslandModifier modifier)
+    static FrameworkElement CellOf(IslandModifier modifier, bool names)
     {
-        var column = NewColumn();
+        var column = NewColumn(names);
         var icon = IconOf(modifier);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Top;
         column.Children.Add(icon);
+        AutomationProperties.SetName(column, modifier.Label);
+        if (!names) return column;
         var flow = FlowOf(modifier.Label);
         var label = LabelBlock(modifier.Label, LabelSizeFor(modifier.Label, flow), flow);
         label.MaxHeight = LabelLine * LabelLines;
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         label.Margin = new Thickness(0, LabelGap, 0, 0);
         column.Children.Add(label);
-        AutomationProperties.SetName(column, modifier.Label);
         return column;
     }
 
@@ -267,9 +270,9 @@ public sealed class ModifierPanel : ContentControl, IOverlayContent
     }
 
     // The "+N" for the modifiers left out: a 40 DIP circle at the top of its column, no name under it.
-    static FrameworkElement PlusOf(int hidden)
+    static FrameworkElement PlusOf(int hidden, bool names)
     {
-        var column = NewColumn();
+        var column = NewColumn(names);
         var plus = SymbolCell.Plus(hidden, Icon, false, CellShape.Circle);
         plus.HorizontalAlignment = HorizontalAlignment.Center;
         plus.VerticalAlignment = VerticalAlignment.Top;
@@ -278,9 +281,9 @@ public sealed class ModifierPanel : ContentControl, IOverlayContent
         return column;
     }
 
-    static StackPanel NewColumn() => new()
+    static StackPanel NewColumn(bool names) => new()
     {
-        Orientation = Orientation.Vertical, Width = Column, VerticalAlignment = VerticalAlignment.Top,
+        Orientation = Orientation.Vertical, Width = names ? Column : Icon, VerticalAlignment = VerticalAlignment.Top,
         FlowDirection = FlowDirection.LeftToRight, IsHitTestVisible = false,
     };
 }

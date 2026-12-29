@@ -25,6 +25,15 @@ public sealed class ProgressStateTests
         Assert.Equal(XpRules.LobbyMinutes + 2, runs.MinutesEach);
     }
 
+    // The owner's screens of 2026-12-28: level 36 with 1885 XP before it, 41 after it.
+    [Fact] public void ARebirthInTheMansion_RaisesTheLevelLikeAnyOther()
+    {
+        var before = Level87 with { Level = 36, Xp = 1885, Tokens = 335 };
+        var s = before.With(Rebirth(1, 11.6) with { TrialId = "release2_morphogenic_hard" });
+        Assert.Equal((41, 1335, 10000, 235, false), (s.Level, s.Xp, s.LastGain, s.Tokens, s.Unsure));
+        Assert.Equal((before.Rebirths + 1, before.RebirthMinutes + 11.6, before.Runs.Count), (s.Rebirths, s.RebirthMinutes, s.Runs.Count));
+    }
+
     [Fact] public void ARebirth_IsTenThousandXp_CostsTokens_AndIsNoTrial()
     {
         var s = Level87.With(Rebirth(1));
@@ -134,6 +143,73 @@ public sealed class ProgressStateTests
         // A goal that is behind the new level goes back to the last one.
         Assert.Equal(99, (ProgressState.Empty with { Goal = 60 }).Entered(1, 80, 0, 0, T0).Goal);
         Assert.Equal(60, (ProgressState.Empty with { Goal = 60 }).Entered(1, 20, 0, 0, T0).Goal);
+    }
+
+    // The owner's screen of 2026-12-29: 397 event tokens are 13 packs of 30, 500 XP each.
+    [Fact] public void EventTokens_ShortenBothWays_AndNoTrialChangesThem()
+    {
+        var s = Level87.With(Match(-10)) with { Goal = 90, EventTokens = 397 };
+        Assert.Equal(6500, s.EventXp);
+        var plan = ProgressPlan.For(s)!;
+        Assert.Equal((9340, 2), (plan.Remaining, plan.Trials));
+        Assert.Equal(plan.Trials, ProgressPlan.Steps(s, 6)[^1].Trials);
+        // No more packs than the goal needs; nothing is left to play then.
+        var near = s with { Goal = 88 };
+        Assert.Equal((2500, 0, 0, 0), (near.EventXp, ProgressPlan.For(near)!.Trials, ProgressPlan.For(near)!.RebirthTrials, ProgressPlan.For(near)!.Rebirths));
+        Assert.Equal(0, (s with { EventTokens = 29 }).EventXp);
+        Assert.Equal(397, s.With(Match(1)).With(Rebirth(10)).EventTokens);
+        Assert.Equal(397, ProgressFile.Parse(ProgressFile.Serialize(s)).EventTokens);
+        Assert.Equal(9999, ProgressState.Empty.Entered(1, 80, 0, 0, T0, 50000).EventTokens);
+    }
+
+    // The plan's switch: the tokens stay, the plan and its bars count without them.
+    [Fact] public void EventTokensLeftOut_ChangeNoWay_AndAreStillThere()
+    {
+        var s = Level87.With(Match(-10)) with { Goal = 90, EventTokens = 397 };
+        Assert.True(s.UseEvents);
+        var saved = 0;
+        var store = new ProgressStore(s, _ => { saved++; return null; });
+        store.UseEvents(true);
+        Assert.Equal(0, saved);
+        store.UseEvents(false);
+        var off = store.State;
+        Assert.Equal((1, 397, 6500, 0), (saved, off.EventTokens, off.EventWorth, off.EventXp));
+        Assert.Equal((9340, 4), (ProgressPlan.For(off)!.Remaining, ProgressPlan.For(off)!.Trials));
+        Assert.Equal(4, ProgressPlan.Steps(off, 6)[^1].Trials);
+        Assert.Equal(ProgressPlan.Steps(s with { EventTokens = 0 }, 6), ProgressPlan.Steps(off, 6));
+        Assert.False(ProgressFile.Parse(ProgressFile.Serialize(off)).UseEvents);
+        Assert.False(off.With(Match(1)).Entered(18, 40, 0, 0, T0, 60).UseEvents);
+        // On in a file of an older version, and with anything but false.
+        Assert.True(ProgressFile.Parse(ProgressFile.Serialize(off).Replace("\"useEvents\": false", "\"useEvents\": 0")).UseEvents);
+        Assert.True(ProgressFile.Parse(ProgressFile.Serialize(off).Replace("\"useEvents\": false,", "")).UseEvents);
+    }
+
+    // A task's reward and event tokens spent: the log names neither, the player adds them.
+    [Fact] public void Added_RaisesTheLevel_AndSpendsEventTokens()
+    {
+        var s = ProgressState.Empty.Entered(18, 55, 1385, 160, T0, 415);
+        var task = s.Added(250);
+        Assert.Equal((55, 1635, 250, 415, 160), (task.Level, task.Xp, task.LastGain, task.EventTokens, task.Tokens));
+        var pack = s.Added(0, 1);
+        Assert.Equal((55, 1885, 500, 385), (pack.Level, pack.Xp, pack.LastGain, pack.EventTokens));
+        Assert.Equal((56, 135), (s.Added(1375).Level, s.Added(1375).Xp));
+        // No more packs than there are, nothing without a level or at the last one, and a match after it counts as ever.
+        Assert.Equal((13 * 500, 25), (s.Added(0, 99).LastGain, s.Added(0, 99).EventTokens));
+        Assert.Same(s, s.Added(0));
+        Assert.Same(ProgressState.Empty, ProgressState.Empty.Added(250));
+        var top = s with { Level = 99, Xp = 0 };
+        Assert.Same(top, top.Added(250, 1));
+        Assert.Equal(1635 + 2650 - XpRules.Need(55), task.With(Match(1)).Xp);
+    }
+
+    [Fact] public void ReadyRebirths_AreThoseTheTokensPayNow()
+    {
+        var s = ProgressState.Empty.With(Match(1)).Entered(18, 48, 1110, 245, T0);
+        var plan = ProgressPlan.For(s)!;
+        Assert.True(plan.Rebirths > 2);
+        Assert.Equal(2, plan.ReadyRebirths);
+        Assert.Equal(1, ProgressPlan.For(s with { Goal = 50 })!.ReadyRebirths);
+        Assert.Equal(0, ProgressPlan.For(s with { Tokens = 95 })!.ReadyRebirths);
     }
 
     [Fact] public void ThePlan_CountsBothWays()

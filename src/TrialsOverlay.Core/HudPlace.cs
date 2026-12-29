@@ -21,6 +21,9 @@ public sealed record HudPlace(double X, double Y)
     /// <summary>The level panel: at the right edge, over the rig and the name the game shows in the corner.</summary>
     public static HudPlace LevelDefault { get; } = new(1, 0.85);
 
+    /// <summary>The goal counter off the level panel: at the right edge, over that panel's default place.</summary>
+    public static HudPlace GoalDefault { get; } = new(1, 0.7);
+
     public HudAnchor Horizontal => AnchorOf(X);
     public HudAnchor Vertical => AnchorOf(Y);
 

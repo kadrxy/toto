@@ -12,38 +12,24 @@ namespace TrialsOverlay.App;
 /// <see cref="Background"/> keeps and saves Genel's background switch and shows or drops the tray icon. <see cref="Startup"/> keeps and saves
 /// Genel's start with Windows switch and writes or removes the Run value (never in <c>--preview</c>); its answer is the save error, else the
 /// Run value's. <see cref="Ambient"/> keeps and saves Tasarım's Ambiyans ışığı switch (the shell has shown or taken away its light).
-/// <see cref="Level"/> is the level panel's four picks.
+/// <see cref="Hud"/> is everything about the pieces over the game, whole: Düzen's settings and Tasarım's looks.
 /// </summary>
 public sealed record ShellPicks(
     Func<DesignId, string?> Design,
-    Func<IslandDesign, string?> IslandDesign,
     Func<string, string?> Language,
     Func<CursorChoice, string?> Cursor,
     Func<bool, string?> Island,
     Func<(double Width, double Height)> LayoutArea,
-    Func<HudPlace, HudPlace, string?> Places,
-    Func<bool, string?> Panel,
+    Func<HudSetup, string?> Hud,
     Func<AppTheme, string?> Theme,
     Func<UiScale, string?> Scale,
     Func<FontChoice, string?> Font,
-    Func<int, string?> IslandSize,
-    Func<PanelShape, string?> PanelShape,
     Func<KeyBindings, string?> Keys,
     Func<IHotkeys> KeyProbe,
     Action<bool> PauseKeys,
     Func<bool, string?> Background,
     Func<bool, string?> Startup,
-    Func<bool, string?> Ambient)
-{
-    public LevelPicks Level { get; init; } = LevelPicks.None;
-}
-
-/// <summary>The app's side of the level panel's picks: its look (Tasarım), its place, its switch and its size (Düzen); the same rules as <see cref="ShellPicks"/>.</summary>
-public sealed record LevelPicks(Func<LevelDesign, string?> Design, Func<HudPlace, string?> Place, Func<bool, string?> Shown, Func<int, string?> Size)
-{
-    /// <summary>Picks that keep nothing.</summary>
-    public static LevelPicks None { get; } = new(_ => null, _ => null, _ => null, _ => null);
-}
+    Func<bool, string?> Ambient);
 
 /// <summary>
 /// The one place a shell is built and bound, for the app and the render harness alike: the theme in the application's resources,
@@ -54,10 +40,10 @@ public static class ShellSetup
 {
     /// <summary>
     /// Installs <paramref name="settings"/>' theme in the application's resources (every view reads its StaticResources there), builds
-    /// a shell with the theme's fonts for the UI font, shows the design and binds Tasarım, Genel, Düzen (its places and its sizes), the
+    /// a shell with the theme's fonts for the UI font, shows the design and binds Tasarım, Genel, Düzen, the
     /// interface size row, the font row, the background and startup switches, Kısayollar (the chords, the probe and the pause), the theme cards and
     /// the ambient switch in <paramref name="language"/>; the shell's ambient light is on or off as saved. Each pick does the shell's own part first (a
-    /// design shows in Canlı durum, an island design in Düzen's miniature, a language or a font re-texts the shell, the ambient switch shows or takes away
+    /// design shows in Canlı durum, a look picked on Tasarım on Düzen and the other way round, a language or a font re-texts the shell, the ambient switch shows or takes away
     /// the light), then calls the app's pick, and
     /// hides every save-error line when that returns null: settings are saved whole, so a save that worked persisted every field.
     /// </summary>
@@ -72,7 +58,9 @@ public static class ShellSetup
         shell.Live.SetDesign(settings.Design);
         var view = shell.Settings;
         view.BindDesign(settings.Design, Pick(shell, picks.Design, shell.Live.SetDesign));
-        view.BindIslandDesign(settings.IslandDesign, Pick(shell, picks.IslandDesign, view.SetLayoutDesign));
+        view.Layout.Bind(settings.Hud, picks.LayoutArea, Pick(shell, picks.Hud, hud => view.Design.ShowLooks(hud.Island.Design, hud.Level.Design)));
+        view.BindIslandDesign(settings.IslandDesign, design => view.Layout.Pick(hud => hud with { Island = hud.Island with { Design = design } }));
+        view.Design.BindLevel(settings.LevelDesign, design => view.Layout.Pick(hud => hud with { Level = hud.Level with { Design = design } }));
         view.BindGeneral(language, settings.Cursor, settings.Island,
             Pick(shell, picks.Language, id =>
             {
@@ -80,11 +68,6 @@ public static class ShellSetup
                 shell.ApplyLanguage();
             }),
             Pick(shell, picks.Cursor), Pick(shell, picks.Island));
-        view.BindLayout(settings.IslandAt, settings.PanelAt, settings.Panel, settings.IslandDesign, picks.LayoutArea,
-            (island, panel) => Saved(shell, picks.Places(island, panel)), Pick(shell, picks.Panel));
-        view.Layout.BindSizes(settings.IslandSize, PanelShape.Of(settings), Pick(shell, picks.IslandSize), Pick(shell, picks.PanelShape));
-        view.Layout.BindLevel(LevelSetup.Of(settings), Pick(shell, picks.Level.Place), Pick(shell, picks.Level.Shown), Pick(shell, picks.Level.Size));
-        view.Design.BindLevel(settings.LevelDesign, Pick(shell, picks.Level.Design, view.Layout.SetLevelDesign));
         view.BindScale(settings.Scale, Pick(shell, picks.Scale));
         // The shell's fonts are rewritten and the shell re-texted (the letter-spaced labels are rebuilt), so it looks as a shell built
         // with that font does; the island and the panel keep their own fonts.

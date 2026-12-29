@@ -79,6 +79,8 @@ public sealed class TrialMonitor
             matches.Add(ProgressMatch.NextPrestige(at));
         }
         prestigePage = opened.Page == "PrestigeMenu";
+        // The trial's block is written before its result page opens: it counts now, not with the next thing the log tells.
+        if (opened.Page == "ExperimentResultScreen") Settle();
     }
 
     // The block is whole: the local player's completed trial.
@@ -88,8 +90,9 @@ public sealed class TrialMonitor
         blockOpen = false;
         if (State is not { Active: true, RunStart: { } run, TrialId: { } trial }) return;
         var xp = State.Result?.Xp;
+        var rebirth = XpRules.IsRebirthTrial(trial) && scoring.Completed(LocalPlayer?.ProfileId);
         var match = new ProgressMatch(run, blockTime ?? run, TrialCatalog.CanonicalId(trial) ?? trial, State.Difficulty ?? "", XpRules.IsEscalation(program), xp,
-            MinutesTo(blockTime), xp is null);
+            MinutesTo(blockTime), xp is null && !rebirth);
         unknown = match.Unknown ? match : null;
         if (!match.Unknown) matches.Add(match);
     }

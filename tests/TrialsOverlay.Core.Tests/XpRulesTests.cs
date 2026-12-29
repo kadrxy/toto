@@ -7,6 +7,7 @@ public sealed class XpRulesTests
     [InlineData("programCoreCH", "DT_Trial", "Hard", "BPlus", 1165, true, null, 1500, 975, 1165, 500, 0, 4140)]
     [InlineData("programCoreAR", "RES_MT01", "Insane", "AMinus", 325, false, null, 1500, 825, 325, 0, 0, 2650)]
     [InlineData("programCoreAR", "RES_MT01", "Insane", "AMinus", 225, false, null, 1500, 825, 225, 0, 0, 2550)]
+    [InlineData("programChristmas3", "CHJ_MT03", "Insane", "AMinus", 905, true, null, 1500, 825, 905, 500, 0, 3730)]
     [InlineData("programCHAIN", "CHJ_MT03", "Insane", "A", 640, true, 10, 1500, 900, 640, 500, 1000, 4540)]
     [InlineData("programCHAIN", "SM_Trial", "Easy", "F", 0, false, 1, 500, 225, 0, 0, 0, 725)]
     public void For_IsTheProgressPage(string program, string trial, string difficulty, string grade, int performance, bool secondary, int? stage,

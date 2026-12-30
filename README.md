@@ -17,6 +17,10 @@
   &nbsp;·&nbsp; <a href="https://github.com/kadrxy/toto/discussions">Ask a question</a>
 </h3>
 
+> **The server has moved (30 December 2026).** If your TOTO is 26.12.2 or older, or says it cannot reach its server, you do not have to
+> download it again: close TOTO, open `server.txt` in its folder with Notepad, replace what is in it with
+> `https://toto.kadrxy.com`, save, and sign in with Discord once more. It updates itself after that.
+
 TOTO is a free companion app and notebook for **The Outlast Trials**. It shows the trial you are in, sums up the match and
 keeps your own note for every trial. It can also show the trial on a small island on top of the game.
 
@@ -137,7 +141,7 @@ Your notes and your progress stay on your computer. No request carries them.
 
 Anyone can sign in with a Discord account; the Discord scope requested is `identify` only. The app checks in with its server
 when it starts and every 5 minutes while it runs. Each of these requests carries the session token, the device id and the
-app's version. The server runs on Vercel with a Postgres database; its source is not in this repository. These are the main
+app's version. The server runs on Cloudflare Workers with a Postgres database; its source is not in this repository. These are the main
 things it stores for this app; the list is not complete:
 
 - your account: your Discord id and Discord name, and the first and the last time you signed in;
@@ -157,9 +161,10 @@ check can set the link from your game profile id again.
 
 Sign-ins and downloads are also posted, with your Discord mention, to a Discord log channel that only the owner can read.
 
-The server also sends the app the roadmap and the Murkoff notes on the What's new page, and two numbers for the lobby
-(Modern theme): how many people play the game on Steam and how many have TOTO open. The Steam number is Steam's public
-player count; nothing about you goes along when the server asks for it.
+The server also sends the app a short announcement when there is one (a strip at the top of the lobby page that you can
+close for good), the roadmap and the Murkoff notes on the What's new page, and two numbers for the lobby (Modern theme):
+how many people play the game on Steam and how many have TOTO open. The Steam number is Steam's public player count;
+nothing about you goes along when the server asks for it.
 
 If you used an earlier version: codes and votes you shared are still stored under your Discord id. You can ask for them to be
 deleted in [Discussions](https://github.com/kadrxy/toto/discussions).

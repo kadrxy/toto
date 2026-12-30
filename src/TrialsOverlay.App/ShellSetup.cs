@@ -12,7 +12,8 @@ namespace TrialsOverlay.App;
 /// <see cref="Background"/> keeps and saves Genel's background switch and shows or drops the tray icon. <see cref="Startup"/> keeps and saves
 /// Genel's start with Windows switch and writes or removes the Run value (never in <c>--preview</c>); its answer is the save error, else the
 /// Run value's. <see cref="Ambient"/> keeps and saves Tasarım's Ambiyans ışığı switch (the shell has shown or taken away its light).
-/// <see cref="Hud"/> is everything about the pieces over the game, whole: Düzen's settings and Tasarım's looks.
+/// <see cref="Hud"/> is everything about the pieces over the game, whole: Düzen's settings and Tasarım's looks. <see cref="CloseAnnouncement"/>
+/// keeps and saves the id of the announcement that was closed; a save that fails only shows it again at the next start.
 /// </summary>
 public sealed record ShellPicks(
     Func<DesignId, string?> Design,
@@ -29,7 +30,8 @@ public sealed record ShellPicks(
     Action<bool> PauseKeys,
     Func<bool, string?> Background,
     Func<bool, string?> Startup,
-    Func<bool, string?> Ambient);
+    Func<bool, string?> Ambient,
+    Action<long>? CloseAnnouncement = null);
 
 /// <summary>
 /// The one place a shell is built and bound, for the app and the render harness alike: the theme in the application's resources,
@@ -55,6 +57,8 @@ public static class ShellSetup
         var shell = new ShellView();
         ShellFonts.Apply(shell.Resources, settings.Theme, settings.Font);
         shell.UseAmbient(settings.Ambient);
+        shell.Announcement.ClosedId = settings.ClosedAnnouncement;
+        shell.Announcement.Closed += id => picks.CloseAnnouncement?.Invoke(id);
         shell.Live.SetDesign(settings.Design);
         var view = shell.Settings;
         view.BindDesign(settings.Design, Pick(shell, picks.Design, shell.Live.SetDesign));
@@ -88,12 +92,13 @@ public static class ShellSetup
     /// <summary>
     /// Gives <paramref name="to"/> what <paramref name="from"/> shows that no setting holds: first the ambient light of the photo its Canlı
     /// durum shows, at once (Ruling: no glow between a theme switch's two shells; the new Canlı durum's own photo follows at its first
-    /// render), then the lock and its state, the update bar, whether the consent is due, İlerleme's tab and open form and the trial open on Not defteri.
+    /// render), then the lock and its state, the announcement, the update bar, whether the consent is due, İlerleme's tab and open form and the trial open on Not defteri.
     /// </summary>
     public static void Carry(ShellView from, ShellView to)
     {
         to.Ambient.Show(from.Live.Photo, false);
         if (from.IsLocked) to.Lock(from.Access.State);
+        from.Announcement.CopyTo(to.Announcement);
         from.Update.CopyTo(to.Update);
         from.Consent.CopyTo(to.Consent);
         to.Live.ShowSummary(from.Live.Summary);

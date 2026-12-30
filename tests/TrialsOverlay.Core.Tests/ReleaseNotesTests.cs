@@ -139,7 +139,7 @@ public class ReleaseNotesTests
         Assert.Equal(releases.Count, notes.Count);
         Assert.Equal(releases.Select(r => r.GetProperty("lines").GetArrayLength()), notes.Select(n => n.Lines.Count));
         // The newest is the release being shipped; nothing ships without its date.
-        Assert.Equal("26.12.2", notes[0].Version);
+        Assert.Equal("26.12.4", notes[0].Version);
         Assert.All(notes, n => Assert.NotNull(n.Date));
     }
 

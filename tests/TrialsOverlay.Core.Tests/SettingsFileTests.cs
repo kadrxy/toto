@@ -305,6 +305,16 @@ public class SettingsFileTests
         Assert.Equal(HudSetup.Default, SettingsFile.Parse(Fields("'design':6," + field)).Hud);
 
     [Fact]
+    public void ClosedAnnouncement_IsKept_AndOnlyWrittenWhenThereIsOne()
+    {
+        var closed = AppSettings.Default with { ClosedAnnouncement = 1767090000 };
+        Assert.Equal(closed, SettingsFile.Parse(SettingsFile.Serialize(closed)));
+        Assert.DoesNotContain("closedNotice", Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default)));
+        foreach (var bad in new[] { "-1", "1.5", "'7'", "null", "true" })
+            Assert.Equal(0, SettingsFile.Parse(Fields("'design':6,'closedNotice':" + bad)).ClosedAnnouncement);
+    }
+
+    [Fact]
     public void HiddenParts_AreSavedByName()
     {
         var text = Encoding.UTF8.GetString(SettingsFile.Serialize(AppSettings.Default with { IslandParts = IslandParts.Time, LevelParts = LevelParts.Prestige | LevelParts.Next }));

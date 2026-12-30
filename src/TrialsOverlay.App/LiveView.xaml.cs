@@ -104,8 +104,14 @@ public partial class LiveView : UserControl
     /// </summary>
     public event Action? PhotoChanged;
 
+    /// <summary>True while a trial shows, the live one or the last trial view.</summary>
+    public bool ShowsTrial => layout.ShowsTrial;
+
+    /// <summary>Raised when <see cref="ShowsTrial"/> has changed.</summary>
+    public event Action? TrialShown;
+
     string? raisedPhoto;
-    bool photoRaised;
+    bool photoRaised, raisedTrial;
 
     // Tells what follows this view when what it shows has changed.
     void CheckShown()
@@ -117,6 +123,11 @@ public partial class LiveView : UserControl
             photoRaised = true;
             raisedPhoto = photo;
             PhotoChanged?.Invoke();
+        }
+        if (layout.ShowsTrial != raisedTrial)
+        {
+            raisedTrial = !raisedTrial;
+            TrialShown?.Invoke();
         }
     }
 

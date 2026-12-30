@@ -54,6 +54,7 @@ public static class SettingsFile
             w.WriteString("goalSide", NameOf(settings.GoalSide));
             WritePlace(w, "goalPlace", settings.GoalPlace);
             w.WriteNumber("goalSize", AppSettings.IsSize(settings.GoalSize) ? settings.GoalSize : 100);
+            if (settings.ClosedAnnouncement > 0) w.WriteNumber("closedNotice", settings.ClosedAnnouncement);
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -94,6 +95,7 @@ public static class SettingsFile
             PanelNames = ReadOn(root, "panelNames"),
             MapSide = ReadNamed(root, "mapSide", HudSide.Below) is var side && side == HudSide.Free ? HudSide.Below : side,
             GoalSide = ReadNamed(root, "goalSide", HudSide.Below), GoalPlace = ReadPlace(root, "goalPlace"), GoalSize = ReadSize(root, "goalSize"),
+            ClosedAnnouncement = root.TryGetProperty("closedNotice", out var closed) && closed.ValueKind == JsonValueKind.Number && closed.TryGetInt64(out var id) && id > 0 ? id : 0,
         };
     }
 

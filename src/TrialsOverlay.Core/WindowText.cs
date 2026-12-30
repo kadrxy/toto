@@ -354,6 +354,7 @@ public static class WindowText
     public static string ConsentNew => Strings.Current.Get(nameof(ConsentNew));
     public static string ConsentAccept => Strings.Current.Get(nameof(ConsentAccept));
     public static string ConsentLater => Strings.Current.Get(nameof(ConsentLater));
+    public static string AnnouncementClose => Strings.Current.Get(nameof(AnnouncementClose));
     public static string AccountLine(string name) => Strings.Current.Format(nameof(AccountLine), (nameof(name), name));
     public static string SignOut => Strings.Current.Get(nameof(SignOut));
     public static string ProfileLabel => Strings.Current.Get(nameof(ProfileLabel));

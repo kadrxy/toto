@@ -93,6 +93,9 @@ public sealed record AppSettings(DesignId Design, string? Language = null, Curso
     public HudPlace? GoalPlace { get; init; }
     public int GoalSize { get; init; } = HudSize.Default;
 
+    /// <summary>The announcement closed last (0: none): it does not show again.</summary>
+    public long ClosedAnnouncement { get; init; }
+
     /// <summary>Everything Düzen sets, every value a valid one.</summary>
     public HudSetup Hud => new HudSetup(
         new IslandSetup(IslandDesign, IslandAt, IslandSize, IslandOpacity, IslandWhen, IslandInfo, IslandParts, MapSide),

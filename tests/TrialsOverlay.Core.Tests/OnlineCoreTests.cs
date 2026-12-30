@@ -319,6 +319,47 @@ public class OnlineJsonTests
         Assert.Null(SessionResult.Offline.Profile);
         Assert.Null(r.Online);
         Assert.Null(SessionResult.Offline.Online);
+        Assert.Null(r.Announcement);
+        Assert.Null(SessionResult.Offline.Announcement);
+    }
+
+    static Announcement? Told(string notice)
+    {
+        var r = OnlineJson.Session(200, U("{" + SessionUser + ",\"notice\":" + notice + "}"));
+        Assert.Equal(SessionStatus.Ok, r.Status);
+        return r.Announcement;
+    }
+
+    [Fact] public void Session_Announcement()
+    {
+        Assert.Equal(new Announcement(1767090000, "Merhaba", "Hello"), Told("{\"id\":1767090000,\"tr\":\" Merhaba \",\"en\":\"Hello\"}"));
+        Assert.Equal(new Announcement(4294967296, null, "Hello"), Told("{\"id\":4294967296,\"tr\":null,\"en\":\"Hello\"}"));
+        // A text that breaks a rule is as good as missing.
+        Assert.Equal(new Announcement(7, "Merhaba", null), Told("{\"id\":7,\"tr\":\"Merhaba\",\"en\":\"a\\nb\"}"));
+        Assert.Equal(300, Told("{\"id\":7,\"tr\":\"" + new string('x', 300) + "\"}")!.Turkish!.Length);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"Merhaba\"")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("{\"id\":7}")]
+    [InlineData("{\"tr\":\"Merhaba\"}")]
+    [InlineData("{\"id\":0,\"tr\":\"Merhaba\"}")]
+    [InlineData("{\"id\":\"7\",\"tr\":\"Merhaba\"}")]
+    [InlineData("{\"id\":7,\"tr\":\" \",\"en\":5}")]
+    [InlineData("{\"id\":7,\"tr\":\"a\\u202eb\"}")]
+    public void Session_AnAnnouncementThatDoesNotReadIsNone(string notice) => Assert.Null(Told(notice));
+
+    [Fact] public void Session_AnAnnouncementTooLongIsNone() => Assert.Null(Told("{\"id\":7,\"tr\":\"" + new string('x', 301) + "\"}"));
+
+    [Fact] public void Announcement_TurkishUnderATurkishInterface_ElseEnglish_ElseTheOneThereIs()
+    {
+        Assert.Equal("Merhaba", new Announcement(1, "Merhaba", "Hello").In(true));
+        Assert.Equal("Hello", new Announcement(1, "Merhaba", "Hello").In(false));
+        Assert.Equal("Hello", new Announcement(1, null, "Hello").In(true));
+        Assert.Equal("Merhaba", new Announcement(1, "Merhaba", null).In(false));
     }
 
     // A 401/403 that is not the server's own answer (a proxy page, a protected deployment) never signs the person out.

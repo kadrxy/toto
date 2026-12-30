@@ -1,5 +1,10 @@
 {
   "releases": [
+    { "version": "26.12.4", "date": "2026-12-30", "lines": [
+      { "tr": "Genel iyileştirmeler ve hata düzeltmeleri.", "en": "General improvements and bug fixes." },
+      { "tr": "TOTO'nun sunucusu yeni bir adrese taşındı. Bir kez yeniden giriş yapman gerekebilir; sonraki güncellemeler yine kendiliğinden gelir.", "en": "TOTO's server has moved to a new address. You may have to sign in once more; later updates come by themselves as before." },
+      { "tr": "Önemli haberler artık ana sayfanın üstünde kısa bir duyuru olarak çıkıyor.", "en": "Important news now shows as a short announcement at the top of the main page." }
+    ] },
     { "version": "26.12.2", "date": "2026-12-29", "lines": [
       { "tr": "Genel iyileştirmeler ve hata düzeltmeleri.", "en": "General improvements and bug fixes." },
       { "tr": "Düğmelerin üstüne gelince çıkan ipuçları artık TOTO'nun kendi görünümünde.", "en": "The tips that come up over the buttons now have TOTO's own look." }

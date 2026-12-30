@@ -168,6 +168,7 @@
     "ConsentNew": "Die Einwilligung zur Anmeldung hat sich geändert: Deine Discord-ID und deine Spielprofil-ID werden auf dem Server gespeichert.",
     "ConsentAccept": "Ich stimme zu",
     "ConsentLater": "Später",
+    "AnnouncementClose": "Ankündigung schließen",
     "AccountLine": "Konto: {name}",
     "SignOut": "Abmelden",
     "ProfileLabel": "Dein outlasttrialsstats-Profil",

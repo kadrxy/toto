@@ -260,6 +260,7 @@ public static class EnglishText
         { "ConsentNew", "The sign-in consent has changed: your Discord ID and your game profile ID are stored on the server." },
         { "ConsentAccept", "I accept" },
         { "ConsentLater", "Later" },
+        { "AnnouncementClose", "Close the announcement" },
         { "AccountLine", "Account: {name}" },
         { "SignOut", "Sign out" },
         { "ProfileLabel", "Your outlasttrialsstats profile" },

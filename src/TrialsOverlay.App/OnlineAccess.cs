@@ -213,6 +213,7 @@ internal sealed partial class OnlineAccess : IDisposable
             SetGate(gate);
             if (gate == GateState.Open && result.Status == SessionStatus.Ok)
             {
+                Hook(() => _shell?.Announcement.Show(result.Announcement));
                 ShowUpdate(result.Latest);
             }
         }
@@ -557,7 +558,7 @@ internal sealed partial class OnlineAccess : IDisposable
     }
 
     // The gate on the window: open with the account row (and the consent bar for a 1.2.0 session until it accepts or
-    // Sonra), or locked behind the access view with no account row, no update bar and no consent bar.
+    // Sonra), or locked behind the access view with no account row and no bar.
     void Render()
     {
         if (_shell is null) return;
@@ -571,6 +572,7 @@ internal sealed partial class OnlineAccess : IDisposable
         }
         _shell.Lock(_shown);
         _shell.Settings.SetAccount(null);
+        _shell.Announcement.Show(null);
         _shell.Update.HideBar();
         _shell.Consent.HideBar();
     }

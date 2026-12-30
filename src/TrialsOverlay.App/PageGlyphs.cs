@@ -58,6 +58,13 @@ public static class PageGlyphs
         "M 2,12 A 10,10 0 1 0 22,12 A 10,10 0 1 0 2,12 Z", "M12 16v-4", "M12 8h.01",
     });
 
+    public static readonly Geometry Megaphone = RailGlyphs.Group(new[]
+    {
+        "M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z",
+        "M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14",
+        "M8 6v8",
+    });
+
     public static readonly Geometry Download = RailGlyphs.Group(new[]
     {
         "M12 15V3", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m7 10 5 5 5-5",
@@ -74,6 +81,7 @@ public static class PageGlyphs
         [nameof(Hourglass)] = Hourglass,
         [nameof(FileText)] = FileText,
         [nameof(Info)] = Info,
+        [nameof(Megaphone)] = Megaphone,
         [nameof(Download)] = Download,
         [nameof(Check)] = Check,
     };

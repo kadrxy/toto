@@ -168,6 +168,7 @@
     "ConsentNew": "登录同意内容已更新：你的 Discord ID 和游戏档案 ID 将存储在服务器上。",
     "ConsentAccept": "我接受",
     "ConsentLater": "稍后",
+    "AnnouncementClose": "关闭公告",
     "AccountLine": "账号：{name}",
     "SignOut": "退出登录",
     "ProfileLabel": "你的 outlasttrialsstats 资料",

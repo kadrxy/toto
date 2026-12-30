@@ -168,6 +168,7 @@
     "ConsentNew": "Giriş onayı güncellendi: Discord ID'n ve oyun profil kimliğin sunucuda saklanır.",
     "ConsentAccept": "Kabul ediyorum",
     "ConsentLater": "Sonra",
+    "AnnouncementClose": "Duyuruyu kapat",
     "AccountLine": "Hesap: {name}",
     "SignOut": "Çıkış yap",
     "ProfileLabel": "outlasttrialsstats profilin",

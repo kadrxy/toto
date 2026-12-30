@@ -168,6 +168,7 @@
     "ConsentNew": "Il consenso all'accesso è cambiato: il tuo ID Discord e l'ID del tuo profilo di gioco vengono conservati sul server.",
     "ConsentAccept": "Accetto",
     "ConsentLater": "Più tardi",
+    "AnnouncementClose": "Chiudi l'annuncio",
     "AccountLine": "Account: {name}",
     "SignOut": "Esci",
     "ProfileLabel": "Il tuo profilo outlasttrialsstats",

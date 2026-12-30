@@ -60,11 +60,22 @@ public enum SessionStatus { Ok, SignedOut, Offline }
 /// <summary>The prestige and level the server last read from the player's stats page.</summary>
 public sealed record StatsLevel(int Prestige, int Level);
 
+/// <summary>The announcement on the main page: a Turkish and an English text, each one line, at least one of them. Every new one has an id of its own.</summary>
+public sealed record Announcement(long Id, string? Turkish, string? English)
+{
+    /// <summary>The longest text, in UTF-16 code units.</summary>
+    public const int MaxText = 300;
+
+    /// <summary>The Turkish text under a Turkish interface, else the English one; the one there is when the other is missing.</summary>
+    public string In(bool turkish) => (turkish ? Turkish ?? English : English ?? Turkish) ?? "";
+}
+
 /// <summary>The answer to <c>GET /api/session</c>. Anything but the server's own answer is <see cref="SessionStatus.Offline"/>.
 /// <see cref="Profile"/>: the stored outlasttrialsstats link (<see cref="ProfileLink.Normalize"/>), or null;
-/// <see cref="Online"/>: the counts of the lobby's line, or null; <see cref="Level"/>: the prestige and level last read from that page, or null.</summary>
+/// <see cref="Online"/>: the counts of the lobby's line, or null; <see cref="Level"/>: the prestige and level last read from that page, or null;
+/// <see cref="Announcement"/>: the one that stands now, or null.</summary>
 public sealed record SessionResult(SessionStatus Status, OnlineUser? User, LatestRelease? Latest, string? Profile = null, OnlineCounts? Online = null,
-    StatsLevel? Level = null)
+    StatsLevel? Level = null, Announcement? Announcement = null)
 {
     public static SessionResult Offline { get; } = new(SessionStatus.Offline, null, null);
 }

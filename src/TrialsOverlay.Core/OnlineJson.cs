@@ -59,13 +59,26 @@ public static class OnlineJson
         {
             if (!root.TryGetProperty("ok", out var ok)) return null;
             if (status == 200 && ok.ValueKind == JsonValueKind.True)
-                return User(root) is { } user ? new SessionResult(SessionStatus.Ok, user, Latest(root), SessionProfile(root), Online(root), Level(root)) : null;
+                return User(root) is { } user ? new SessionResult(SessionStatus.Ok, user, Latest(root), SessionProfile(root), Online(root), Level(root), Told(root)) : null;
             if (status == 401 && ok.ValueKind == JsonValueKind.False && Str(root, "reason") == "signed-out")
                 return new SessionResult(SessionStatus.SignedOut, null, null);
             return null;
         });
         return parsed ?? SessionResult.Offline;
     }
+
+    // The announcement ("notice"): a text that breaks a rule reads as missing, and without a text or an id there is none (the answer stays ok).
+    static Announcement? Told(JsonElement root)
+    {
+        if (!root.TryGetProperty("notice", out var n) || n.ValueKind != JsonValueKind.Object) return null;
+        if (!n.TryGetProperty("id", out var i) || i.ValueKind != JsonValueKind.Number || !i.TryGetInt64(out var id) || id <= 0) return null;
+        var (turkish, english) = (Line(n, "tr"), Line(n, "en"));
+        return turkish is null && english is null ? null : new Announcement(id, turkish, english);
+    }
+
+    /// <summary>One text of an announcement, or null when it is missing, empty or breaks a rule.</summary>
+    internal static string? Line(JsonElement notice, string name) =>
+        Str(notice, name) is { } raw && NoteRules.Normalize(raw) is { Length: > 0 and <= Announcement.MaxText } text && NoteRules.IsClean(text, false) ? text : null;
 
     // Both numbers in range, else null (the answer stays ok).
     static StatsLevel? Level(JsonElement root) =>

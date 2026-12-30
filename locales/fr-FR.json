@@ -168,6 +168,7 @@
     "ConsentNew": "Le consentement de connexion a changé : ton ID Discord et ton ID de profil de jeu sont stockés sur le serveur.",
     "ConsentAccept": "J'accepte",
     "ConsentLater": "Plus tard",
+    "AnnouncementClose": "Fermer l'annonce",
     "AccountLine": "Compte : {name}",
     "SignOut": "Se déconnecter",
     "ProfileLabel": "Ton profil outlasttrialsstats",

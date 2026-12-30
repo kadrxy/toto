@@ -3,35 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Visibility="Collapsed">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <!-- The close glyph's button: quiet until hovered, a white edge with keyboard focus. -->
-            <Style x:Key="BarIconButton" TargetType="Button">
-                <Setter Property="Cursor" Value="{DynamicResource PointerCursor}"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Box" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
-                                    CornerRadius="4" Opacity="0.65">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Box" Property="Opacity" Value="1"/>
-                                    <Setter TargetName="Box" Property="Background" Value="#14FFFFFF"/>
-                                </Trigger>
-                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Box" Property="Opacity" Value="1"/>
-                                    <Setter TargetName="Box" Property="BorderBrush" Value="White"/>
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Box" Property="Opacity" Value="0.5"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-        </ResourceDictionary>
+        <ResourceDictionary Source="BarButtons.xaml"/>
     </UserControl.Resources>
     <!-- The update bar's slot and look; the text wraps when a language needs more than one line. It rounds its own layout
          as the update bar does (maximized, the bottom line lands on device pixels). -->

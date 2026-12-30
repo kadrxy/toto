@@ -61,6 +61,7 @@ public partial class ShellView : UserControl
     public ProgressView Progress => ProgressHost;
     public UpdateBar Update => UpdateHost;
     public ConsentBar Consent => ConsentHost;
+    public AnnouncementBar Announcement => AnnouncementHost;
     public AccessView Access => AccessHost;
 
     /// <summary>The ambient light behind the shell (shown only in a theme with ShellAmbient, while <see cref="UseAmbient"/> leaves it on).</summary>
@@ -110,8 +111,9 @@ public partial class ShellView : UserControl
         foreach (var item in RailItems) item.AddHandler(KeyDownEvent, new KeyEventHandler(OnRailKey), true);
         // The end of a press on any button of the shell: its mouse capture goes (also when a part on the way handled it).
         AddHandler(Mouse.LostMouseCaptureEvent, new MouseEventHandler(OnButtonLostMouseCapture), true);
-        // One bar slot (review S2d-r2 I1): the update bar first, a due consent bar waits behind it.
-        UpdateHost.SlotChanged += () => ConsentHost.Hold(UpdateHost.Visibility == Visibility.Visible);
+        AnnouncementHost.SlotChanged += PlaceBars;
+        UpdateHost.SlotChanged += PlaceBars;
+        LiveHost.TrialShown += PlaceBars;
         // The page art's box follows the page area's width (the backdrop is the page area's width: the shell's less the
         // rail's column, which changes with the chrome).
         Backdrop.SizeChanged += (_, _) => FitBackdrop();
@@ -121,6 +123,17 @@ public partial class ShellView : UserControl
         LostMouseCapture += OnCursorRelease;
         // A button released outside the window sends no mouse-up here: the next move inside puts the normal hand back.
         PreviewMouseMove += OnCursorRelease;
+    }
+
+    // One bar slot (review S2d-r2 I1): the announcement first, only on Canlı durum without a trial (it can be closed and its time ends);
+    // then the update bar; a due consent bar waits behind both.
+    void PlaceBars()
+    {
+        var lobby = LiveHost.Visibility == Visibility.Visible && !LiveHost.ShowsTrial;
+        AnnouncementHost.Hold(!lobby);
+        var told = lobby && AnnouncementHost.IsDue;
+        UpdateHost.Hold(told);
+        ConsentHost.Hold(told || UpdateHost.IsDue);
     }
 
     /// <summary>
@@ -135,6 +148,7 @@ public partial class ShellView : UserControl
         ProgressHost.ApplyLanguage();
         Settings.ApplyLanguage();
         NotesHost.ApplyLanguage();
+        AnnouncementHost.ApplyLanguage();
         UpdateHost.ApplyLanguage();
         ConsentHost.ApplyLanguage();
         AccessHost.ApplyLanguage();
@@ -171,7 +185,7 @@ public partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// Draws the chrome (the rail, the title bar, the update bar and the consent bar) at <paramref name="factor"/> of its
+    /// Draws the chrome (the rail, the title bar and the bars under it) at <paramref name="factor"/> of its
     /// design size, the bars and the title bar over the page area's full width: maximized under Otomatik the window scales the
     /// shell up and passes <see cref="MaximizedFrame.ChromeFactor"/>, so the chrome keeps Otomatik's step on screen. The rail's
     /// column and the title row shrink with it; the page art keeps its offset to the page row (it still starts 36 px above it).
@@ -198,9 +212,9 @@ public partial class ShellView : UserControl
         TitleRow.Height = new GridLength(ShellFrame.TitleRow(k));
         RailColumn.Width = new GridLength(ShellFrame.RailWidth * k);
         Backdrop.Margin = new Thickness(0, ShellFrame.ArtTop(k), 0, 0);
-        UpdateHost.Margin = new Thickness(0, BarGap * k, 0, 0);
-        ConsentHost.Margin = new Thickness(0, BarGap * k, 0, 0);
-        foreach (var part in new FrameworkElement[] { Rail, TitleBar, UpdateHost, ConsentHost })
+        var bars = new FrameworkElement[] { AnnouncementHost, UpdateHost, ConsentHost };
+        foreach (var bar in bars) bar.Margin = new Thickness(0, BarGap * k, 0, 0);
+        foreach (var part in bars.Append(Rail).Append(TitleBar))
         {
             if (k == 1) part.ClearValue(LayoutTransformProperty);
             else part.LayoutTransform = Frozen(new ScaleTransform(k, k));
@@ -360,6 +374,7 @@ public partial class ShellView : UserControl
         AccessHost.Visibility = Visibility.Visible;
         foreach (var item in RailItems) item.IsEnabled = false;
         LiveHost.Visibility = Visibility.Collapsed;
+        PlaceBars();
         NotebookHost.Visibility = Visibility.Collapsed;
         ProgressHost.Visibility = Visibility.Collapsed;
         SettingsHost.Visibility = Visibility.Collapsed;
@@ -414,6 +429,7 @@ public partial class ShellView : UserControl
         TabSettings.IsChecked = tab == ShellTab.Settings;
         TabNotes.IsChecked = tab == ShellTab.Notes;
         LiveHost.Visibility = tab == ShellTab.Live ? Visibility.Visible : Visibility.Collapsed;
+        PlaceBars();
         NotebookHost.Visibility = tab == ShellTab.Notebook ? Visibility.Visible : Visibility.Collapsed;
         ProgressHost.Visibility = tab == ShellTab.Progress ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = tab == ShellTab.Settings ? Visibility.Visible : Visibility.Collapsed;

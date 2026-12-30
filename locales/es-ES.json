@@ -168,6 +168,7 @@
     "ConsentNew": "El consentimiento de inicio de sesión ha cambiado: tu ID de Discord y tu ID de perfil del juego se almacenan en el servidor.",
     "ConsentAccept": "Acepto",
     "ConsentLater": "Más tarde",
+    "AnnouncementClose": "Cerrar el anuncio",
     "AccountLine": "Cuenta: {name}",
     "SignOut": "Cerrar sesión",
     "ProfileLabel": "Tu perfil de outlasttrialsstats",

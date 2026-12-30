@@ -168,6 +168,7 @@
     "ConsentNew": "تغيّرت موافقة تسجيل الدخول: يُخزَّن معرّف Discord الخاص بك ومعرّف ملفك الشخصي في اللعبة على الخادم.",
     "ConsentAccept": "أوافق",
     "ConsentLater": "لاحقًا",
+    "AnnouncementClose": "إغلاق الإعلان",
     "AccountLine": "الحساب: {name}",
     "SignOut": "تسجيل الخروج",
     "ProfileLabel": "ملفك على outlasttrialsstats",

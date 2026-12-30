@@ -440,6 +440,11 @@ public partial class App : Application
         {
             _settings = _settings with { Ambient = on };
             return SaveSettings(preview);
+        },
+        CloseAnnouncement: id =>
+        {
+            _settings = _settings with { ClosedAnnouncement = id };
+            SaveAndClear(preview);
         });
 
     // The probe a captured chord is tried on: a manager on the main window's handle that only registers a chord and lets it go at once,

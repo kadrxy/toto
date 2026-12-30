@@ -17,12 +17,13 @@ public partial class UpdateBar : UserControl
 
     string? _version;
     BarState _state;
+    bool _held;
 
     public event Action? DownloadRequested;
 
     public event Action? RestartRequested;
 
-    /// <summary>The bar was shown or hidden: the consent bar shares its slot and waits while it shows (one bar at a time).</summary>
+    /// <summary>There is a release to tell of, or there no longer is: the other bars share the slot (one bar at a time).</summary>
     public event Action? SlotChanged;
 
     public UpdateBar()
@@ -44,10 +45,22 @@ public partial class UpdateBar : UserControl
     {
         _version = version;
         _state = state;
-        Visibility = Visibility.Visible;
         ApplyLanguage();
+        Place();
         SlotChanged?.Invoke();
     }
+
+    /// <summary>True while there is a release to tell of, shown or waiting behind the announcement.</summary>
+    public bool IsDue => _version is not null;
+
+    /// <summary>The announcement shows (<paramref name="held"/>) or not: this bar waits behind it.</summary>
+    public void Hold(bool held)
+    {
+        _held = held;
+        Place();
+    }
+
+    void Place() => Visibility = IsDue && !_held ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Gives <paramref name="other"/> this bar's state: the same release and step, or hidden (a theme switch, <see cref="ShellSetup.Carry"/>).</summary>
     public void CopyTo(UpdateBar other)
@@ -60,7 +73,7 @@ public partial class UpdateBar : UserControl
     {
         _version = null;
         _state = BarState.Download;
-        Visibility = Visibility.Collapsed;
+        Place();
         SlotChanged?.Invoke();
     }
 

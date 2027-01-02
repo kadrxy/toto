@@ -8,7 +8,7 @@ public static class PreviewProgress
 {
     public static ProgressState State { get; } = new()
     {
-        Prestige = 17, Level = 89, Xp = 2545, Tokens = 305, EventTokens = 397, LastGain = 2575, HistoryRead = true,
+        Prestige = 17, Level = 89, Xp = 2545, Tokens = 305, EventTokens = 397, LastGain = 2575, HistoryRead = true, RecentRead = true,
         // The run is the lobby's last trial (PreviewData.Last), so the level panel shows there what it gave.
         LevelAt = new DateTime(2026, 12, 6, 13, 0, 0), LastRun = new DateTime(2026, 12, 6, 13, 50, 0),
         Runs = ImmutableList.Create(

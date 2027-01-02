@@ -28,7 +28,8 @@ keeps your own note for every trial. It can also show the trial on a small islan
 
 ## What it does
 
-- **Shows the trial.** Its name, map and difficulty, a clock, and the region with your ping to it.
+- **Shows the trial.** Its name, map and difficulty, a clock, and the region with your ping to it. In Escalation also the
+  stage you are on.
 - **Keeps your notes.** One note for every trial. Write it next to the running trial, or on the Notebook page, where every
   trial is in one list.
 - **Stays on top of the game.** A small island shows the trial and its time. F2 adds the map and the difficulty, and your
@@ -54,7 +55,8 @@ still on your computer, in `%LOCALAPPDATA%\TrialsOverlay\answers.json`. This ver
    and choose "Extract All". Any folder will do.
 2. Install the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) (x64) if you do not have
    it.
-3. Run `TrialsOverlay.exe` from that folder and sign in with Discord.
+3. Run `TrialsOverlay.exe` from that folder and sign in with Discord. You also need to be in
+   [our Discord server](https://discord.gg/PmJbNPhHAs); the app has a button for it.
 4. For the island, turn on Settings > General > Floating island and run the game in borderless window mode.
 
 Keep `TrialsOverlay.exe` next to `server.txt` and the `assets` folder. Opened from inside the zip or moved out alone, it
@@ -88,6 +90,11 @@ is your own decision.
 **Why does it need Discord?** Updates, the roadmap and the player counts come from the app's server, which gives them only
 to signed-in accounts. The app opens after you sign in. If the server cannot be reached, it stays open for three days after
 the last successful check. Only the `identify` scope is requested.
+
+**Why do I have to join the Discord server?** TOTO is for the people in its
+[Discord server](https://discord.gg/PmJbNPhHAs). If you are not in it yet, or you leave it, the app shows how many days you have to join
+(3 days) and locks after that until you are in. An account that signs in for the first time from 3 January 2027 on joins
+first.
 
 **Where are my notes?** In `%LOCALAPPDATA%\TrialsOverlay\notes.json` on your computer. The app never sends them anywhere.
 
@@ -147,6 +154,9 @@ things it stores for this app; the list is not complete:
 - your account: your Discord id and Discord name, and the first and the last time you signed in;
 - your devices: a device id the app generates, a hash of the session token, creation, last use and revocation times, and
   the app version; at most two devices can be signed in at a time;
+- whether your Discord account is in TOTO's Discord server, when that was last checked and since when you are not in it. The
+  app's bot asks Discord for this one thing; it does not look at your other servers or messages;
+- if you support TOTO: your Discord id in the list of accounts with the TOTO+ badge;
 - sign-in attempts: temporary rows used for the Discord login; the session token in one is cleared the first time the app
   collects it;
 - how long you had the app open on each of the last 30 days, which the owner can see; older days are deleted;
@@ -158,8 +168,6 @@ things it stores for this app; the list is not complete:
 The game's log holds your game profile id. The app sends it only after you accept the consent text, and the server turns it
 into the link of your profile page. You can save another link or clear it in Settings > General. After you clear it, a later
 check can set the link from your game profile id again.
-
-Sign-ins and downloads are also posted, with your Discord mention, to a Discord log channel that only the owner can read.
 
 The server also sends the app a short announcement when there is one (a strip at the top of the lobby page that you can
 close for good), the roadmap and the Murkoff notes on the What's new page, and two numbers for the lobby (Modern theme):

@@ -84,6 +84,14 @@ public static class MapNames
         return culture.TextInfo.ToTitleCase(name.ToLower(culture)) + " · " + (table.Variator("Hunt") ?? "Hunt");
     }
 
+    /// <summary>The line under a trial's title: the map's name (<see cref="For"/>), after the stage in an Escalation run ("Stage 21 · COURTHOUSE").</summary>
+    public static string? Line(string trialId, int? stage)
+    {
+        var map = For(trialId);
+        if (stage is not { } n) return map;
+        return map is null ? WindowText.EscalationStage(n) : WindowText.EscalationStage(n) + " · " + map;
+    }
+
     /// <summary>
     /// The map's name in the active language, else its English name. For a known level name (<see cref="Levels"/>, such as
     /// <c>release2_havana_hard</c>), an id the catalog knows (any case) or an id shaped like a trial (<see cref="IsTrialShaped"/>);

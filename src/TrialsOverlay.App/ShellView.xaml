@@ -94,12 +94,14 @@
             </Rectangle>
         </Grid>
 
-        <!-- The announcement (on Canlı durum without a trial), the update bar or the consent bar (one slot, in that order: the next
+        <!-- The way into the Discord server (while there is time left to join; not over a trial), the announcement (on Canlı durum without
+             a trial), the update bar or the consent bar (one slot, in that order: the next
              waits behind the one that shows; each collapsed: no space) sit above the pages, and the live page scales its layout down to the room left; the access
              view covers the pages while locked. Every page centres its own content and keeps its top, so a larger page area
              (maximized: at least 1120 x 684 design px) only widens the backgrounds and gives the pages that scroll more room.
              Maximized under Otomatik the bars are drawn smaller with the title bar (UseChrome). -->
         <DockPanel Grid.Column="1" Grid.Row="1">
+            <local:JoinBar x:Name="JoinHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>
             <local:AnnouncementBar x:Name="AnnouncementHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>
             <local:UpdateBar x:Name="UpdateHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>
             <local:ConsentBar x:Name="ConsentHost" DockPanel.Dock="Top" Margin="0,4,0,0"/>

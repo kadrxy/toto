@@ -3,7 +3,7 @@ using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
 
-/// <summary>Düzen's line icons (24 x 24, stroked): the four pieces, when a piece shows, the side a part hangs on, the panel's direction.</summary>
+/// <summary>Düzen's line icons (24 x 24, stroked): the pieces, when a piece shows, the side a part hangs on, the panel's direction.</summary>
 internal static class HudFigures
 {
     public static readonly Geometry Island = F("M7,7.5 h10 a4.5,4.5 0 0 1 0,9 h-10 a4.5,4.5 0 0 1 0,-9 Z", "M7.5,12 h.01", "M11,12 h6");
@@ -33,7 +33,7 @@ internal static class HudFigures
     static readonly Geometry Rows = F("M2,9.5 h5 v5 h-5 Z", "M9.5,9.5 h5 v5 h-5 Z", "M17,9.5 h5 v5 h-5 Z");
     static readonly Geometry Columns = F("M9.5,2 h5 v5 h-5 Z", "M9.5,9.5 h5 v5 h-5 Z", "M9.5,17 h5 v5 h-5 Z");
 
-    /// <summary>The four pieces, in <see cref="HudPiece"/>'s order.</summary>
+    /// <summary>The pieces, in <see cref="HudPiece"/>'s order.</summary>
     public static IReadOnlyList<Geometry> Pieces { get; } = [Island, Panel, Level, LevelPanel.TargetFigure];
 
     /// <summary>In <see cref="HudShow"/>'s order.</summary>

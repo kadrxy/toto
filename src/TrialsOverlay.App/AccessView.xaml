@@ -77,6 +77,10 @@
                                 Click="OnCancel"/>
                         <Button x:Name="RetryButton" Style="{StaticResource SecondaryButton}" Height="40" Padding="22,0" FontSize="14.5"
                                 Click="OnRetry"/>
+                        <Button x:Name="JoinButton" Style="{StaticResource PrimaryButton}" Height="40" Padding="22,0" FontSize="14.5"
+                                Visibility="Collapsed" Click="OnJoin"/>
+                        <Button x:Name="SignOutButton" Style="{StaticResource SecondaryButton}" Height="40" Padding="22,0" FontSize="14.5"
+                                Margin="12,0,0,0" Visibility="Collapsed" Click="OnSignOut"/>
                     </StackPanel>
                 </StackPanel>
             </local:PageCard>

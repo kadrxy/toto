@@ -36,7 +36,7 @@ public partial class LayoutPage
     /// <summary>The piece whose settings are shown; it is outlined in the miniature.</summary>
     public HudPiece Piece { get; private set; }
 
-    /// <summary>The four pieces.</summary>
+    /// <summary>The pieces.</summary>
     public SegmentRow PieceRow { get; } = SegmentRow.Figures(HudFigures.Pieces, 19);
 
     /// <summary>When the piece shows, in <see cref="HudShow"/>'s order.</summary>
@@ -45,7 +45,7 @@ public partial class LayoutPage
     /// <summary>How long it stays after a change: one option per <see cref="HudWhen.Times"/> step.</summary>
     public SegmentRow SecondsRow { get; } = new(HudWhen.Times.Count);
 
-    /// <summary>The island's or the level panel's look.</summary>
+    /// <summary>The look of the pieces that have several.</summary>
     public LookRow Looks { get; } = new();
 
     /// <summary>Where the goal counter hangs, in <see cref="HudSide"/>'s order.</summary>
@@ -118,7 +118,8 @@ public partial class LayoutPage
         AllReset.Click += (_, _) => ResetPieces();
         ShowRow.Picked += index => SetWhen(When with { Show = (HudShow)index });
         SecondsRow.Picked += index => SetWhen(When with { Seconds = HudWhen.Times[index] });
-        Looks.Picked += index => Set(Piece == HudPiece.Island ? hud with { Island = hud.Island with { Design = (IslandDesign)index } }
+        Looks.Picked += index => Set(
+            Piece == HudPiece.Island ? hud with { Island = hud.Island with { Design = (IslandDesign)index } }
             : hud with { Level = hud.Level with { Design = (LevelDesign)index } });
         SideRow.Picked += index => Set(hud with { Goal = hud.Goal with { Side = (HudSide)index } });
         MapRow.Picked += index => Set(hud with { Island = hud.Island with { MapSide = (HudSide)index } });

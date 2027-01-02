@@ -118,7 +118,7 @@ public sealed record IslandSetup(IslandDesign Design, HudPlace Place, int Size, 
         if (next.Info is not { } info) return next;
         var result = Parts.HasFlag(IslandParts.Result);
         var cut = new IslandInfo(Parts.HasFlag(IslandParts.Map) ? info.MapName : null, Parts.HasFlag(IslandParts.Difficulty) ? info.Difficulty : null,
-            result ? info.Result : null, result ? info.NewLevel : null);
+            result ? info.Result : null, result ? info.NewLevel : null) { Stage = Parts.HasFlag(IslandParts.Map) ? info.Stage : null };
         return next with { Info = cut == new IslandInfo(null, null) ? null : cut };
     }
 }
@@ -149,7 +149,7 @@ public sealed record GoalSetup(HudSide Side, HudPlace Place, int Size, int Opaci
     public double Factor => HudSize.Factor(Size);
 }
 
-/// <summary>Everything Düzen sets: the four pieces over the game.</summary>
+/// <summary>Everything Düzen sets: the pieces over the game.</summary>
 public sealed record HudSetup(IslandSetup Island, PanelSetup Panel, LevelSetup Level, GoalSetup Goal)
 {
     public static HudSetup Default { get; } = new(
@@ -184,7 +184,8 @@ public sealed record HudSetup(IslandSetup Island, PanelSetup Panel, LevelSetup L
         {
             Side = Enum.IsDefined(Goal.Side) ? Goal.Side : HudSide.Below, Place = At(Goal.Place, Default.Goal.Place), Size = SizeOf(Goal.Size),
             Opacity = OpacityOf(Goal.Opacity), When = Goal.When.Valid(),
-        });
+        })
+    ;
 
     static HudPlace At(HudPlace place, HudPlace fallback) => place.IsValid ? place : fallback;
 

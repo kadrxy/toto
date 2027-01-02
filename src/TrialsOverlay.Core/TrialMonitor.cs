@@ -25,8 +25,36 @@ public sealed class TrialMonitor
     // The active run had its block; false again once that run is LastTrial.
     bool summarized;
 
-    // The stage of each trial of the group's Escalation runs, as the log told it last.
-    readonly Dictionary<string, int> stages = new(StringComparer.OrdinalIgnoreCase);
+    // The stage of each trial in an Escalation run, as a status in the log told it last, and when. The statuses are the friends' and the
+    // group's (the player's own is not among them), so one counts for the running trial only near its start (Near): a later one is another run's.
+    readonly Dictionary<string, (int Stage, DateTime? At)> stages = new(StringComparer.OrdinalIgnoreCase);
+    // The stage after the one just won; the lobby ends the run. For a player without friends around, whose stage no status tells.
+    int? nextStage;
+
+    // The group's status comes 14 seconds before the run's first line at the earliest and 16 after it (41 runs of the owner's logs, 2026-12-30).
+    static bool Near(DateTime? at, DateTime? start) => at is null || start is null || (at.Value - start.Value).Duration() <= TimeSpan.FromMinutes(1);
+
+    // The running trial's stage at its first line, and the next one once it is won.
+    void SetStage(LogEvent e)
+    {
+        if (e is MapLoadEvent { Kind: MapKind.Lobby } or GameExitEvent) nextStage = null;
+        if (e is StageInfoEvent)
+        {
+            if (State is { Active: true, TrialId: { } trial } && XpRules.IsEscalation(program))
+                State = State with { EscalationStage = stages.TryGetValue(trial, out var told) && Near(told.At, State.RunStart) ? told.Stage : nextStage };
+            nextStage = null;
+        }
+        if (State is { Active: true, Outcome: TrialOutcome.Success, EscalationStage: { } won }) nextStage = won + 1;
+    }
+
+    // A status: the running trial takes it near its start.
+    void Told(EscalationStageEvent e)
+    {
+        stages[e.TrialId] = (e.Stage, e.Time);
+        if (State.Active && XpRules.IsEscalation(program) && State.EscalationStage != e.Stage && Near(e.Time, State.RunStart)
+            && string.Equals(State.TrialId, e.TrialId, StringComparison.OrdinalIgnoreCase)) State = State with { EscalationStage = e.Stage };
+    }
+
     readonly List<ProgressMatch> matches = [];
     string program = "";
     // The scoring block read last still has to become a match (its end is the next other line).
@@ -105,6 +133,16 @@ public sealed class TrialMonitor
 
     double? MinutesTo(DateTime? end) => State.StartedAt is { } start && end is { } at && at > start ? (at - start).TotalMinutes : null;
 
+    /// <summary>The trial the player entered last, of those the XP rules can count; null until the log told one.</summary>
+    public TrialKind? Playing { get; private set; }
+
+    void SetPlaying()
+    {
+        if (State is { Active: true, TrialId: { } trial, Difficulty: { } difficulty } && XpRules.Pays(program) && !XpRules.IsRebirthTrial(trial)
+            && XpRules.Completion(trial, difficulty) is not null)
+            Playing = new TrialKind(TrialCatalog.CanonicalId(trial) ?? trial, difficulty, XpRules.IsEscalation(program));
+    }
+
     /// <summary>
     /// Reads new lines; true when <see cref="State"/>, <see cref="Network"/>, <see cref="LastTrial"/> or
     /// <see cref="Summary"/> changed (reference inequality).
@@ -142,6 +180,7 @@ public sealed class TrialMonitor
         {
             EndOfLog();
             stages.Clear();
+            nextStage = null;
             program = "";
             prestigePage = false;
             Ended(LastTrialRules.CaptureAtRotation(LastTrial, State, Network));
@@ -151,11 +190,12 @@ public sealed class TrialMonitor
             scoring.Clear();
         }
         foreach (var line in result.Lines)
+        {
             if (LogParser.Parse(line) is { } e)
             {
                 if (e is EscalationStageEvent stage)
                 {
-                    stages[stage.TrialId] = stage.Stage;
+                    Told(stage);
                     continue;
                 }
                 if (e is MenuPageEvent page)
@@ -170,6 +210,8 @@ public sealed class TrialMonitor
                     matches.Add(new ProgressMatch(start, reborn, done, State.Difficulty ?? "", false, null, MinutesTo(reborn)));
                 Ended(LastTrialRules.Capture(LastTrial, State, e, Network));
                 State = State.Apply(e);
+                if (e is StageInfoEvent) SetPlaying();
+                SetStage(e);
                 if (unknown is { } open && !(State.Active && State.RunStart == open.Run)) SettleUnknown();
                 if (e is ScoringStartEvent or MapLoadEvent or GameExitEvent or StageInfoEvent) Summarize();
                 if (e is ScoringStartEvent started) { if (State.Active && string.Equals(State.TrialId, started.TrialId, StringComparison.OrdinalIgnoreCase)) scoring.Start(started); else scoring.Clear(); }
@@ -178,12 +220,12 @@ public sealed class TrialMonitor
                 {
                     scored = blockOpen = true;
                     blockTime = e.Time ?? blockTime;
-                    State = State.WithResult(scoring.For(LocalPlayer?.ProfileId, State.Difficulty,
-                        State.TrialId is { } played && stages.TryGetValue(played, out var known) ? known : null));
+                    State = State.WithResult(scoring.For(LocalPlayer?.ProfileId, State.Difficulty, State.EscalationStage));
                 }
                 Network = Network.Apply(e);
                 Scene = Scene.Apply(e);
             }
+        }
         Summarize();
         return !ReferenceEquals(before, State) || !ReferenceEquals(networkBefore, Network)
             || !ReferenceEquals(lastBefore, LastTrial)

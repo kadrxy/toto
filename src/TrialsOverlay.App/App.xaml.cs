@@ -18,7 +18,9 @@ public partial class App : Application
     // The floating island beside the window (null until StartWindow builds it).
     IslandHost? _island;
     ProgressStore? _progress;
-    System.Threading.Tasks.Task<IReadOnlyList<ProgressMatch>>? _history;
+    // The older logs, read in the background: those of the games since the last start, then all of them when something is kept that was not
+    // before (the last trials of each kind; the member's best times).
+    System.Threading.Tasks.Task<OlderLogs>? _history, _whole;
     // Ayarlar > Kısayollar's probe (null until the first capture): see KeyProbe.
     HotkeyManager? _probe;
     // The online gate (spec "App behaviour"); null only in --preview, which stays offline and ungated.
@@ -252,6 +254,11 @@ public partial class App : Application
             ReadHistory(progress);
             // The session check sends the local player's profile id (spec D); it stays in memory.
             _online?.UseProfile(() => monitor.LocalPlayer?.ProfileId);
+            _online?.UseTrial(inTrial);
+            if (_online is not null) _online.JoinTold += text =>
+            {
+                if (!window.IsVisible) _tray?.Tell(text);
+            };
             // Start with Windows on: the Run value is written again, so a moved exe starts from where it is now (an error waits for the
             // next start). With the switch off a start never touches it.
             if (_settings.StartWithWindows && Environment.ProcessPath is { } exe) StartupEntry.Apply(true, exe);
@@ -260,6 +267,7 @@ public partial class App : Application
             _island.SetEnabled(_settings.Island);
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _timer.Tick += (_, _) => WindowTick(monitor, window.Shell.Live);
+            if (_online is { } access) _timer.Tick += (_, _) => window.Shell.Live.ShowPlus(access.HasPlus ? [monitor.LocalPlayer?.Name] : null);
             _timer.Start();
         }
         // A second start's show request, taken on the tick (no thread waits on the event).
@@ -470,11 +478,25 @@ public partial class App : Application
         return (bounds.Width / dpi.DpiScaleX, bounds.Height / dpi.DpiScaleY);
     }
 
+    sealed record OlderLogs(IReadOnlyList<ProgressMatch> Matches, bool Whole);
+
+    static OlderLogs ReadLogs(DateTime? since)
+    {
+        return new(LogHistory.Read(LogPaths.Default(), since, null, out var whole), whole);
+    }
+
     // The older logs' matches, read in the background: all of them on the first start, then what was played while the app was closed.
     void ReadHistory(ProgressStore progress)
     {
         var since = progress.State.HistoryRead ? progress.State.LastRun : null;
-        _history = System.Threading.Tasks.Task.Run(() => LogHistory.Read(LogPaths.Default(), since));
+        var every = !progress.State.RecentRead;
+        var history = _history = System.Threading.Tasks.Task.Run(() => ReadLogs(since));
+        // After the matches: İlerleme does not wait for the rest.
+        _whole = System.Threading.Tasks.Task.Run(async () =>
+        {
+            var first = await history;
+            return every && since is not null ? ReadLogs(null) : first;
+        });
     }
 
     // The trials and Rebirths the log told since the last tick, once the older ones are in: they wait in the monitor until then.
@@ -485,9 +507,18 @@ public partial class App : Application
         {
             if (!history.IsCompleted) return;
             _history = null;
-            progress.TakeHistory(history.IsCompletedSuccessfully ? history.Result : Array.Empty<ProgressMatch>());
+            progress.TakeHistory(history.IsCompletedSuccessfully ? history.Result.Matches : Array.Empty<ProgressMatch>());
         }
         if (monitor.TakeMatches() is { Count: > 0 } matches) progress.Take(matches);
+        if (monitor is { CaughtUp: true, Playing: { } playing }) progress.Play(playing);
+        // Not read to the end: the next start reads them again.
+        if (_whole is { } whole)
+        {
+            if (!whole.IsCompleted) return;
+            _whole = null;
+            var older = whole.IsCompletedSuccessfully ? whole.Result : null;
+            if (!progress.State.RecentRead) progress.TakeRecent(older?.Matches ?? Array.Empty<ProgressMatch>(), older is { Whole: true });
+        }
     }
 
     void WindowTick(TrialMonitor monitor, LiveView live)

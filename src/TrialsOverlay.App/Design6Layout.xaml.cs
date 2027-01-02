@@ -119,6 +119,16 @@ public partial class Design6Layout : UserControl, ILiveLayout
             Sticker.RenderTransform = onSticker ? new RotateTransform(-2) : Transform.Identity;
             Sticker.Margin = new Thickness(0, photo is null ? 0 : 22, 0, 0);
             SpacedText.Fill(StickerText, map.ToUpperInvariant(), 17, onSticker ? StickerInk : StickerPlain, "SignFont", FontWeights.SemiBold, 3.7);
+            // An Escalation run's stage before a long map name is wider than the column: the line shrinks to it. One that fits stays as it is.
+            StickerText.LayoutTransform = Transform.Identity;
+            StickerText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var room = StripContent.Width - Sticker.Margin.Left;
+            if (StickerText.DesiredSize.Width > room)
+            {
+                var sides = StickerText.Margin.Left + StickerText.Margin.Right;
+                var fit = (room - sides) / (StickerText.DesiredSize.Width - sides);
+                StickerText.LayoutTransform = new ScaleTransform(fit, fit);
+            }
         }
         else
         {

@@ -18,7 +18,8 @@ public sealed partial class CalculatorView
     readonly Border trialThumb = new() { Margin = new Thickness(7, 0, 11, 0) };
     readonly TextBlock trialName = ProgressParts.Text("", 14, FontWeights.SemiBold);
     readonly TextBlock trialLine = ProgressParts.Text("", 12, FontWeights.Normal, Soft);
-    readonly TextBlock trialCount = ProgressParts.Text("", 12, FontWeights.Normal, Soft);
+    // The trial follows the game.
+    readonly Border followMark = new() { Child = ProgressParts.Icon(BoltFigure, 14, ProgressParts.Good), Background = Brushes.Transparent, Padding = new Thickness(8, 4, 0, 4), VerticalAlignment = VerticalAlignment.Center };
     readonly SegmentRow difficultyRow = new(Difficulties.Length);
     readonly StackPanel perTrialLabel = LabelHost();
     readonly SegmentRow modeRow = new(2);
@@ -45,18 +46,15 @@ public sealed partial class CalculatorView
             e.Handled = true;
             OpenPicker();
         };
-        var second = Columns(Star, GridLength.Auto);
-        trialCount.Margin = new Thickness(8, 0, 0, 0);
-        Place(second, trialLine, 0);
-        Place(second, trialCount, 1);
-        var face = Columns(GridLength.Auto, Star, GridLength.Auto);
+        var face = Columns(GridLength.Auto, Star, GridLength.Auto, GridLength.Auto);
         // A clear fill, so the whole field takes the mouse.
         face.Background = Brushes.Transparent;
         var chevron = ProgressParts.Icon(DownFigure, 17, Soft);
         chevron.Margin = new Thickness(8, 0, 11, 0);
         Place(face, trialThumb, 0);
-        Place(face, Middle(trialName, second), 1);
-        Place(face, chevron, 2);
+        Place(face, Middle(trialName, trialLine), 1);
+        Place(face, followMark, 2);
+        Place(face, chevron, 3);
         trialButton.Content = face;
         trialField.SetResourceReference(StyleProperty, "FieldBox");
         trialField.Child = trialButton;
@@ -126,6 +124,7 @@ public sealed partial class CalculatorView
         SettingsView.SetLabel(perTrialLabel, WindowText.ProgressPerTrial);
         modeRow.SetLabels(new[] { WindowText.ProgressAverage, WindowText.ProgressManual });
         unitText.Text = WindowText.ProgressXp;
+        followMark.ToolTip = WindowText.ProgressAuto;
         AutomationProperties.SetName(manualBox, WindowText.ProgressPerTrial);
     }
 
@@ -138,31 +137,32 @@ public sealed partial class CalculatorView
             shownThumb = trial;
             trialThumb.Child = Thumb(trial, 62, 40, ArtWidths.ListPhoto);
         }
-        var name = TrialCatalog.TrialName(trial);
+        var name = ProgressParts.Name(trial, escalation);
         trialName.Text = name;
-        trialLine.Text = escalation ? ProgressParts.Kind(difficulty, true)
-            : runs is null ? WindowText.ProgressNoRuns : WindowText.ProgressRuns(runs.Count);
-        trialCount.Text = escalation ? WindowText.TacticsTrials(runs?.Count ?? 0) : "";
-        trialCount.Visibility = escalation ? Visibility.Visible : Visibility.Collapsed;
-        AutomationProperties.SetName(trialButton, $"{name}, {trialLine.Text}" + (escalation ? ", " + trialCount.Text : ""));
+        trialLine.Text = runs is null ? WindowText.ProgressNoRuns : WindowText.ProgressRuns(runs.Count);
+        followMark.Visibility = state.Follow ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(trialButton, $"{name}, {trialLine.Text}" + (state.Follow ? ", " + WindowText.ProgressAuto : ""));
         trialButton.ToolTip = name;
 
         FitSegments();
         // Set only when it differs: a pick's fill is still on its way there.
         var index = Array.IndexOf(Difficulties, difficulty);
         if (index >= 0 && difficultyRow.Selected != index) difficultyRow.Selected = index;
+        // Escalation chooses the difficulty itself, and its average is over all of them.
+        difficultyRow.IsEnabled = !escalation;
+        difficultyRow.Opacity = escalation ? 0.45 : 1;
         var mode = state.Manual ? 1 : 0;
         if (modeRow.Selected != mode) modeRow.Selected = mode;
 
         ShowValue(state);
-        ShowSplit(state.Manual ? null : runs);
+        ShowSplit(state.Manual ? null : state.Basis);
     }
 
     void ShowValue(ProgressState state)
     {
         averageText.Visibility = state.Manual ? Visibility.Collapsed : Visibility.Visible;
         manualBox.Visibility = state.Manual ? Visibility.Visible : Visibility.Collapsed;
-        averageText.Text = state.PickedRuns is { } runs ? ProgressParts.Number(runs.Average) : "–";
+        averageText.Text = state.Basis is { } runs ? (state.Guessed ? "≈ " : "") + ProgressParts.Number(runs.Average) : "–";
         if (manualTyped || manualBox.IsKeyboardFocused) return;
         filling = true;
         manualBox.Text = state.ManualXp > 0 ? Plain(state.ManualXp) : "";

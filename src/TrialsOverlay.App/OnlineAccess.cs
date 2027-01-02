@@ -15,6 +15,12 @@ internal sealed partial class OnlineAccess : IDisposable
 {
     readonly ServiceClient? _client;
     readonly DispatcherTimer _recheck = new() { Interval = OnlineFlow.CheckInterval };
+    // Runs while somebody may be joining the Discord server just now, until _joinEnds (Environment.TickCount64).
+    readonly DispatcherTimer _joinCheck = new() { Interval = OnlineFlow.JoinInterval };
+    long _joinEnds;
+    // The run's one word to a hidden window about the days left (JoinTold).
+    bool _joinTold;
+    Func<bool>? _inTrial;
     SessionData? _session;
     bool _open;
     // What the access view shows while the gate is closed.
@@ -36,6 +42,8 @@ internal sealed partial class OnlineAccess : IDisposable
     string? _sentProfile;
     // Sonra on the consent bar: hidden for the rest of this run (review I1).
     bool _consentLater;
+    // The account supports the app, as of the last ok answer.
+    bool _plus;
     // The profile link the field last took from the server (null link or not known yet), so a session check puts it in
     // the field only when it changed and never replaces what the player is typing every 5 minutes.
     bool _profileKnown;
@@ -54,6 +62,7 @@ internal sealed partial class OnlineAccess : IDisposable
     public OnlineAccess()
     {
         _recheck.Tick += (_, _) => Check();
+        _joinCheck.Tick += (_, _) => LookForJoin();
         _client = ServiceClient.Create();
         if (_client is null)
         {
@@ -72,7 +81,11 @@ internal sealed partial class OnlineAccess : IDisposable
     public event Action<StatsLevel>? LevelKnown;
 
     // Whether the self-update may show its bar and offer the browser download.
-   bool Updates => _open;
+   // A window locked for an account out of the Discord server updates too.
+   bool Updates => _open || _shown == AccessState.NotJoined;
+
+    /// <summary>The own name has the TOTO+ badge.</summary>
+    public bool HasPlus => _open && _plus;
 
     /// <summary>Hands over the window: the gate shows on it from now on, and the access view, the update bar and Çıkış yap work.</summary>
     public void Attach(ShellView shell)
@@ -109,6 +122,9 @@ internal sealed partial class OnlineAccess : IDisposable
         shell.Access.LoginRequested += StartLogin;
         shell.Access.CancelRequested += CancelLogin;
         shell.Access.RetryRequested += Retry;
+        shell.Access.JoinRequested += JoinServer;
+        shell.Access.SignOutRequested += SignOut;
+        shell.Join.JoinRequested += JoinServer;
         shell.Update.DownloadRequested += Download;
         shell.Settings.SignOutRequested += SignOut;
         shell.Settings.ProfileSaveRequested += SaveProfile;
@@ -122,6 +138,13 @@ internal sealed partial class OnlineAccess : IDisposable
     /// starts: sent as <c>X-Profile</c> only when it is a valid one and the session consented to it
     /// (<see cref="OnlineFlow.ProfileFor"/>; a 1.2.0 session first accepts the consent bar). Held in memory only.</summary>
     public void UseProfile(Func<string?> profileId) => _profile = profileId;
+
+    /// <summary>Whether a trial runs now: the window does not lock in the middle of one for the Discord server.</summary>
+    public void UseTrial(Func<bool> inTrial) => _inTrial = inTrial;
+
+    /// <summary>The account is not in the Discord server: once in a run while there is time left, and when the window locks. A hidden window
+    /// shows neither the bar nor the lock.</summary>
+    public event Action<string>? JoinTold;
 
     /// <summary>
     /// Called on every log tick (window and island), after the log was read (or failed to be): the first tick after
@@ -168,6 +191,7 @@ internal sealed partial class OnlineAccess : IDisposable
         if (_disposed) return;
         _disposed = true;
         _recheck.Stop();
+        _joinCheck.Stop();
         _login?.Cancel();
         _login = null;
         _updater?.Dispose();
@@ -196,12 +220,16 @@ internal sealed partial class OnlineAccess : IDisposable
             if (_disposed || _login is not null || !ReferenceEquals(session, _session)) return;
             var now = DateTime.UtcNow;
             var gate = OnlineGate.Decide(session, result, now);
+            // The next check locks it.
+            if (gate == GateState.NotJoined && _open && _inTrial?.Invoke() == true) gate = GateState.Open;
             if (result.Status == SessionStatus.Ok)
             {
                 _session = OnlineFlow.AfterOk(session, result, now);
+                _plus = result.Plus;
                 DataFolder.SaveSession(_session);
                 NoteProfileAnswer(result.Profile);
-                FetchNotes(true);
+                // While somebody may be joining a check runs every few seconds: the notes are then asked for as rarely as on opening the page.
+                if (gate == GateState.Open) FetchNotes(!_joinCheck.IsEnabled);
             }
             else if (result.Status == SessionStatus.SignedOut)
             {
@@ -210,16 +238,29 @@ internal sealed partial class OnlineAccess : IDisposable
             // Counts of an answer that is not ok are old: the line goes until the next ok one.
             Hook(() => _shell?.Live.ShowOnline(result.Online));
             if (result.Level is { } known) Hook(() => LevelKnown?.Invoke(known));
+            // Out of the Discord server, and locked just now or signed in just now: it may be joining already (the page after the sign-in leads there).
+            var locks = gate == GateState.NotJoined && (_open || _shown != AccessState.NotJoined);
+            var enters = gate == GateState.Open && !_open && _shown == AccessState.Waiting;
             SetGate(gate);
+            if (locks || enters && _session?.JoinBy is not null) WatchJoin();
+            if (_session?.JoinBy is not { } by) _joinTold = false;
+            else if (locks || gate == GateState.Open && !_joinTold)
+            {
+                _joinTold = true;
+                Hook(() => JoinTold?.Invoke(locks ? WindowText.AccessNotJoined : JoinBar.TextFor(by)));
+            }
             if (gate == GateState.Open && result.Status == SessionStatus.Ok)
             {
                 Hook(() => _shell?.Announcement.Show(result.Announcement));
                 ShowUpdate(result.Latest);
             }
+           // Locked for an account out of the Discord server: a self-update still downloads and applies.
+           else if (gate == GateState.NotJoined && result.Status == SessionStatus.Ok) ShowUpdate(result.Latest);
         }
         catch (Exception)
         {
-            // Nothing reaches the dispatcher; the next check tries again.
+            // Nothing reaches the dispatcher; the next check tries again. A sign-in waits for this one to open (SignIn).
+            if (!_open && _shown == AccessState.Waiting && _login is null && !_disposed) Hook(() => SetGate(OnlineGate.Decide(_session, null, DateTime.UtcNow)));
         }
         finally
         {
@@ -379,9 +420,35 @@ internal sealed partial class OnlineAccess : IDisposable
         _login = null;
         _session = session;
         DataFolder.SaveSession(session);
-        SetGate(GateState.Open);
-        // The update bar and the server notes follow the answer.
+        // The view goes on waiting for the answer: only that says whether the account comes in, and the window does not open for a moment
+        // to be locked again.
         Check();
+    }
+
+    // Discord'a katıl, on the locked window or on the bar: the server's own address in the browser, which leads to the invite.
+    void JoinServer()
+    {
+        if (_client is null || _session?.JoinBy is null || _disposed) return;
+        if (ServerConfig.Join(DataFolder.LoadServer()) is { } invite && LinkOpener.Open(invite)) WatchJoin();
+    }
+
+    // The session is asked every few seconds for some minutes, so who joined does not wait for the next check.
+    void WatchJoin()
+    {
+        _joinEnds = Environment.TickCount64 + (long)OnlineFlow.JoinLimit.TotalMilliseconds;
+        _joinCheck.Start();
+        _shell?.Access.ShowJoining(true);
+    }
+
+    void LookForJoin()
+    {
+        if (_session?.JoinBy is not null && Environment.TickCount64 < _joinEnds)
+        {
+            Check();
+            return;
+        }
+        _joinCheck.Stop();
+        _shell?.Access.ShowJoining(false);
     }
 
     void EndLogin(CancellationTokenSource login, AccessState state)
@@ -391,10 +458,15 @@ internal sealed partial class OnlineAccess : IDisposable
         Close(state);
     }
 
-    // Vazgeç (or Escape) while waiting: the poll stops and the login view comes back.
+    // Vazgeç (or Escape) while waiting: the poll stops and the login view comes back. The browser may be done already and only the first
+    // check be on its way: then the new session goes again.
     void CancelLogin()
     {
-        if (_login is not { } login) return;
+        if (_login is not { } login)
+        {
+            if (!_open && _shown == AccessState.Waiting && _session is not null) SignOut();
+            return;
+        }
         _login = null;
         login.Cancel();
         Close(AccessState.Login);
@@ -430,6 +502,8 @@ internal sealed partial class OnlineAccess : IDisposable
     void Forget()
     {
         _session = null;
+        _plus = false;
+        _joinCheck.Stop();
         _profileKnown = false;
         _profileShown = null;
         _profileSendingFor = null;
@@ -541,6 +615,7 @@ internal sealed partial class OnlineAccess : IDisposable
             Close(gate switch
             {
                 GateState.Offline => AccessState.Offline,
+                GateState.NotJoined => AccessState.NotJoined,
                 _ => AccessState.Login,
             });
             return;
@@ -557,8 +632,8 @@ internal sealed partial class OnlineAccess : IDisposable
         Render();
     }
 
-    // The gate on the window: open with the account row (and the consent bar for a 1.2.0 session until it accepts or
-    // Sonra), or locked behind the access view with no account row and no bar.
+    // The gate on the window: open with the account row (and the bar with the last day to join the Discord server, and the consent bar for
+    // a 1.2.0 session until it accepts or Sonra), or locked behind the access view with no account row and no bar.
     void Render()
     {
         if (_shell is null) return;
@@ -566,12 +641,15 @@ internal sealed partial class OnlineAccess : IDisposable
         {
             _shell.Unlock();
             _shell.Settings.SetAccount(_session?.User.Name);
+            _shell.Join.Show(_session?.JoinBy);
             if (OnlineFlow.AsksConsent(_session, _open) && !_consentLater) _shell.Consent.ShowBar();
             else _shell.Consent.HideBar();
             return;
         }
         _shell.Lock(_shown);
+        _shell.Access.ShowJoining(_joinCheck.IsEnabled);
         _shell.Settings.SetAccount(null);
+        _shell.Join.Show(null);
         _shell.Announcement.Show(null);
         _shell.Update.HideBar();
         _shell.Consent.HideBar();

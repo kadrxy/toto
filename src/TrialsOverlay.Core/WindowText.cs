@@ -124,6 +124,8 @@ public static class WindowText
     public static string RoadmapDoing => Strings.Current.Get(nameof(RoadmapDoing));
     public static string NotesEmpty => Strings.Current.Get(nameof(NotesEmpty));
 
+    // The trial's place in an Escalation run, before the map's name.
+    public static string EscalationStage(int stage) => Strings.Current.Format(nameof(EscalationStage), (nameof(stage), stage));
     public static string LabelDifficulty => Strings.Current.Get(nameof(LabelDifficulty));
     public static string LabelRegion => Strings.Current.Get(nameof(LabelRegion));
     public static string LabelTime => Strings.Current.Get(nameof(LabelTime));
@@ -307,6 +309,9 @@ public static class WindowText
     public static string OnlineGame => Strings.Current.Get(nameof(OnlineGame));
     public static string OnlineApp => Strings.Current.Get(nameof(OnlineApp));
 
+    /// <summary>What a supporter of the app gets, the same in every language: the badge beside the name.</summary>
+    public const string Plus = "TOTO+";
+
     // --- The player's own notes ---
     public static string YourNote => Strings.Current.Get(nameof(YourNote));
     /// <summary>What an empty note field says.</summary>
@@ -330,6 +335,10 @@ public static class WindowText
     public static string AccessRetry => Strings.Current.Get(nameof(AccessRetry));
     public static string AccessExpired => Strings.Current.Get(nameof(AccessExpired));
     public static string AccessNoServer => Strings.Current.Get(nameof(AccessNoServer));
+    public static string AccessNotJoined => Strings.Current.Get(nameof(AccessNotJoined));
+    public static string AccessJoin => Strings.Current.Get(nameof(AccessJoin));
+    /// <summary>The bar while there is time left to join the Discord server; <paramref name="date"/>: the last day.</summary>
+    public static string JoinBefore(string date) => Strings.Current.Format(nameof(JoinBefore), (nameof(date), date));
     public static string UpdateAvailable(string version) => Strings.Current.Format(nameof(UpdateAvailable), (nameof(version), version));
     public static string UpdateDownload => Strings.Current.Get(nameof(UpdateDownload));
     public static string UpdateDownloading(string version) => Strings.Current.Format(nameof(UpdateDownloading), (nameof(version), version));

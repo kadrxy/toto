@@ -5,7 +5,7 @@ namespace TrialsOverlay.Core.Tests;
 public class AccessTextTests
 {
     [Fact] public void AccessConsent_Turkish() =>
-        Assert.Equal("Discord ID'min ve oyun profil kimliğimin sunucuda saklanmasını kabul ediyorum.",
+        Assert.Equal("Discord ID'min ve oyun profil kimliğimin sunucuda saklanmasını, TOTO'nun Discord sunucusunda olup olmadığıma bakılmasını kabul ediyorum.",
             WindowText.AccessConsent);
 
     [Fact] public void NotMember_IsGoneEverywhere()

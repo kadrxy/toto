@@ -3,6 +3,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <LangVersion>latest</LangVersion>
+    <!-- The .NET 8 SDK's own: a newer SDK's language picks span methods for arrays, which changes what the app references. -->
+    <LangVersion>12.0</LangVersion>
   </PropertyGroup>
 </Project>

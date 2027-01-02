@@ -12,15 +12,30 @@ namespace TrialsOverlay.Core;
 /// </summary>
 public static class ProgressFile
 {
-    public const int MaxBytes = 128 * 1024;
+    public const int MaxBytes = 512 * 1024;
 
     /// <summary>The most kinds of trials kept: every trial in every difficulty, in both programs, fits.</summary>
     public const int MaxRuns = 600;
+
+    /// <summary>The most single trials kept, the newest.</summary>
+    public const int MaxRecent = 900;
+
+    // Versions up to 26.12 take a longer file for no file at all: a player who goes back to one must not lose the level.
+    const int OlderMaxBytes = 128 * 1024;
 
     const string FormatName = "trials-overlay-progress";
     const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.fff";
 
     public static string Serialize(ProgressState s)
+    {
+        var recent = Math.Min(s.Recent.Count, MaxRecent);
+        var text = Write(s, recent);
+        if (text.Length <= OlderMaxBytes || Write(s, 0).Length > OlderMaxBytes) return text;
+        while (text.Length > OlderMaxBytes) text = Write(s, recent = Math.Max(0, recent - 25));
+        return text;
+    }
+
+    static string Write(ProgressState s, int recent)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var w = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
@@ -39,6 +54,13 @@ public static class ProgressFile
             WriteTime(w, "lastRun", s.LastRun);
             w.WriteNumber("lastGain", s.LastGain);
             w.WriteBoolean("unsure", s.Unsure);
+            w.WriteBoolean("follow", s.Follow);
+            if (s.Playing is { } now)
+            {
+                w.WriteStartObject("playing");
+                WriteKind(w, now.TrialId, now.Difficulty, now.Escalation);
+                w.WriteEndObject();
+            }
             if (s.PickTrial is { } pick) w.WriteString("trial", pick);
             w.WriteString("difficulty", s.PickDifficulty);
             w.WriteBoolean("escalation", s.PickEscalation);
@@ -47,13 +69,12 @@ public static class ProgressFile
             w.WriteNumber("rebirths", s.Rebirths);
             w.WriteNumber("rebirthMinutes", Math.Round(s.RebirthMinutes, 2));
             w.WriteBoolean("historyRead", s.HistoryRead);
+            w.WriteBoolean("recentRead", s.RecentRead);
             w.WriteStartArray("runs");
             foreach (var r in s.Runs.Take(MaxRuns))
             {
                 w.WriteStartObject();
-                w.WriteString("trial", r.TrialId);
-                w.WriteString("difficulty", r.Difficulty);
-                w.WriteBoolean("escalation", r.Escalation);
+                WriteKind(w, r.TrialId, r.Difficulty, r.Escalation);
                 w.WriteNumber("count", r.Count);
                 w.WriteNumber("completion", r.Completion);
                 w.WriteNumber("grade", r.Grade);
@@ -64,9 +85,30 @@ public static class ProgressFile
                 w.WriteEndObject();
             }
             w.WriteEndArray();
+            w.WriteStartArray("recent");
+            foreach (var r in s.Recent.TakeLast(recent))
+            {
+                w.WriteStartObject();
+                WriteKind(w, r.TrialId, r.Difficulty, r.Escalation);
+                WriteTime(w, "run", r.Run);
+                w.WriteNumber("completion", r.Completion);
+                w.WriteNumber("grade", r.Grade);
+                w.WriteNumber("performance", r.Performance);
+                w.WriteNumber("bonus", r.Bonus);
+                if (r.Minutes is { } minutes) w.WriteNumber("minutes", Math.Round(minutes, 2));
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    static void WriteKind(Utf8JsonWriter w, string trialId, string difficulty, bool escalation)
+    {
+        w.WriteString("trial", trialId);
+        w.WriteString("difficulty", difficulty);
+        w.WriteBoolean("escalation", escalation);
     }
 
     static void WriteTime(Utf8JsonWriter w, string name, DateTime? at)
@@ -96,6 +138,10 @@ public static class ProgressFile
             foreach (var item in list.EnumerateArray())
                 if (runs.Count < MaxRuns && item.ValueKind == JsonValueKind.Object && ReadRuns(item) is { } r && !runs.Any(x => x.Is(r.TrialId, r.Difficulty, r.Escalation)))
                     runs.Add(r);
+        var recent = ImmutableList.CreateBuilder<RecentTrial>();
+        if (root.TryGetProperty("recent", out var last) && last.ValueKind == JsonValueKind.Array)
+            foreach (var item in last.EnumerateArray())
+                if (recent.Count < MaxRecent && item.ValueKind == JsonValueKind.Object && ReadRecent(item) is { } r) recent.Add(r);
         var goal = (int)Whole(root, "goal", 2, XpRules.MaxLevel);
         return new ProgressState
         {
@@ -110,6 +156,9 @@ public static class ProgressFile
             LastRun = Time(root, "lastRun"),
             LastGain = (int)Whole(root, "lastGain", 0, 99999),
             Unsure = Flag(root, "unsure"),
+            Follow = !(root.TryGetProperty("follow", out var follow) && follow.ValueKind == JsonValueKind.False),
+            Playing = root.TryGetProperty("playing", out var now) && now.ValueKind == JsonValueKind.Object && Trial(now) is { } playing && Difficulty(now) is { } at
+                ? new TrialKind(playing, at, Flag(now, "escalation")) : null,
             PickTrial = Trial(root),
             PickDifficulty = Difficulty(root) ?? ProgressState.Empty.PickDifficulty,
             PickEscalation = Flag(root, "escalation"),
@@ -118,8 +167,18 @@ public static class ProgressFile
             Rebirths = (int)Whole(root, "rebirths", 0, 1_000_000),
             RebirthMinutes = Number(root, "rebirthMinutes"),
             HistoryRead = Flag(root, "historyRead"),
+            RecentRead = Flag(root, "recentRead"),
             Runs = runs.ToImmutable(),
+            Recent = recent.ToImmutable(),
         };
+    }
+
+    static RecentTrial? ReadRecent(JsonElement item)
+    {
+        if (Trial(item) is not { } trial || Difficulty(item) is not { } difficulty || Time(item, "run") is not { } run) return null;
+        int Part(string name) => (int)Whole(item, name, 0, 99999);
+        return new RecentTrial(run, trial, difficulty, Flag(item, "escalation"), Part("completion"), Part("grade"), Part("performance"), Part("bonus"),
+            Number(item, "minutes") is > 0 and var minutes ? minutes : null);
     }
 
     static TrialRuns? ReadRuns(JsonElement item)

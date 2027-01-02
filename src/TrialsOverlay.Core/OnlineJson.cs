@@ -59,12 +59,24 @@ public static class OnlineJson
         {
             if (!root.TryGetProperty("ok", out var ok)) return null;
             if (status == 200 && ok.ValueKind == JsonValueKind.True)
-                return User(root) is { } user ? new SessionResult(SessionStatus.Ok, user, Latest(root), SessionProfile(root), Online(root), Level(root), Told(root)) : null;
+                return User(root) is { } user ? new SessionResult(SessionStatus.Ok, user, Latest(root), SessionProfile(root), Online(root), Level(root), Told(root))
+                    { Server = Place(root), Plus = Yes(root, "plus") } : null;
             if (status == 401 && ok.ValueKind == JsonValueKind.False && Str(root, "reason") == "signed-out")
                 return new SessionResult(SessionStatus.SignedOut, null, null);
             return null;
         });
         return parsed ?? SessionResult.Offline;
+    }
+
+    static bool Yes(JsonElement root, string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    // "server": in, or out with the seconds left to join. Anything else is not known (the answer stays ok).
+    static ServerPlace? Place(JsonElement root)
+    {
+        if (!root.TryGetProperty("server", out var s) || s.ValueKind != JsonValueKind.Object || !s.TryGetProperty("joined", out var joined)) return null;
+        if (joined.ValueKind == JsonValueKind.True) return new ServerPlace(true);
+        return joined.ValueKind == JsonValueKind.False && s.TryGetProperty("leftS", out var l) && l.ValueKind == JsonValueKind.Number
+            && l.TryGetInt32(out var left) && left is >= 0 and <= ServerPlace.MaxLeft ? new ServerPlace(false, left) : null;
     }
 
     // The announcement ("notice"): a text that breaks a rule reads as missing, and without a text or an id there is none (the answer stays ok).
@@ -188,6 +200,7 @@ public static class OnlineJson
             return new NoteList(roadmap.ToArray(), murkoff.ToArray());
         });
     }
+
 
     static readonly Regex DatePattern = new(@"^[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.CultureInvariant);
 

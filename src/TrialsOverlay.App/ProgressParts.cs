@@ -34,11 +34,11 @@ internal static class ProgressParts
     }
 
     /// <summary>The kind of a trial: the difficulty, with Escalation's name before it for a trial of that program.</summary>
-    public static string Kind(string difficulty, bool escalation)
-    {
-        var name = DifficultyBadge.For(difficulty)?.Title ?? difficulty;
-        return escalation ? Strings.Current.Program("programchain") + ", " + name : name;
-    }
+    /// <summary>The name of a kind of trial: the trial's, or Escalation's, whose stages bring any trial.</summary>
+    public static string Name(string trialId, bool escalation) => escalation ? Strings.Current.Program("programchain") : TrialCatalog.TrialName(trialId);
+
+    /// <summary>Its difficulty; Escalation's stages have any.</summary>
+    public static string Kind(TrialRuns runs) => runs.Escalation ? "" : DifficultyBadge.For(runs.Difficulty)?.Title ?? runs.Difficulty;
 
     /// <summary>The trial's photo cropped to the box (the look of İstatistik's rows), or a plain dark box.</summary>
     public static Border Thumb(string trialId, double width, double height)

@@ -70,6 +70,13 @@ public sealed record Announcement(long Id, string? Turkish, string? English)
     public string In(bool turkish) => (turkish ? Turkish ?? English : English ?? Turkish) ?? "";
 }
 
+/// <summary>Whether the account is in the app's Discord server, and for one that is not, the seconds it has left to join (0: none).</summary>
+public sealed record ServerPlace(bool Joined, int LeftSeconds = 0)
+{
+    /// <summary>More time than this is not believed.</summary>
+    public const int MaxLeft = 366 * 24 * 3600;
+}
+
 /// <summary>The answer to <c>GET /api/session</c>. Anything but the server's own answer is <see cref="SessionStatus.Offline"/>.
 /// <see cref="Profile"/>: the stored outlasttrialsstats link (<see cref="ProfileLink.Normalize"/>), or null;
 /// <see cref="Online"/>: the counts of the lobby's line, or null; <see cref="Level"/>: the prestige and level last read from that page, or null;
@@ -77,6 +84,12 @@ public sealed record Announcement(long Id, string? Turkish, string? English)
 public sealed record SessionResult(SessionStatus Status, OnlineUser? User, LatestRelease? Latest, string? Profile = null, OnlineCounts? Online = null,
     StatsLevel? Level = null, Announcement? Announcement = null)
 {
+    /// <summary>Where the account stands with the Discord server; null: not known, which locks nobody.</summary>
+    public ServerPlace? Server { get; init; }
+
+    /// <summary>The account supports the app (TOTO+).</summary>
+    public bool Plus { get; init; }
+
     public static SessionResult Offline { get; } = new(SessionStatus.Offline, null, null);
 }
 
@@ -149,7 +162,8 @@ public sealed record NoteList(IReadOnlyList<NoteItem> Roadmap, IReadOnlyList<Not
     /// <summary>True when <paramref name="other"/> holds the same notes in the same order (the lists compare by their items; the
     /// record's own equality compares the list objects).</summary>
     public bool SameAs(NoteList? other) =>
-        other is not null && Roadmap.SequenceEqual(other.Roadmap) && Murkoff.SequenceEqual(other.Murkoff);
+        other is not null && Roadmap.SequenceEqual(other.Roadmap) && Murkoff.SequenceEqual(other.Murkoff)
+        ;
 }
 
 /// <summary>What the profile field's text means (<see cref="OnlineFlow.ReadProfileInput"/>): empty clears the saved link,

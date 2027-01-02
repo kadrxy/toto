@@ -9,13 +9,26 @@ public static class LogHistory
 {
     const int StepBytes = 64 * 1024;
 
-    /// <summary>The matches of every older log the game still wrote at <paramref name="since"/> (null: of all), oldest first. For a background thread.</summary>
-    public static IReadOnlyList<ProgressMatch> Read(string runningLog, DateTime? since = null)
+    /// <summary>
+    /// The matches of every older log the game still wrote at <paramref name="since"/> (null: of all), oldest first. For a background thread.
+    /// <paramref name="read"/> gets each log's monitor at the log's end.
+    /// </summary>
+    public static IReadOnlyList<ProgressMatch> Read(string runningLog, DateTime? since = null, Action<TrialMonitor>? read = null) =>
+        Read(runningLog, since, read, out _);
+
+    /// <summary><paramref name="whole"/>: no log had to be skipped.</summary>
+    public static IReadOnlyList<ProgressMatch> Read(string runningLog, DateTime? since, Action<TrialMonitor>? read, out bool whole)
     {
         var found = new List<ProgressMatch>();
         string[] files;
+        whole = true;
         try { files = Directory.GetFiles(Path.GetDirectoryName(runningLog)!, Path.GetFileNameWithoutExtension(runningLog) + "-backup-*.log"); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return found; }
+        catch (DirectoryNotFoundException) { return found; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            whole = false;
+            return found;
+        }
         foreach (var file in files)
         {
             // A file that is gone meanwhile has a time long past.
@@ -27,8 +40,10 @@ public static class LogHistory
                 monitor.Poll();
                 if (!monitor.LogFound || monitor.CaughtUp) break;
             }
+            whole &= monitor.LogFound || !File.Exists(file);
             monitor.EndOfLog();
             found.AddRange(monitor.TakeMatches());
+            read?.Invoke(monitor);
         }
         return found.OrderBy(m => m.Run).ToArray();
     }

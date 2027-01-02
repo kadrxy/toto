@@ -45,10 +45,11 @@ internal sealed class ServiceClient : IDisposable
     }
 
     /// <summary><c>GET /api/session</c>; <paramref name="profileId"/>, the local player's game profile id, goes along as
-    /// <c>X-Profile</c> only when it is a valid one (<see cref="OnlineJson.ProfileHeader"/>).</summary>
+    /// <c>X-Profile</c> only when it is a valid one (<see cref="OnlineJson.ProfileHeader"/>). <c>server=1</c>: this app can ask for the
+    /// Discord server, so the answer says where the account stands with it.</summary>
     public async Task<SessionResult> SessionAsync(SessionData session, string? profileId)
     {
-        var (status, body) = await SendAsync(_client, HttpMethod.Get, "api/session", session, null, OnlineJson.ProfileHeader(profileId)).ConfigureAwait(false);
+        var (status, body) = await SendAsync(_client, HttpMethod.Get, "api/session?server=1", session, null, OnlineJson.ProfileHeader(profileId)).ConfigureAwait(false);
         return OnlineJson.Session(status, body);
     }
 

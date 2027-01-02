@@ -157,6 +157,7 @@ public class TrialClockTests
         Assert.Equal("11:19", OverlayText.FormatElapsed(end.EndedAt!.Value - end.StartedAt!.Value));
     }
 
+
     // ---- sample 3: SMC_MT02 joined in progress (an invasion): no StageReady phase, no start in the log ----
     const string JoinMap = "[2026.12.19-19.47.55:274][350]LogLoad: LoadMap: 10.0.0.1:7777/Game/Maps/Global/OPP_Persistent";
     const string JoinVariator = "[2026.12.19-19.47.56:490][388]RB:  Variator Active: invasion_global";

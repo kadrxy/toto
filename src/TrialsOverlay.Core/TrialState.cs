@@ -27,6 +27,9 @@ public sealed record TrialState(bool Active, string? TrialId, string? Difficulty
 
     public static TrialState Inactive { get; } = new(false, null, null, null, null, ImmutableList<string>.Empty);
 
+    /// <summary>The stage of the Escalation run this trial is, null outside of one and while the log has not told it (the monitor sets it).</summary>
+    public int? EscalationStage { get; init; }
+
     /// <summary>The same run with the local player's result (the monitor sets it; <see cref="Apply"/> stays pure).</summary>
     public TrialState WithResult(TrialResult? result) => Equals(Result, result) ? this : this with { Result = result };
 

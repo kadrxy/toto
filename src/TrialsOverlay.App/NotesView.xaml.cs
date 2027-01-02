@@ -7,11 +7,11 @@ using TrialsOverlay.Core;
 
 namespace TrialsOverlay.App;
 
-/// <summary>The three pages of the Notlar tab, in the order of the segmented control.</summary>
+/// <summary>The pages of the Notlar tab, in the order of the segmented control.</summary>
 public enum NotesPage { Updates, Roadmap, Murkoff }
 
 /// <summary>
-/// The Notlar tab (spec goal 8): a title, a segmented control and one of three pages, Güncellemeler (the bundled release notes,
+/// The Notlar tab (spec goal 8): a title, a segmented control and one of its pages, Güncellemeler (the bundled release notes,
 /// <see cref="Art.ReleaseNotes"/>), Yakında (the roadmap) and Murkoff notları (what Red Barrels staff said about the app), the last
 /// two from the server (<see cref="ShowServer"/>). Turkish shows the Turkish texts, every other language the English ones, else the
 /// Turkish. The note texts and the dates stay left to right (data); the app's own texts follow the language.
@@ -67,7 +67,8 @@ public partial class NotesView : UserControl
         MurkoffPageView.Show(notes?.Murkoff);
     }
 
-    /// <summary>Sets every text of the tab from the active language: the title, the control and the three pages (rebuilt).</summary>
+
+    /// <summary>Sets every text of the tab from the active language: the title, the control and the pages (rebuilt).</summary>
     public void ApplyLanguage()
     {
         Title.Text = WindowText.TabNotes;
@@ -150,7 +151,7 @@ public partial class NotesView : UserControl
     void OnSegRoadmap(object sender, RoutedEventArgs e) => Show(NotesPage.Roadmap, true);
     void OnSegMurkoff(object sender, RoutedEventArgs e) => Show(NotesPage.Murkoff, true);
 
-    // --- Shared by the three pages ---
+    // --- Shared by the pages ---
 
     /// <summary>
     /// Modern: <paramref name="column"/>, centred in <paramref name="scroll"/>, stays under the title when the scroll bar shows. The bar

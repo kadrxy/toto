@@ -61,7 +61,10 @@ internal sealed class StripSkin : IIslandSkin
     {
         var info = m.Info;
         var title = Title(m.Title);
-        var cells = new List<FrameworkElement?> { ClassicSkin.Logo(22), title, info?.Difficulty is { } badge ? Badge(badge) : null };
+        var stage = info?.Stage is { } n
+            ? ClassicSkin.Text(WindowText.EscalationStage(n).ToUpper(Strings.Current.Culture), Art.SignFont, 12, FontWeights.Normal, MapInk, true)
+            : null;
+        var cells = new List<FrameworkElement?> { ClassicSkin.Logo(22), title, stage, info?.Difficulty is { } badge ? Badge(badge) : null };
         FrameworkElement? clock = null;
         if (m.Time is { } time) clock = TimeGroup(m.Live ? LiveDot() : ClockGlyph(), m.Live ? 6 : 5, time);
         Group(cells, clock);

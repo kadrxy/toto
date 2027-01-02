@@ -127,10 +127,141 @@ public sealed class ProgressStateTests
         Assert.Equal(3, s.Runs.Count);
         Assert.Equal(2, s.Find("RES_MT01", "Insane", false)!.Count);
         Assert.Equal(("RES_MT01", "Insane", false), s.Picked);
-        Assert.Null((s with { PickTrial = "SM_Trial", PickDifficulty = "Hard" }).PickedRuns);
-        Assert.Null((s with { PickTrial = "SM_Trial", PickDifficulty = "Hard" }).Each);
+        Assert.Null((s with { Follow = false, PickTrial = "SM_Trial", PickDifficulty = "Hard" }).PickedRuns);
+        Assert.Null((ProgressState.Empty with { Follow = false, PickTrial = "SM_Trial", PickDifficulty = "Hard" }).Each);
         Assert.Equal(3000, (s with { Manual = true, ManualXp = 3000 }).Each);
         Assert.Null((s with { Manual = true }).Each);
+    }
+
+    // The owner, 2026-12-31: the calculator goes with the trial that is entered, and by the last three of it.
+    [Fact] public void TheAverage_IsOfTheLastThreeOfAKind()
+    {
+        var s = Level87.With(Match(1, xp: new MatchXp(1500, 1000, 3000, 500, 0), took: 60)).With(Match(2, difficulty: "Hard", xp: new MatchXp(750, 150, 0, 0, 0)));
+        Assert.Equal(6000, (s with { Playing = new TrialKind("RES_MT01", "Insane", false) }).Each);
+        s = s.With(Match(3, xp: new MatchXp(1500, 700, 0, 0, 0), took: 2)).With(Match(4, "res_mt01", xp: new MatchXp(1500, 800, 100, 0, 0), took: 4)).With(Match(5, xp: new MatchXp(1500, 900, 200, 0, 0), took: null));
+        Assert.Equal((4, 3300), (s.PickedRuns!.Count, s.PickedRuns.Average));
+        var basis = s.Basis!;
+        Assert.Equal((3, 2400, 4500L, 2400L, 300L, 0L), (basis.Count, basis.Average, basis.Completion, basis.Grade, basis.Performance, basis.Bonus));
+        Assert.Equal((2400, false), (s.Each, s.Guessed));
+        Assert.Equal(XpRules.LobbyMinutes + 3, basis.MinutesEach);
+        Assert.Equal(3 + 1, s.Recent.Count);
+        Assert.Equal(ProgressPlan.For(s), ProgressPlan.For(s, s.PickedRuns));
+        // Without the last ones (their logs are gone) all of them count.
+        Assert.Equal(3300, (s with { Recent = ImmutableList<RecentTrial>.Empty }).Each);
+    }
+
+    [Fact] public void TheOlderLogs_FillTheLastThree_AndCountNothing()
+    {
+        var s = Level87.With(Match(1)).With(Match(5)).With(Match(9)).With(Match(13));
+        var before = s with { Recent = s.Recent.TakeLast(1).ToImmutableList() };
+        var matches = new[] { Match(1), Match(5), Match(9), Match(13), Match(3, "SM_Trial", difficulty: "Hard"), Rebirth(20), Match(30) with { Xp = null, Unknown = true } };
+        var after = before.WithRecent(matches);
+        Assert.Equal(new[] { 3.0, 5, 9, 13 }, after.Recent.Select(r => (r.Run - T0).TotalMinutes));
+        Assert.True(after.RecentRead);
+        Assert.Equal(before, after with { Recent = before.Recent, RecentRead = false });
+
+        ProgressState? saved = null;
+        var store = new ProgressStore(before, next => { saved = next; return null; });
+        store.TakeRecent(matches, true);
+        Assert.Equal(after.Recent, saved!.Recent);
+    }
+
+    // An update while the game's running log still holds trials the older version counted: they are among the last ones too.
+    [Fact] public void TheRunningLogsCountedTrials_AreAmongTheLastOnes()
+    {
+        var before = Level87.With(Match(1)).With(Match(5)).With(Match(9)) with { Recent = ImmutableList<RecentTrial>.Empty, HistoryRead = true, Playing = null };
+        ProgressStore Updated()
+        {
+            var store = new ProgressStore(before, _ => null);
+            store.TakeHistory(Array.Empty<ProgressMatch>());
+            store.Take(new[] { Match(5), Match(9) });
+            return store;
+        }
+        var store = Updated();
+        store.TakeRecent(new[] { Match(1, xp: new MatchXp(1500, 150, 0, 0, 0)) }, true);
+        Assert.Equal(new[] { 1.0, 5, 9 }, store.State.Recent.Select(r => (r.Run - T0).TotalMinutes));
+        Assert.True(store.State.RecentRead);
+        Assert.Equal((3, new TrialKind("RES_MT01", "Insane", false)), (store.State.PickedRuns!.Count, store.State.Playing));
+        store.Take(new[] { Match(13) });
+        Assert.Equal(4, store.State.PickedRuns!.Count);
+        // A log that could not be read: what is there is kept, and the next start reads them again.
+        store = Updated();
+        store.TakeRecent(Array.Empty<ProgressMatch>(), false);
+        Assert.Equal((2, false), (store.State.Recent.Count, store.State.RecentRead));
+    }
+
+    // The owner, 2026-12-31: every stage of Escalation brings another trial, so its last three count, whichever they were.
+    [Fact] public void Escalation_IsOneKind_WhicheverTrialAStageBrings()
+    {
+        static ProgressMatch Stage(double minutes, string trial, string difficulty, int stage, double took) =>
+            Match(minutes, trial, new MatchXp(1500, 900, 300, 0, stage), difficulty, true, took);
+        var s = Level87.With(Match(1)).With(Match(5)).With(Stage(9, "SM_Trial", "Hard", 0, 30)).With(Stage(13, "CHJ_MT03", "Insane", 1000, 5)).With(Stage(17, "SRR_MT03", "Hard", 1500, 7))
+            .With(Stage(21, "DT_Trial", "Insane", 2000, 18));
+        Assert.Equal(new[] { ("RES_MT01", false, 2), ("DT_Trial", true, 4) }, s.Kinds.Select(k => (k.TrialId, k.Escalation, k.Count)));
+        // The next stage brings a trial never played in it: no estimate, the last three stages.
+        s = s with { Playing = new TrialKind("PFC_MT01", "Hard", true) };
+        Assert.Equal((2700 + 1500, false, 4), (s.Each, s.Guessed, s.PickedRuns!.Count));
+        Assert.Equal(XpRules.LobbyMinutes + 10, s.Basis!.MinutesEach);
+        Assert.Equal(7, s.TokensEach("PFC_MT01", true));
+        Assert.Equal(ProgressPlan.For(s), ProgressPlan.For(s, s.Kinds[1]));
+        Assert.Equal(2 + 3, s.Recent.Count);
+        // Out of it the trial's own last ones count again.
+        Assert.Equal(Xp.Total, (s with { Playing = new TrialKind("RES_MT01", "Insane", false) }).Each);
+        // Read from the older logs it is one kind too.
+        var read = (Level87 with { Runs = s.Runs }).WithRecent(new[] { Stage(1, "SM_Trial", "Hard", 0, 1), Stage(2, "CHJ_MT03", "Hard", 0, 1), Stage(3, "SRR_MT03", "Hard", 0, 1), Stage(4, "DT_Trial", "Hard", 0, 1), Match(5) });
+        Assert.Equal(new[] { 2.0, 3, 4, 5 }, read.Recent.Select(r => (r.Run - T0).TotalMinutes));
+    }
+
+    [Fact] public void LastTrialsWithoutATime_TakeTheKindsOwn()
+    {
+        var s = Level87;
+        for (var i = 0; i < 20; i++) s = s.With(Match(i * 4, took: 2));
+        for (var i = 20; i < 23; i++) s = s.With(Match(i * 4, xp: new MatchXp(1500, 500, 0, 0, 0), took: null));
+        Assert.Equal((2000, XpRules.LobbyMinutes + 2), (s.Basis!.Average, s.Basis.MinutesEach));
+    }
+
+    // The older logs are gone: the estimate comes from the sums.
+    [Fact] public void AnEstimate_NeedsNoSingleTrials()
+    {
+        var s = Level87.With(Match(1, xp: new MatchXp(1500, 800, 200, 500, 0))).With(Match(5, xp: new MatchXp(1500, 900, 400, 0, 0)))
+            with { Recent = ImmutableList<RecentTrial>.Empty, Playing = new TrialKind("PFC_MT01", "Easy", false) };
+        Assert.Equal((250 + 850 + 300, true), (s.Each, s.Guessed));
+    }
+
+    [Fact] public void TheCalculator_FollowsTheTrialThatIsEntered_UntilOneIsPicked()
+    {
+        var store = new ProgressStore(Level87.With(Match(1)).With(Match(5)).With(Match(9, "SM_Trial", difficulty: "Hard")), _ => null);
+        Assert.Equal(("SM_Trial", "Hard", false), store.State.Picked);
+        store.Play(new TrialKind("PFC_MT01", "Easy", false));
+        Assert.Equal(("PFC_MT01", "Easy", false), store.State.Picked);
+        store.Pick("RES_MT01", "Insane", false);
+        store.Play(new TrialKind("SM_Trial", "Hard", true));
+        store.Take(new[] { Match(13, "SM_Trial", difficulty: "Hard") });
+        Assert.Equal(("RES_MT01", "Insane", false), store.State.Picked);
+        store.Follow();
+        Assert.Equal(("SM_Trial", "Hard", false), store.State.Picked);
+        var told = 0;
+        store.Changed = () => told++;
+        store.Follow();
+        store.Play(new TrialKind("SM_Trial", "Hard", false));
+        Assert.Equal(0, told);
+    }
+
+    [Fact] public void AKindNeverPlayed_IsEstimatedFromTheLastTrialsMostLikeIt()
+    {
+        var s = Level87.With(Match(1, "SM_Trial", new MatchXp(1500, 1050, 900, 500, 0), "Hard", took: 20)).With(Match(5, xp: new MatchXp(1500, 800, 200, 0, 0), took: 1))
+            .With(Match(9, xp: new MatchXp(1500, 900, 300, 500, 0), took: 3));
+        s = s with { Playing = new TrialKind("PFC_MT01", "Easy", false) };
+        // What completing it gives is known; the grade and the actions are those of the other small trials, no secondary objective.
+        Assert.Equal((250 + 850 + 250, true), (s.Each, s.Guessed));
+        Assert.Equal(XpRules.LobbyMinutes + 2, s.Basis!.MinutesEach);
+        s = s with { Playing = new TrialKind("DT_Trial", "Insane", false) };
+        Assert.Equal(3000 + 1050 + 900, s.Each);
+        // Escalation has none of its own yet: the same trials outside of it, without a stage.
+        s = s with { Playing = new TrialKind("PFC_MT01", "Easy", true) };
+        Assert.Equal((250 + 850 + 250, true), (s.Each, s.Guessed));
+        Assert.False((s with { Manual = true, ManualXp = 10 }).Each is not 10);
+        Assert.Null((ProgressState.Empty with { Playing = new TrialKind("PFC_MT01", "Easy", false) }).Basis);
     }
 
     [Fact] public void Entered_StaysInTheGamesBounds()
@@ -288,11 +419,38 @@ public sealed class ProgressStateTests
     [Fact] public void TheFile_RoundTrips()
     {
         var s = Level87.With(Match(-10)).With(Match(1.25, "SM_Trial", new MatchXp(1500, 975, 1165, 500, 250), "Hard", true)).With(Rebirth(30));
-        s = s with { Goal = 95, PickTrial = "SM_Trial", PickDifficulty = "Hard", PickEscalation = true, Manual = true, ManualXp = 2400, HistoryRead = true };
+        s = s with { Goal = 95, Follow = false, PickTrial = "SM_Trial", PickDifficulty = "Hard", PickEscalation = true, Manual = true, ManualXp = 2400, HistoryRead = true, RecentRead = true };
         var back = ProgressFile.Parse(ProgressFile.Serialize(s));
         Assert.Equal(s.Runs, back.Runs);
-        Assert.Equal(s with { Runs = ImmutableList<TrialRuns>.Empty }, back with { Runs = ImmutableList<TrialRuns>.Empty });
-        Assert.Equal(back, ProgressFile.Parse("\uFEFF" + ProgressFile.Serialize(s)) with { Runs = back.Runs });
+        Assert.Equal(s.Recent, back.Recent);
+        Assert.Equal(new TrialKind("SM_Trial", "Hard", true), back.Playing);
+        static ProgressState Bare(ProgressState state) => state with { Runs = ImmutableList<TrialRuns>.Empty, Recent = ImmutableList<RecentTrial>.Empty };
+        Assert.Equal(Bare(s), Bare(back));
+        Assert.Equal(Bare(back), Bare(ProgressFile.Parse("\uFEFF" + ProgressFile.Serialize(s))));
+    }
+
+    // A file from before 27.1: the picked trial gives way to the one that is entered, and the older logs are to be read for the last trials.
+    [Fact] public void AnOlderFile_Follows()
+    {
+        var s = ProgressFile.Parse("{\"format\":\"trials-overlay-progress\",\"version\":1,\"level\":37,\"historyRead\":true,\"trial\":\"SM_Trial\",\"difficulty\":\"Hard\"}");
+        Assert.Equal((true, true, false, "SM_Trial"), (s.Follow, s.HistoryRead, s.RecentRead, s.PickTrial));
+        Assert.NotEqual("SM_Trial", s.Picked.TrialId);
+    }
+
+    [Fact] public void TheLargestFile_IsReadBack()
+    {
+        var many = Enumerable.Range(0, ProgressFile.MaxRuns).Select(i => new TrialRuns($"RELEASETRIAL{i:000}LONGNAME_MT01", "Normal", true, 999999, 1L << 38, 1L << 38, 1L << 38, 1L << 38, 999999, 123456789.12)).ToImmutableList();
+        var last = Enumerable.Range(0, 1200).Select(i => new RecentTrial(T0.AddMinutes(i), many[i % 600].TrialId, "Normal", true, 99999, 99999, 99999, 99999, 1234.56)).ToImmutableList();
+        var text = ProgressFile.Serialize(Level87 with { Runs = many, Recent = last });
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(text) <= ProgressFile.MaxBytes);
+        var back = ProgressFile.Parse(text);
+        Assert.Equal((ProgressFile.MaxRuns, ProgressFile.MaxRecent), (back.Runs.Count, back.Recent.Count));
+        Assert.Equal(last[^1], back.Recent[^1]);
+        // Fewer kinds than that: as many of the last trials as leave the file short enough for the versions up to 26.12 (128 KB).
+        text = ProgressFile.Serialize(Level87 with { Runs = many.Take(150).ToImmutableList(), Recent = last });
+        back = ProgressFile.Parse(text);
+        Assert.InRange(text.Length, 120 * 1024, 128 * 1024);
+        Assert.Equal((150, last[^1]), (back.Runs.Count, back.Recent[^1]));
     }
 
     [Theory]
@@ -308,7 +466,9 @@ public sealed class ProgressStateTests
              "trial":"../x","difficulty":"Ultra","escalation":1,"manualXp":1e99,"rebirths":2.5,"rebirthMinutes":-1,
              "runs":[5,{"trial":"RES_MT01","difficulty":"Hard","count":0},{"trial":"Lobby","difficulty":"Hard","count":2},
               {"trial":"RES_MT01","difficulty":"Hard","count":2,"completion":1500,"grade":-5,"timed":9,"minutes":4},
-              {"trial":"res_mt01","difficulty":"Hard","count":7,"completion":1}]}
+              {"trial":"res_mt01","difficulty":"Hard","count":7,"completion":1}],
+             "follow":"no","playing":{"trial":"Lobby","difficulty":"Hard"},
+             "recent":[7,{"trial":"RES_MT01","difficulty":"Hard"},{"trial":"RES_MT01","difficulty":"Hard","run":"2026-12-31T08:12:00.000","completion":-1,"grade":825,"minutes":-4}]}
             """);
         Assert.Equal((0, 87, 0, 0, 99), (s.Prestige, s.Level, s.Xp, s.Tokens, s.Goal));
         Assert.Null(s.LevelAt);
@@ -317,5 +477,8 @@ public sealed class ProgressStateTests
         Assert.Equal(("Insane", false, 0, 0, 0d), (s.PickDifficulty, s.PickEscalation, s.ManualXp, s.Rebirths, s.RebirthMinutes));
         var runs = Assert.Single(s.Runs);
         Assert.Equal((2, 1500L, 0L, 0, 0d), (runs.Count, runs.Completion, runs.Grade, runs.Timed, runs.Minutes));
+        Assert.True(s.Follow);
+        Assert.Null(s.Playing);
+        Assert.Equal(new RecentTrial(new DateTime(2026, 12, 31, 8, 12, 0), "RES_MT01", "Hard", false, 0, 825, 0, 0, null), Assert.Single(s.Recent));
     }
 }

@@ -19,7 +19,7 @@
         <!-- The page's name (Ayarlar's). -->
         <local:PageTitle x:Name="Title" Grid.Row="0" Margin="0,12,0,0"/>
 
-        <!-- The segmented control: three tabs over one sliding fill (the theme's SegFill) (Ayarlar's). -->
+        <!-- The segmented control: the tabs over one sliding fill (the theme's SegFill) (Ayarlar's). -->
         <Grid x:Name="TabStrip" Grid.Row="1" Width="1000" Margin="0,16,0,0" Height="46" HorizontalAlignment="Center" VerticalAlignment="Top">
             <local:SoftShadow Style="{StaticResource CardShade}" CornerRadius="9" Margin="6,8,6,-8"/>
             <local:PageCard x:Name="SegBar" Style="{StaticResource SegBar}">
@@ -40,7 +40,7 @@
             </local:PageCard>
         </Grid>
 
-        <!-- The three pages share the room under the control, the whole width (each scrolls on its own, its scroll bar at the
+        <!-- The pages share the room under the control, the whole width (each scrolls on its own, its scroll bar at the
              window's edge, its content in the 1000 column); a pick switches them. -->
         <Grid x:Name="PageHost" Grid.Row="2">
             <local:UpdatesPage x:Name="UpdatesPageView"/>

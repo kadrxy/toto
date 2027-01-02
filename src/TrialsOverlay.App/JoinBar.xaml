@@ -1,0 +1,24 @@
+<UserControl x:Class="TrialsOverlay.App.JoinBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="Collapsed">
+    <!-- The consent bar's slot and look, without a cross. It rounds its own layout as the update bar does (maximized, the bottom line
+         lands on device pixels). -->
+    <Border MinHeight="38" Style="{StaticResource NoticeBar}" Padding="16,6,10,6"
+            UseLayoutRounding="True">
+        <Grid HorizontalAlignment="Center" MaxWidth="1040">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <!-- The theme shows one of the two: Outlast the red dot, Modern the line icon (the code sets its figure). -->
+            <Ellipse Style="{StaticResource NoticeDot}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <Image x:Name="NoticeMark" Style="{StaticResource NoticeIcon}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="BarText" Grid.Column="1" Style="{StaticResource BodyText}" FontWeight="SemiBold" TextWrapping="Wrap"
+                       VerticalAlignment="Center" Margin="0,0,16,0"/>
+            <Button x:Name="JoinButton" Grid.Column="2" Style="{StaticResource PrimaryButton}" Height="26" MinHeight="26" Padding="14,0" FontSize="12.5"
+                    VerticalAlignment="Center" Click="OnJoin"/>
+        </Grid>
+    </Border>
+</UserControl>

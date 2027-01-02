@@ -62,6 +62,7 @@ public partial class ShellView : UserControl
     public UpdateBar Update => UpdateHost;
     public ConsentBar Consent => ConsentHost;
     public AnnouncementBar Announcement => AnnouncementHost;
+    public JoinBar Join => JoinHost;
     public AccessView Access => AccessHost;
 
     /// <summary>The ambient light behind the shell (shown only in a theme with ShellAmbient, while <see cref="UseAmbient"/> leaves it on).</summary>
@@ -111,6 +112,7 @@ public partial class ShellView : UserControl
         foreach (var item in RailItems) item.AddHandler(KeyDownEvent, new KeyEventHandler(OnRailKey), true);
         // The end of a press on any button of the shell: its mouse capture goes (also when a part on the way handled it).
         AddHandler(Mouse.LostMouseCaptureEvent, new MouseEventHandler(OnButtonLostMouseCapture), true);
+        JoinHost.SlotChanged += PlaceBars;
         AnnouncementHost.SlotChanged += PlaceBars;
         UpdateHost.SlotChanged += PlaceBars;
         LiveHost.TrialShown += PlaceBars;
@@ -125,13 +127,16 @@ public partial class ShellView : UserControl
         PreviewMouseMove += OnCursorRelease;
     }
 
-    // One bar slot (review S2d-r2 I1): the announcement first, only on Canlı durum without a trial (it can be closed and its time ends);
-    // then the update bar; a due consent bar waits behind both.
+    // One bar slot (review S2d-r2 I1): the way into the Discord server first, over everything but a trial; then the announcement, only on
+    // Canlı durum without a trial (it can be closed and its time ends); then the update bar; a due consent bar waits behind them.
     void PlaceBars()
     {
-        var lobby = LiveHost.Visibility == Visibility.Visible && !LiveHost.ShowsTrial;
+        var live = LiveHost.Visibility == Visibility.Visible;
+        JoinHost.Hold(live && LiveHost.ShowsTrial);
+        var joins = JoinHost.IsDue && !(live && LiveHost.ShowsTrial);
+        var lobby = live && !LiveHost.ShowsTrial && !joins;
         AnnouncementHost.Hold(!lobby);
-        var told = lobby && AnnouncementHost.IsDue;
+        var told = joins || (lobby && AnnouncementHost.IsDue);
         UpdateHost.Hold(told);
         ConsentHost.Hold(told || UpdateHost.IsDue);
     }
@@ -148,6 +153,7 @@ public partial class ShellView : UserControl
         ProgressHost.ApplyLanguage();
         Settings.ApplyLanguage();
         NotesHost.ApplyLanguage();
+        JoinHost.ApplyLanguage();
         AnnouncementHost.ApplyLanguage();
         UpdateHost.ApplyLanguage();
         ConsentHost.ApplyLanguage();
@@ -212,7 +218,7 @@ public partial class ShellView : UserControl
         TitleRow.Height = new GridLength(ShellFrame.TitleRow(k));
         RailColumn.Width = new GridLength(ShellFrame.RailWidth * k);
         Backdrop.Margin = new Thickness(0, ShellFrame.ArtTop(k), 0, 0);
-        var bars = new FrameworkElement[] { AnnouncementHost, UpdateHost, ConsentHost };
+        var bars = new FrameworkElement[] { JoinHost, AnnouncementHost, UpdateHost, ConsentHost };
         foreach (var bar in bars) bar.Margin = new Thickness(0, BarGap * k, 0, 0);
         foreach (var part in bars.Append(Rail).Append(TitleBar))
         {

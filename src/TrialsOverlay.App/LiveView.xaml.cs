@@ -84,6 +84,21 @@ public partial class LiveView : UserControl
         (layout as ModernLayout)?.ShowOnline(online);
     }
 
+    IReadOnlyList<string?>? plus;
+
+    /// <summary>What <see cref="ShowPlus"/> last got, which a theme rebuild takes over.</summary>
+    public IReadOnlyList<string?>? Plus => plus;
+
+    /// <summary>
+    /// The players with the TOTO+ badge under the scene text (a null name: not known yet), the player first; null for none. Drawn where
+    /// <see cref="ShowOnline"/> is.
+    /// </summary>
+    public void ShowPlus(IReadOnlyList<string?>? names)
+    {
+        plus = names;
+        (layout as ModernLayout)?.ShowPlus(plus);
+    }
+
     void DrawSummary()
     {
         if (layout is not ModernLayout page) return;
@@ -237,6 +252,7 @@ public partial class LiveView : UserControl
         layout = Install(next);
         DrawSummary();
         ShowOnline(online);
+        ShowPlus(plus);
     }
 
     /// <summary>

@@ -24,7 +24,7 @@ public sealed partial class TacticsView
         Put(top, ProgressParts.Icon(ClockIcon, 15, Dim), 1);
         Put(card, top);
 
-        var ways = state.Runs
+        var ways = state.Kinds
             .Select(runs => (Runs: runs, Plan: ProgressPlan.For(state, runs)))
             .Where(way => way.Plan is not null)
             .Select(way => (way.Runs, Plan: way.Plan!))
@@ -61,11 +61,12 @@ public sealed partial class TacticsView
         row.ColumnDefinitions[4].SharedSizeGroup = "Time";
         Put(row, ProgressParts.Thumb(runs.TrialId, 56, 36)).HorizontalAlignment = HorizontalAlignment.Left;
 
-        var name = TrialCatalog.TrialName(runs.TrialId);
-        var kind = ProgressParts.Kind(runs.Difficulty, runs.Escalation);
+        var name = ProgressParts.Name(runs.TrialId, runs.Escalation);
+        var kind = ProgressParts.Kind(runs);
         var who = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         foreach (var line in new[] { ProgressParts.Text(name, 13, FontWeights.SemiBold), ProgressParts.Text(kind, 11.5, FontWeights.Normal, Muted) })
         {
+            if (line.Text.Length == 0) continue;
             line.HorizontalAlignment = HorizontalAlignment.Left;
             line.ToolTip = line.Text;
             who.Children.Add(line);

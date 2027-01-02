@@ -214,6 +214,9 @@
                         <TextBlock x:Name="SceneLabel" FontFamily="{DynamicResource TitleFont}" FontSize="26" FontWeight="Bold"
                                    Foreground="{StaticResource Text}" FlowDirection="{DynamicResource TextFlow}" TextWrapping="Wrap"
                                    TextAlignment="Center" HorizontalAlignment="Center"/>
+                        <!-- The players with the TOTO+ badge: built in code. -->
+                        <WrapPanel x:Name="PlusRow" HorizontalAlignment="Center" Margin="0,12,0,0" FlowDirection="{DynamicResource TextFlow}"
+                                   Visibility="Collapsed"/>
                         <!-- The players on Steam and the users of the app: built in code, only while a count is known. -->
                         <StackPanel x:Name="OnlineRow" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0"
                                     FlowDirection="{DynamicResource TextFlow}" Visibility="Collapsed"/>

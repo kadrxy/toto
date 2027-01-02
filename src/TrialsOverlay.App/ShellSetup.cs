@@ -62,7 +62,10 @@ public static class ShellSetup
         shell.Live.SetDesign(settings.Design);
         var view = shell.Settings;
         view.BindDesign(settings.Design, Pick(shell, picks.Design, shell.Live.SetDesign));
-        view.Layout.Bind(settings.Hud, picks.LayoutArea, Pick(shell, picks.Hud, hud => view.Design.ShowLooks(hud.Island.Design, hud.Level.Design)));
+        view.Layout.Bind(settings.Hud, picks.LayoutArea, Pick(shell, picks.Hud, hud =>
+        {
+            view.Design.ShowLooks(hud.Island.Design, hud.Level.Design);
+        }));
         view.BindIslandDesign(settings.IslandDesign, design => view.Layout.Pick(hud => hud with { Island = hud.Island with { Design = design } }));
         view.Design.BindLevel(settings.LevelDesign, design => view.Layout.Pick(hud => hud with { Level = hud.Level with { Design = design } }));
         view.BindGeneral(language, settings.Cursor, settings.Island,
@@ -98,11 +101,13 @@ public static class ShellSetup
     {
         to.Ambient.Show(from.Live.Photo, false);
         if (from.IsLocked) to.Lock(from.Access.State);
+        from.Join.CopyTo(to.Join);
         from.Announcement.CopyTo(to.Announcement);
         from.Update.CopyTo(to.Update);
         from.Consent.CopyTo(to.Consent);
         to.Live.ShowSummary(from.Live.Summary);
         to.Live.ShowOnline(from.Live.Online);
+        to.Live.ShowPlus(from.Live.Plus);
         from.Progress.CopyTo(to.Progress);
         if (from.Notebook.Chosen is { } trial) to.Notebook.Choose(trial);
     }

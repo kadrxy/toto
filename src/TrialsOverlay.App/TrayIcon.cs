@@ -65,6 +65,7 @@ public sealed class TrayIcon : IDisposable
             icon = new System.Windows.Forms.NotifyIcon { Icon = image, Text = WindowText.WindowTitle, ContextMenuStrip = menu };
             icon.MouseClick += OnClick;
             icon.MouseDoubleClick += OnClick;
+            icon.BalloonTipClicked += (_, _) => open();
             // The menu opens when the right button goes up: its texts and the restart item are set when it goes down.
             icon.MouseDown += (_, e) =>
             {
@@ -100,6 +101,12 @@ public sealed class TrayIcon : IDisposable
         if (noticeShown || icon is not { Visible: true }) return;
         noticeShown = true;
         icon.ShowBalloonTip(BalloonMs, WindowText.WindowTitle, WindowText.TrayNotice, System.Windows.Forms.ToolTipIcon.None);
+    }
+
+    /// <summary>Something the hidden window would show: a balloon, and a click on it opens the window.</summary>
+    public void Tell(string text)
+    {
+        if (icon is { Visible: true }) icon.ShowBalloonTip(BalloonMs, WindowText.WindowTitle, text, System.Windows.Forms.ToolTipIcon.None);
     }
 
     /// <summary>Takes the icon out of the notification area, then disposes the image, the menu and the icon.</summary>

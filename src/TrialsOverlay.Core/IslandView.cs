@@ -8,10 +8,13 @@ public sealed record IslandModifier(string Id, string Label);
 /// <summary>
 /// The info row under the island (the info key): the trial's map and difficulty and the end-of-trial result (grade and score; null before the
 /// game's scoring block). The modifiers are not part of it: they have their own panel. Compares by value. <see cref="NewLevel"/> is the level
-/// that trial reached, null when it stayed where it was.
+/// that trial reached, null when it stayed where it was. The map's line starts with <see cref="Stage"/>, the trial's place in an Escalation run,
+/// which Şerit shows alone while the trial runs: its bar has no room for the map.
 /// </summary>
 public sealed record IslandInfo(string? MapName, DifficultyBadge? Difficulty, TrialResult? Result = null, int? NewLevel = null)
 {
+    public int? Stage { get; init; }
+
     /// <summary>A score for the result chip: no group separator (a grouped "10,150" reads as 10.15 in Turkish), a minus stays a minus, the same in every language (like the other counts), no invisible format characters.</summary>
     public static string ScoreText(int score) =>
         Locales.WithoutFormatCharacters(score.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -71,8 +74,8 @@ public static class IslandView
     {
         var source = ModifierPanelView.Source(input.State, input.Last);
         if (source?.TrialId is not { } trialId) return null;
-        var info = new IslandInfo(MapNames.For(trialId), DifficultyBadge.For(source.Difficulty), source.Result,
-            source.Result is not null && input.LevelUp is var (run, level) && run == source.RunStart ? level : null);
+        var info = new IslandInfo(MapNames.Line(trialId, source.EscalationStage), DifficultyBadge.For(source.Difficulty), source.Result,
+            source.Result is not null && input.LevelUp is var (run, level) && run == source.RunStart ? level : null) { Stage = source.EscalationStage };
         return info.MapName is null && info.Difficulty is null && info.Result is null ? null : info;
     }
 

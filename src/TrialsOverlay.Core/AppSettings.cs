@@ -101,7 +101,8 @@ public sealed record AppSettings(DesignId Design, string? Language = null, Curso
         new IslandSetup(IslandDesign, IslandAt, IslandSize, IslandOpacity, IslandWhen, IslandInfo, IslandParts, MapSide),
         new PanelSetup(PanelAt, PanelShape.Of(this), PanelOpacity, PanelWhen, PanelNames),
         new LevelSetup(LevelDesign, LevelAt, LevelSize, LevelOpacity, LevelWhen, LevelParts),
-        new GoalSetup(GoalSide, GoalPlace ?? HudPlace.GoalDefault, GoalSize, GoalOpacity, GoalWhen)).Valid();
+        new GoalSetup(GoalSide, GoalPlace ?? HudPlace.GoalDefault, GoalSize, GoalOpacity, GoalWhen))
+        .Valid();
 
     /// <summary>The settings with <paramref name="hud"/> for everything Düzen sets; a piece at its default place keeps following the default.</summary>
     public AppSettings With(HudSetup hud) => this with

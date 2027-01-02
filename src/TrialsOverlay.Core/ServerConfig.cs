@@ -13,6 +13,9 @@ public static class ServerConfig
 
     const int MaxLength = 2048;
 
+    /// <summary>The server's way into the app's Discord server (it redirects to the invite), or null without a server.</summary>
+    public static Uri? Join(Uri? serverBase) => serverBase is null ? null : new Uri(serverBase, "join");
+
     /// <summary>The base address (<c>https</c>, the host, a trailing slash), or null when the text is not exactly that.</summary>
     public static Uri? Parse(string? text)
     {

@@ -51,6 +51,20 @@ public sealed class MatchCountTests : TempLogTestBase
         Assert.Empty(m.TakeMatches());
     }
 
+    [Fact] public void TheTrialThatIsEntered_IsTold_AsFarAsItsXpIsKnown()
+    {
+        Assert.Null(Read("").Playing);
+        var first = Info("10.01.00", "programCoreAR", "res_mt01", "Insane");
+        Assert.Equal(new TrialKind("RES_MT01", "Insane", false), Read(first).Playing);
+        var lobby = first + Success("10.05.01") + Lobby("10.06.00");
+        Assert.Equal(new TrialKind("RES_MT01", "Insane", false), Read(lobby).Playing);
+        Assert.Equal(new TrialKind("PFC_MT01", "Easy", false), Read(lobby + Info("10.07.00", "programChristmas2026", "PFC_MT01", "Easy")).Playing);
+        Assert.Equal(new TrialKind("SM_Trial", "Hard", true), Read(lobby + Info("10.07.00", "programCHAIN01", "SM_Trial", "Hard")).Playing);
+        // A Hunt, a Rebirth and a trial in the mansion pay by other rules: the one before stays.
+        foreach (var other in new[] { ("programHunt", "SMC_Hunt", "Normal"), ("programReborn", "SRR_MT02", "Normal"), ("", "release2_congo_hard", "Hard"), ("programCoreAR", "RES_MT02", "Ultra") })
+            Assert.Equal(new TrialKind("RES_MT01", "Insane", false), Read(lobby + Info("10.07.00", other.Item1, other.Item2, other.Item3)).Playing);
+    }
+
     // The game wrote the same block again 18 seconds later.
     [Fact] public void ABlockWrittenTwice_IsOneRunForTheStore()
     {
@@ -102,7 +116,7 @@ public sealed class MatchCountTests : TempLogTestBase
         const string presence = "RB:  Presence {\"trialId\":\"SRR_MT03\",\"trialChain\":12.0,\"programId\":\"programCHAIN\"}";
         string Run(string h, string extra) => Info(h + ".01.00", "programCHAIN", "SRR_MT03", "Insane") + Started(h + ".02.00") + extra
             + Block(h + ".05.00", "programCHAIN", "SRR_MT03") + Success(h + ".05.01") + Lobby(h + ".06.00");
-        var matches = Read(Run("10", Line("10.03.00", presence)) + Run("11", "")).TakeMatches();
+        var matches = Read(Run("10", Line("10.01.50", presence)) + Run("11", "")).TakeMatches();
         Assert.Equal(new[] { false, true }, matches.Select(m => m.Unknown));
         Assert.Equal(1000, matches[0].Xp!.Stage);
     }
@@ -113,11 +127,11 @@ public sealed class MatchCountTests : TempLogTestBase
         var run = Info("10.01.00", "programCHAIN", "SRR_MT03", "Insane") + Started("10.02.00");
         var end = Block("10.05.00", "programCHAIN", "SRR_MT03") + Success("10.05.01");
         Assert.Empty(Read(run + end).TakeMatches());
-        var match = Assert.Single(Read(run + Line("10.03.00", presence) + end).TakeMatches());
+        var match = Assert.Single(Read(run + Line("10.01.50", presence) + end).TakeMatches());
         Assert.Equal(new MatchXp(1500, 825, 325, 0, 750), match.Xp);
         Assert.True(match.Escalation);
         // Another trial's stage says nothing about this one.
-        Assert.Empty(Read(run + Line("10.03.00", presence.Replace("SRR_MT03", "RES_MT01")) + end).TakeMatches());
+        Assert.Empty(Read(run + Line("10.01.50", presence.Replace("SRR_MT03", "RES_MT01")) + end).TakeMatches());
     }
 
     [Fact] public void ARebirth_HasNoBlock_AndIsCounted()
@@ -170,11 +184,18 @@ public sealed class MatchCountTests : TempLogTestBase
         File.WriteAllText(Path.Combine(dir, "Other-backup-2026.log"), Log("08.01.00", "08.05.00", "SM_Trial"));
         Write(Log("14.01.00", "14.05.00", "PSB_MT02"));
         Assert.Equal(new[] { "RES_MT01", "CHJ_MT02" }, LogHistory.Read(path).Select(m => m.TrialId));
-        Assert.Empty(LogHistory.Read(Path.Combine(dir, "missing", "OPP.log")));
+        Assert.Empty(LogHistory.Read(Path.Combine(dir, "missing", "OPP.log"), null, null, out var whole));
+        Assert.True(whole);
         // Later starts read only what the game wrote since the run counted last.
         File.SetLastWriteTime(Path.Combine(dir, "OPP-backup-2026.12.28-11.00.00.log"), new DateTime(2026, 12, 28, 10, 5, 0));
         File.SetLastWriteTime(Path.Combine(dir, "OPP-backup-2026.12.28-10.00.00.log"), new DateTime(2026, 12, 28, 12, 5, 0));
         Assert.Equal(new[] { "CHJ_MT02" }, LogHistory.Read(path, new DateTime(2026, 12, 28, 11, 0, 0)).Select(m => m.TrialId));
         Assert.Equal(2, LogHistory.Read(path, new DateTime(2026, 12, 28, 10, 5, 0)).Count);
+        // One that another program holds is skipped, and that is told.
+        using (File.Open(Path.Combine(dir, "OPP-backup-2026.12.28-10.00.00.log"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(new[] { "RES_MT01" }, LogHistory.Read(path, null, null, out whole).Select(m => m.TrialId));
+            Assert.False(whole);
+        }
     }
 }

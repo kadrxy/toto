@@ -21,6 +21,10 @@ public sealed record SessionData(string Token, string DeviceId, OnlineUser User,
     public bool SharesProfile => Consent >= ProfileConsent;
 
 
+    /// <summary>When the window locks for an account that is not in the app's Discord server; null: it is in there, or nobody said yet. Kept
+    /// so that it holds without the server too.</summary>
+    public DateTime? JoinBy { get; init; }
+
     /// <summary>Clamped to 1..1000, the range <see cref="SessionFile.Parse"/> accepts.</summary>
     public SessionData WithConsent(int consent) => this with { Consent = Math.Clamp(consent, 1, 1000) };
 
@@ -67,6 +71,7 @@ public static class SessionFile
             w.WriteEndObject();
             w.WriteString("lastOk", DateTime.SpecifyKind(s.LastOkUtc, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture));
             w.WriteNumber("consent", s.Consent);
+            if (s.JoinBy is { } by) w.WriteString("joinBy", DateTime.SpecifyKind(by, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture));
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -89,6 +94,13 @@ public static class SessionFile
         {
             if (c.ValueKind != JsonValueKind.Number || !c.TryGetInt32(out consent) || consent < 1 || consent > 1000) return null;
         }
-       return new SessionData(token!, device!, user, DateTime.SpecifyKind(lastOk, DateTimeKind.Utc), consent);
+        DateTime? joinBy = null;
+        if (root.TryGetProperty("joinBy", out var j))
+        {
+            if (j.ValueKind != JsonValueKind.String || !DateTime.TryParse(j.GetString(), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var by)) return null;
+            joinBy = DateTime.SpecifyKind(by, DateTimeKind.Utc);
+        }
+       return new SessionData(token!, device!, user, DateTime.SpecifyKind(lastOk, DateTimeKind.Utc), consent) { JoinBy = joinBy };
     });
 }

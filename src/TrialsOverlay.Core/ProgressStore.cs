@@ -8,6 +8,8 @@ public sealed class ProgressStore
 {
     readonly Func<ProgressState, string?> save;
     bool unsaved;
+    // What the running log told while the older ones are read for the last trials: a run counted before the update is only here.
+    List<ProgressMatch>? waiting = new();
 
     public ProgressStore(ProgressState initial, Func<ProgressState, string?> save)
     {
@@ -36,6 +38,7 @@ public sealed class ProgressStore
     /// <summary>Counts what the log told, oldest first; what was counted before changes nothing.</summary>
     public void Take(IReadOnlyList<ProgressMatch> matches)
     {
+        if (!State.RecentRead) waiting?.AddRange(matches);
         var next = State;
         foreach (var match in matches)
         {
@@ -51,6 +54,19 @@ public sealed class ProgressStore
     {
         Take(matches);
         if (!State.HistoryRead) Commit(State with { HistoryRead = true });
+    }
+
+    /// <summary>The older logs' matches once more, for the last ones of each kind, with those of the running log: nothing is counted.</summary>
+    public void TakeRecent(IReadOnlyList<ProgressMatch> matches, bool whole)
+    {
+        Commit(State.WithRecent(matches.Concat(waiting ?? new()), whole));
+        waiting = null;
+    }
+
+    /// <summary>The trial the player entered.</summary>
+    public void Play(TrialKind kind)
+    {
+        if (kind != State.Playing) Commit(State with { Playing = kind });
     }
 
     public void Enter(int prestige, int level, int xp, int tokens, DateTime now, int eventTokens = 0)
@@ -82,7 +98,13 @@ public sealed class ProgressStore
     }
 
     public void Pick(string trialId, string difficulty, bool escalation) =>
-        Commit(State with { PickTrial = trialId, PickDifficulty = difficulty, PickEscalation = escalation });
+        Commit(State with { Follow = false, PickTrial = trialId, PickDifficulty = difficulty, PickEscalation = escalation });
+
+    /// <summary>The calculator goes with the trial the player enters again.</summary>
+    public void Follow()
+    {
+        if (!State.Follow) Commit(State with { Follow = true });
+    }
 
     public void UseEvents(bool on)
     {

@@ -49,10 +49,10 @@ public class LocalPlayerTests
     [InlineData("local", "local")]
     [InlineData("x] [local", "x] [local")]
     [InlineData("a, IsLocallyControlled = Yes", "a, IsLocallyControlled = Yes")]
-    public void A_remote_line_is_never_a_local_player(string shown, string name) => Assert.Null(LogParser.Parse(Other(shown, name)));
+    public void A_remote_line_is_never_a_local_player(string shown, string name) => Assert.IsNotType<LocalPlayerEvent>(LogParser.Parse(Other(shown, name)));
 
     [Fact] public void Parse_OtherPlayer_NamedToLookLikeTheLocalLine_IsNotLocal() =>
-        Assert.Null(LogParser.Parse(Other("x", "y] Player Init Replicated. Player Id = z [abcde] [" + Id + "],  Player Slot = 1, IsLocallyControlled = Yes")));
+        Assert.IsNotType<LocalPlayerEvent>(LogParser.Parse(Other("x", "y] Player Init Replicated. Player Id = z [abcde] [" + Id + "],  Player Slot = 1, IsLocallyControlled = Yes")));
 
     [Theory]
     [InlineData("00000000-0000-0000-0000-000000000000")]
@@ -71,7 +71,7 @@ public class LocalPlayerTests
     public void Parse_LocalLine_OtherShapesIgnored(string line) => Assert.Null(LogParser.Parse(line));
 
     [Fact] public void A_local_tagged_line_that_says_No_is_not_the_local_player() =>
-        Assert.Null(LogParser.Parse(Ts + "RB:  [local] Player Init Replicated. Player Id = Moth [0TJbT] [" + Id + "],  Player Slot = 11, IsLocallyControlled = No "));
+        Assert.IsNotType<LocalPlayerEvent>(LogParser.Parse(Ts + "RB:  [local] Player Init Replicated. Player Id = Moth [0TJbT] [" + Id + "],  Player Slot = 11, IsLocallyControlled = No "));
 
     // A name is text from a stranger: it may hold any other line's marker, the game's own included.
     [Theory]
@@ -86,8 +86,8 @@ public class LocalPlayerTests
     [InlineData("RB:  Scoring: End of trial programHunt SMC_Hunt, mode Hunt")]
     public void A_name_holding_another_lines_text_is_no_other_event(string name)
     {
-        Assert.Null(LogParser.Parse(Other("x", name)));
-        Assert.Null(LogParser.Parse(Other(name, name)));
+        foreach (var shown in new[] { "x", name })
+            Assert.Null(LogParser.Parse(Other(shown, name)));
         Assert.IsType<LocalPlayerEvent>(LogParser.Parse(Local(name)));
     }
 
@@ -98,7 +98,8 @@ public class LocalPlayerTests
     public void A_player_line_that_is_dropped_is_no_other_event_either(string name)
     {
         Assert.Null(LogParser.Parse(Local(name, "00000000-0000-0000-0000-000000000000")));
-        Assert.Null(LogParser.Parse(Other("x", name + new string('n', 600))));
+        // A long name of another player is cut, as everywhere.
+        Assert.IsNotType<LocalPlayerEvent>(LogParser.Parse(Other("x", name + new string('n', 600))));
     }
 
     [Fact] public void A_long_hostile_line_is_read_in_bounded_time()

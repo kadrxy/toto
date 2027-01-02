@@ -126,7 +126,7 @@ public sealed class IslandPresence
     /// <summary>Registers a chord under an id (tried once; a refused one is the caller's to leave).</summary>
     void Hold(int id, KeyChord chord) => keys.Register(id, chord.Modifiers, chord.Key);
 
-    // Held while present, tried once per arrival, never in a loop. The info key has the hide key's life: a taken one does nothing and is not retried.
+    // Held while present, tried once per arrival, never in a loop. The info and the tasks key have the hide key's life: a taken one does nothing and is not retried.
     void HoldHideKey(bool want)
     {
         if (want == wantsHideKey) return;

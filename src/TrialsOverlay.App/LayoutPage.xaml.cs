@@ -11,13 +11,13 @@ namespace TrialsOverlay.App;
 public enum HudPiece { Island, Panel, Level, Goal }
 
 /// <summary>
-/// The Düzen page: a miniature of the game screen (the aspect of the area the overlay last used, else the window's monitor) with the four
+/// The Düzen page: a miniature of the game screen (the aspect of the area the overlay last used, else the window's monitor) with the
 /// pieces where the overlay would put them, each in a <see cref="HudBlock"/> drawn at the frame's scale from the samples
 /// (<see cref="PreviewData"/>, the player's own level once there is one), and beside it the settings of the picked piece
 /// (LayoutPage.Piece.cs). A block is picked by a press, by the keyboard or by the icon row over the settings; a drop or an arrow key saves its
 /// place. The goal counter hangs on a side of the level panel, which then draws it, or stands on a place of its own; the Kapsül look's map line
-/// hangs on a side of the island: both are dragged as covers over the part (<see cref="HudBlock.Docking"/>). Everything is one
-/// <see cref="HudSetup"/>: each change is drawn at once and goes through one pick, as the overlay takes it. A piece that is switched off is
+/// hangs on a side of the island: both are dragged as covers over the part (<see cref="HudBlock.Docking"/>).
+/// Everything is one <see cref="HudSetup"/>: each change is drawn at once and goes through one pick, as the overlay takes it. A piece that is switched off is
 /// dimmed. No caption text. The miniature's size follows the page area the settings view hands over
 /// (<see cref="SetPageArea"/>, <see cref="MiniatureFit"/>): 620 x 428 at most in the normal window, a box grown by the extra room in a larger one.
 /// </summary>
@@ -289,7 +289,7 @@ public partial class LayoutPage : UserControl
         PlaceParts();
     }
 
-    // The four pieces as the setup has them; each is drawn again only when something it shows changed.
+    // The pieces as the setup has them; each is drawn again only when something it shows changed.
     void Draw()
     {
         pill.Design = hud.Island.Design;

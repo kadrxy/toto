@@ -33,6 +33,7 @@ public partial class ModernLayout : UserControl, ILiveLayout
     string? map;
     (int Level, string? Colour)? meter;
     int? barsShown;
+    IReadOnlyList<string?> plusShown = [];
     OnlineCounts? onlineShown;
     MatchSummary? summaryShown;
 
@@ -146,6 +147,24 @@ public partial class ModernLayout : UserControl, ILiveLayout
         if (counts?.App is { } app)
             AddCount("app", new Image { Source = AppLogo.Mark, Width = 18, Height = 18, FlowDirection = FlowDirection.LeftToRight }, app, WindowText.OnlineApp);
         OnlineRow.Visibility = OnlineRow.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The players with the TOTO+ badge, the player first (null: the name is not known, the badge stands alone); null or none
+    /// hides the row. The same names again build nothing.</summary>
+    public void ShowPlus(IReadOnlyList<string?>? names)
+    {
+        names ??= [];
+        if (names.SequenceEqual(plusShown)) return;
+        plusShown = names;
+        PlusRow.Children.Clear();
+        foreach (var name in names)
+        {
+            var person = PlusBadge.Person(name, 15);
+            person.Margin = new Thickness(12, 4, 12, 0);
+            AutomationProperties.SetAutomationId(person, "plus-person");
+            PlusRow.Children.Add(person);
+        }
+        PlusRow.Visibility = names.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // One count: the icon, the number and its words, read as one text.

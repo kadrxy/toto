@@ -22,6 +22,11 @@ public static class OnlineFlow
     /// <summary>How often the session is checked again while the app runs.</summary>
     public static TimeSpan CheckInterval { get; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>How often the session is asked while somebody joins the Discord server, and how long after the button was pressed.</summary>
+    public static TimeSpan JoinInterval { get; } = TimeSpan.FromSeconds(5);
+
+    public static TimeSpan JoinLimit { get; } = TimeSpan.FromMinutes(10);
+
     /// <summary>
     /// The device id for a sign-in: the one stored in device.txt, else the one of the session on the disk (a 1.1.0 install
     /// already has one), else a new one.
@@ -53,9 +58,27 @@ public static class OnlineFlow
     }
 
     /// <summary>The session to keep after an ok session answer: the time of the answer and the name the server gives now
-    /// (a nickname may have changed); the token and the device stay.</summary>
+    /// (a nickname may have changed), and until when the account may join the Discord server (an answer that does not know keeps what was known);
+    /// the token and the device stay.</summary>
     public static SessionData AfterOk(SessionData session, SessionResult result, DateTime nowUtc) =>
-       session.WithLastOk(nowUtc) with { User = result.User ?? session.User };
+       session.WithLastOk(nowUtc) with { User = result.User ?? session.User, JoinBy = JoinBy(session, result, nowUtc) };
+
+    /// <summary>When the window locks for an account out of the Discord server, null while it is in it: the end of the day its time ends on, as
+    /// the bar names a day. What was named once is kept (the server's own time ends within that day), and an answer that does not know
+    /// changes nothing.</summary>
+    internal static DateTime? JoinBy(SessionData session, SessionResult result, DateTime nowUtc)
+    {
+        if (result.Server is not { } place) return session.JoinBy;
+        if (place.Joined) return null;
+        var ends = nowUtc.AddSeconds(place.LeftSeconds);
+        // Only a day that was named, not the moment of a lock: a clock set back would open the window again. 25 hours: the longest day of a
+        // year; anything later was named by a wrong clock.
+        if (session.JoinBy is { } by && by > nowUtc && by == EndOfDay(by) && by >= ends.AddMinutes(-1) && by <= ends.AddHours(25)) return by;
+        return place.LeftSeconds > 0 ? EndOfDay(ends) : nowUtc;
+    }
+
+    /// <summary>The last second of the local day of <paramref name="utc"/>.</summary>
+    public static DateTime EndOfDay(DateTime utc) => utc.ToLocalTime().Date.AddDays(1).AddSeconds(-1).ToUniversalTime();
 
     /// <summary>The version to offer (the self-update, and the update bar that follows it): the latest release when it is
     /// newer than the app's own version and this build updates itself (<see cref="SelfUpdates"/>), else null. A dev build

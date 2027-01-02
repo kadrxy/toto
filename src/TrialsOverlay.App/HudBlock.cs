@@ -198,7 +198,10 @@ public sealed class HudBlock : Button
         extent = size;
         holder.Width = size.Width;
         holder.Height = size.Height;
-        if (dragging) return false;
+        if (dragging)
+        {
+            return false;
+        }
         Settle();
         return true;
     }
@@ -386,11 +389,16 @@ public sealed class HudBlock : Button
     // The place the rectangle gives (HudFit.PlaceOf, an inset edge as the area's edge), then the block at exactly that place.
     void Commit(double l, double t)
     {
-        var at = HudFit.PlaceOf(l, t, BlockWidth, BlockHeight, frameWidth, frameHeight);
-        place = new HudPlace(Hugged(at.X, l, BlockWidth, frameWidth), Hugged(at.Y, t, BlockHeight, frameHeight));
+        place = PlaceAt(l, t);
         OverlayWindow.Align(content.Body, place);
         Settle();
         Moved?.Invoke(place);
+    }
+
+    HudPlace PlaceAt(double l, double t)
+    {
+        var at = HudFit.PlaceOf(l, t, BlockWidth, BlockHeight, frameWidth, frameHeight);
+        return new HudPlace(Hugged(at.X, l, BlockWidth, frameWidth), Hugged(at.Y, t, BlockHeight, frameHeight));
     }
 
     double Hugged(double value, double start, double size, double frame) =>

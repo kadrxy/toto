@@ -22,7 +22,7 @@ public sealed record TrialCard(string Title, string? MapName, string? Photo, Dif
         var elapsed = state.StartedAt is { } start ? (state.EndedAt ?? now) - start : TimeSpan.Zero;
         return new TrialCard(
             TrialCatalog.TrialName(id),
-            MapNames.For(id),
+            MapNames.Line(id, state.EscalationStage),
             ArtNames.Photo(id),
             DifficultyBadge.For(state.Difficulty),
             network.RegionId is { } region ? RegionNames.Display(region) : WindowText.Unknown,

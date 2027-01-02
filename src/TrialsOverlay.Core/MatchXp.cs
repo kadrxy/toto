@@ -84,6 +84,12 @@ public static class XpRules
         _ => null,
     };
 
+    /// <summary>What completing a trial gives, null for one these rules do not cover.</summary>
+    public static int? Completion(string trialId, string difficulty) => IsMain(trialId) is { } main ? Completion(difficulty, main) : null;
+
+    /// <summary>A trial of this program pays by these rules.</summary>
+    public static bool Pays(string program) => IsEscalation(program) || IsCore(program) || IsEvent(program);
+
     static int StageXp(int stage) => stage switch { >= 10 => 1000, >= 7 => 750, >= 4 => 500, >= 2 => 250, _ => 0 };
 
     /// <summary>
@@ -92,8 +98,8 @@ public static class XpRules
     /// </summary>
     public static MatchXp? For(string program, string trialId, string? difficulty, string gradeId, int performance, bool secondary, int? stage)
     {
+        if (!Pays(program)) return null;
         var escalation = IsEscalation(program);
-        if (!escalation && !IsCore(program) && !IsEvent(program)) return null;
         if (escalation && stage is null) return null;
         if (IsMain(trialId) is not { } main || Completion(difficulty, main) is not { } done || !Grades.TryGetValue(gradeId, out var grade)) return null;
         return new MatchXp(done, main ? grade.Main : grade.Mk, Math.Clamp(performance, 0, MaxPerformance), secondary ? SecondaryXp : 0,
